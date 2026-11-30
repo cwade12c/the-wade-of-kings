@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch #009 · Part Two: The Illuminating Storms · The Wade of Kings</title>
+<link rel="stylesheet" href="../../assets/palanaeum.css">
+<style>
+  :root { --dal: #f0b860; --kal: #5fb0ff; --hearth: #8fd8ff; --int: #6fd6c4; --dun: #4a5566; }
+  body.bare .site-head, body.bare .site-foot, body.bare .page-head, body.bare .below-poster, body.bare .made { display: none; }
+  body.bare main { padding: 0; }
+  body.bare .poster { margin: 0; border-radius: 0; border: 0; }
+  body.bare .stop-card, body.bare .more-cast { display: none; }
+  .poster-wrap { padding-bottom: 3rem; }
+  .poster { position: relative; max-width: 1200px; margin: 0 auto; overflow: hidden; border-radius: 26px; border: 1px solid var(--rule);
+    background: radial-gradient(130% 55% at 50% 0%, #24344c 0%, #141d2a 45%, #0b1017 100%); color: var(--parchment); isolation: isolate; }
+  .poster::before { content: ""; position: absolute; inset: 0; z-index: -2; opacity: .5;
+    background: repeating-linear-gradient(105deg, rgba(255,255,255,.018) 0 1px, transparent 1px 9px); }
+  .storm { position: absolute; left: 0; top: 0; width: 100%; height: 640px; z-index: -1; pointer-events: none; display: block; }
+  .pad { padding: 0 64px; }
+
+  .masthead-p { padding-top: 68px; text-align: center; }
+  .masthead-p .kick { letter-spacing: .38em; text-transform: uppercase; font-size: 13px; color: var(--dusk); }
+  .title { position: relative; display: inline-block; font-size: clamp(40px, 10.2vw, 120px); line-height: .9; margin: 20px 0 10px; letter-spacing: .01em; font-weight: 400; }
+  .title span { display: block; }
+  .t-base { background: linear-gradient(180deg, #e9edf3 0%, #b9c4d3 55%, #8592a6 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .t-lit { position: absolute; inset: 0; background: linear-gradient(180deg, #fffdf6 0%, #ffe7b0 52%, #f0b860 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    clip-path: inset(-70px -70px -70px var(--revx, 130%)); filter: drop-shadow(0 0 22px rgba(255, 210, 140, .45)); }
+  .masthead-p .sub { font-family: var(--display); font-style: italic; font-size: 24px; color: var(--dusk); }
+  .masthead-p .rule { width: 220px; height: 1px; margin: 26px auto 0; background: linear-gradient(90deg, transparent, var(--dusk), transparent); }
+
+  .sect { margin-top: 56px; }
+  .sect > h2 { font-size: 15px; font-family: var(--text); font-weight: 700; letter-spacing: .28em; text-transform: uppercase; color: var(--dusk); display: flex; align-items: center; gap: 14px; }
+  .sect > h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--rule), transparent); }
+  .sect > .hint { margin: -6px 0 10px; font-size: 14px; color: var(--mist); }
+
+  /* the route */
+  .linemap svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .lm-title { font: 400 15px var(--display); fill: var(--parchment); }
+  .lm-num { font: 700 10.5px var(--text); fill: var(--mist); letter-spacing: .12em; }
+  .lm-who { font: italic 400 13px var(--display); fill: var(--dusk); }
+  .seg-base { stroke: #2a3546; fill: none; stroke-linecap: round; }
+  .seg-glow, .seg-core { fill: none; stroke-linecap: round; transition: stroke-dashoffset .5s cubic-bezier(.3,.6,.3,1); }
+  .station { cursor: pointer; outline: none; }
+  .station .ring-dun { fill: #0b1017; stroke: var(--dun); stroke-width: 3; }
+  .station .ring-lit, .station .halo-st, .station .core { opacity: 0; transition: opacity .7s ease; }
+  .station .core-dun { fill: #6b7686; transition: opacity .7s ease; }
+  .station.lit .ring-lit, .station.lit .core { opacity: 1; }
+  .station.lit .halo-st { opacity: .85; }
+  .station.lit .core-dun { opacity: 0; }
+  .station .flare { opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .station.flaring .flare { animation: flare .9s ease-out 1; }
+  @keyframes flare { 0% { opacity: .95; transform: scale(.4); } 100% { opacity: 0; transform: scale(2.6); } }
+  .station:hover .ring-lit, .station:focus-visible .ring-lit, .station.sel .ring-lit { stroke-width: 4.2; }
+  .station.sel .halo-st { opacity: 1; }
+  .station .hit { fill: transparent; }
+
+  .stop-card { margin-top: 14px; min-height: 132px; padding: 18px 22px 16px; border-radius: 18px; background: #0f1620; border: 1px solid var(--rule); position: relative; }
+  .stop-card .sc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+  .stop-card .sc-num { font: 700 11px var(--text); letter-spacing: .16em; color: var(--mist); }
+  .stop-card .sc-title { font-family: var(--display); font-size: 24px; color: #fff7e6; }
+  .stop-card .sc-who { font-family: var(--display); font-style: italic; font-size: 15px; color: var(--c, var(--dusk)); }
+  .stop-card .book { margin: 10px 0 8px; font-family: var(--display); font-style: italic; font-size: 19px; line-height: 1.45; color: var(--parchment); border-left: 2px solid var(--c, var(--dusk)); padding-left: 14px; }
+  .stop-card .sc-foot { font-size: 13px; color: var(--dusk); }
+  .stop-card .sc-foot a { color: var(--sphere); }
+  .stop-card .sc-empty { color: var(--dusk); font-family: var(--display); font-style: italic; font-size: 18px; padding-top: 30px; text-align: center; }
+  .stop-card .sc-close { display: none; position: absolute; top: 8px; right: 10px; width: 40px; height: 40px; border: 0; background: none; color: var(--dusk); font-size: 26px; line-height: 1; cursor: pointer; }
+
+  /* who we met */
+  .cast { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 6px 26px; text-align: center; padding: 8px 0 4px; }
+  .cast span { font-size: var(--fs); font-family: var(--display); line-height: 1.05; color: var(--c); text-shadow: 0 0 22px color-mix(in srgb, var(--c) 35%, transparent); white-space: nowrap; }
+  .more-cast { margin-top: 14px; text-align: center; }
+  .more-cast summary { cursor: pointer; color: var(--dusk); font-size: 14px; list-style: none; display: inline-block; padding: 8px 16px; border: 1px solid var(--rule); border-radius: 999px; }
+  .more-cast summary::-webkit-details-marker { display: none; }
+  .more-cast[open] summary { margin-bottom: 12px; }
+  .more-cast .cast span { --fs: 15px; text-shadow: none; opacity: .9; }
+  .bare-only { display: none; text-align: center; color: var(--dusk); font-size: 14px; margin-top: 10px; }
+  body.bare .bare-only { display: block; }
+  .legend-p { display: flex; justify-content: center; gap: 28px; margin-top: 18px; font-size: 13px; color: var(--dusk); flex-wrap: wrap; }
+  .legend-p i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); margin-right: 8px; vertical-align: 0; }
+
+  /* threads */
+  .threads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+  .thread { position: relative; padding: 22px 20px 20px; border-radius: 18px; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, #162130), #111923); border: 1px solid color-mix(in srgb, var(--c) 30%, var(--rule)); }
+  .thread::before { content: ""; position: absolute; left: 20px; right: 20px; top: 0; height: 2px; background: var(--c); box-shadow: 0 0 16px var(--c); border-radius: 2px; }
+  .thread h3 { font-size: 26px; color: var(--c); margin-bottom: 4px; }
+  .thread .span { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--mist); margin-bottom: 12px; }
+  .thread p { font-size: 15px; line-height: 1.5; color: var(--parchment); margin: 0 0 10px; }
+  .thread a.cite, .stand a.cite { font-size: 11px; }
+
+  /* where the lines stand */
+  .stands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .stand { padding: 24px 22px; border-radius: 20px; background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 60%), #0f1620; border: 1px solid var(--rule); }
+  .stand .who { font-family: var(--display); font-size: 30px; color: var(--c); line-height: 1; }
+  .stand .at { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--mist); margin: 6px 0 12px; }
+  .stand p { font-size: 15.5px; line-height: 1.5; margin: 0; }
+
+  /* the call */
+  .call { display: grid; grid-template-columns: 220px 1fr; gap: 44px; align-items: center; padding: 34px 40px; border-radius: 22px;
+    background: radial-gradient(80% 140% at 0% 50%, rgba(240,184,96,.14), transparent 60%), #0f1620; border: 1px solid var(--rule); }
+  .gauge svg { width: 220px; height: 220px; display: block; }
+  .call blockquote { margin: 0; font-family: var(--display); font-style: italic; font-size: 30px; line-height: 1.35; color: var(--parchment); }
+  .call blockquote::before { content: "“"; font-size: 72px; line-height: 0; vertical-align: -28px; color: var(--dal); margin-right: 4px; }
+  .call .meta { margin-top: 14px; font-size: 13px; color: var(--dusk); }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; text-align: center; }
+  .stat { padding: 18px 8px; border-radius: 16px; background: #0f1620; border: 1px solid var(--rule); }
+  .stat b { display: block; font-family: var(--display); font-weight: 400; font-size: 58px; line-height: 1; color: #fff7e6; text-shadow: 0 0 26px rgba(255,226,170,.35); }
+  .stat span { display: block; margin-top: 8px; font-size: 13px; color: var(--dusk); line-height: 1.35; }
+  .breakdown { text-align: center; color: var(--dusk); font-size: 14px; margin-top: 14px; }
+
+  .colophon { margin-top: 60px; padding: 22px 64px 30px; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; font-size: 13px; color: var(--mist); }
+  .colophon b { font-family: var(--display); font-weight: 400; font-size: 18px; color: var(--dusk); }
+
+  .below-poster { max-width: 1200px; margin: 1.25rem auto 0; display: flex; gap: .6rem 1rem; flex-wrap: wrap; align-items: center; color: var(--dusk); font-size: var(--step--1); }
+  .below-poster button { font: inherit; color: var(--parchment); background: #142030; border: 1px solid var(--rule); border-radius: 999px; padding: .45rem 1rem; cursor: pointer; }
+  .made { max-width: 1200px; margin: 1.5rem auto 0; color: var(--dusk); font-size: var(--step--1); line-height: 1.55; }
+
+  @media (max-width: 900px) {
+    .pad { padding: 0 22px; }
+    .threads { grid-template-columns: 1fr 1fr; }
+    .stands { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .call { grid-template-columns: 1fr; justify-items: center; padding: 24px; }
+  }
+  @media (max-width: 700px) {
+    .storm { height: 470px; }
+    .masthead-p { padding-top: 44px; }
+    .masthead-p .kick { font-size: 11px; letter-spacing: .26em; }
+    .masthead-p .sub { font-size: 18px; }
+    .sect { margin-top: 40px; }
+    .sect > h2 { letter-spacing: .16em; font-size: 13px; }
+    .cast { gap: 2px 16px; }
+    .cast span { font-size: calc(var(--fs) * .52 + 4px); }
+    .legend-p { gap: 8px 16px; font-size: 12px; }
+    .threads { grid-template-columns: 1fr !important; }
+    .call blockquote { font-size: 24px; }
+    .gauge svg { width: 170px; height: 170px; }
+    .stat b { font-size: 44px; }
+    .colophon { padding: 18px 22px 24px; }
+    .colophon > div:last-child { text-align: left !important; }
+    /* on a phone the stop card is a sheet that rises from the bottom */
+    .stop-card { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 50; border-radius: 20px 20px 0 0; border-bottom: 0;
+      padding: 18px 20px calc(18px + env(safe-area-inset-bottom)); min-height: 0; transform: translateY(110%); transition: transform .32s cubic-bezier(.2,.7,.2,1);
+      box-shadow: 0 -12px 40px rgba(0,0,0,.55); }
+    .stop-card.open { transform: translateY(0); }
+    .stop-card .sc-close { display: block; }
+    .stop-card .sc-empty { display: none; }
+    .stop-card .sc-title { font-size: 21px; padding-right: 36px; }
+    .stop-card .book { font-size: 17px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .seg-glow, .seg-core, .station .ring-lit, .station .halo-st, .station .core, .station .core-dun { transition: none; }
+    .station.flaring .flare { animation: none; }
+    .stop-card { transition: none; }
+  }
+</style>
+</head>
+<body data-page="dispatch" data-horizon="wok:i6" data-root="../../">
+<main class="wrap dispatch-page poster-wrap">
+  <header class="page-head">
+    <p class="eyebrow">Dispatch #009 · milestone poster · safe through <a class="cite" href="../../journal.html#wok-i6">I-6</a></p>
+    <h1>Part Two: The Illuminating Storms</h1>
+    <p class="lede">The poster for the end of Part Two. A highstorm comes in from the east and lights the title; when the route comes into view, each stop takes the light in reading order. Tap any stop for a sentence from that chapter.</p>
+  </header>
+
+  <article class="poster" id="poster">
+    <canvas class="storm" id="storm" aria-hidden="true"></canvas>
+    <div class="masthead-p pad">
+      <div class="kick">The Way of Kings · Part Two</div>
+      <h1 class="title" id="title" aria-label="The Illuminating Storms"><span class="t-base" aria-hidden="true">The Illuminating<br>Storms</span><span class="t-lit" aria-hidden="true">The Illuminating<br>Storms</span></h1>
+      <div class="sub">Chapters 12–28 · Interludes 4–6</div>
+      <div class="rule"></div>
+    </div>
+
+    <section class="sect pad">
+      <h2>The route</h2>
+      <p class="hint">Two viewpoint lines take turns all through Part Two. Kaladin's drops to Hearthstone three times, years before.</p>
+      <div class="linemap" id="linemap"></div>
+      <div class="stop-card" id="stop-card" aria-live="polite"><p class="sc-empty">Tap any stop for a sentence from that chapter.</p></div>
+    </section>
+
+    <section class="sect pad">
+      <h2>Who we met</h2>
+      <div class="cast" id="cast"></div>
+      <details class="more-cast" id="more-cast"><summary id="more-sum"></summary><div class="cast" id="cast-more"></div></details>
+      <p class="bare-only" id="bare-more"></p>
+      <div class="legend-p">
+        <span style="--c:var(--dal)"><i></i>first seen in Dalinar and Adolin's chapters</span>
+        <span style="--c:var(--kal)"><i></i>in Kaladin's</span>
+        <span style="--c:var(--hearth)"><i></i>in Kal's boyhood</span>
+        <span style="--c:var(--int)"><i></i>in the interludes</span>
+        <span>size: how many chapters they appear in</span>
+      </div>
+    </section>
+
+    <section class="sect pad">
+      <h2>Threads that moved</h2>
+      <div class="threads">
+        <div class="thread" style="--c:var(--dal)"><h3>Dalinar &amp; Adolin</h3><div class="span">Chapters 12 · 13 · 15 · 18 · 19 · 22 · 24 · 26 · 28</div>
+          <p>On the chasmfiend hunt a voice tells Dalinar to unite them. Afterwards, the king's girth strap turns out to have been cut. <a class="cite" href="../../journal.html#wok-12">ch 12</a> <a class="cite" href="../../journal.html#wok-18">ch 18</a></p>
+          <p>He asks Elhokar to name him Highprince of War, and in a highstorm a vision shows him Knights Radiant falling like stars. <a class="cite" href="../../journal.html#wok-18">ch 18</a> <a class="cite" href="../../journal.html#wok-19">ch 19</a></p>
+          <p>Sadeas is named Highprince of Information to look into the girth. Roion and Aladar turn down a joint assault. <a class="cite" href="../../journal.html#wok-22">ch 22</a> <a class="cite" href="../../journal.html#wok-24">ch 24</a> <a class="cite" href="../../journal.html#wok-26">ch 26</a></p></div>
+        <div class="thread" style="--c:var(--kal)"><h3>Kaladin</h3><div class="span">Chapters 14 · 17 · 21 · 23 · 27</div>
+          <p>He makes Gaz hand over his full pay, and runs a bridge plank for hours in front of the barracks. <a class="cite" href="../../journal.html#wok-14">ch 14</a></p>
+          <p>He takes the deathpoint, drags the wounded clear, and gets them carried home on the bridge. <a class="cite" href="../../journal.html#wok-17">ch 17</a></p>
+          <p>Teft and Rock join him. Knobweed sap, an antiseptic, goes on the wounded, and selling it buys the crew a stew. <a class="cite" href="../../journal.html#wok-21">ch 21</a> <a class="cite" href="../../journal.html#wok-23">ch 23</a> <a class="cite" href="../../journal.html#wok-27">ch 27</a></p></div>
+        <div class="thread" style="--c:var(--hearth)"><h3>Kal at Hearthstone</h3><div class="span">Chapters 16 · 20 · 25 · years before</div>
+          <p>At twelve, Kal wavers between surgeon and soldier. Wistiow's death leaves spheres for his training in Kharbranth. <a class="cite" href="../../journal.html#wok-16">ch 16</a></p>
+          <p>He can't save Miasal. Lirin tells him a surgeon learns when to care, and when to let go. <a class="cite" href="../../journal.html#wok-20">ch 20</a></p>
+          <p>Gossip says Lirin stole the spheres, and the new citylord, Roshone, arrives. <a class="cite" href="../../journal.html#wok-25">ch 25</a></p></div>
+        <div class="thread" style="--c:var(--int)"><h3>Interludes</h3><div class="span">Rysn · Axies · Szeth</div>
+          <p>A young Thaylen merchant learns to trade with the Shin, whose grass never moves. <a class="cite" href="../../journal.html#wok-i4">I-4</a></p>
+          <p>Axies the Collector watches Cusicesh, a spren a hundred feet tall, rise from the bay at Kasitor. <a class="cite" href="../../journal.html#wok-i5">I-5</a></p>
+          <p>Szeth's Oathstone passes to a masked man, with a list of names. <a class="cite" href="../../journal.html#wok-i6">I-6</a></p></div>
+      </div>
+    </section>
+
+    <section class="sect pad">
+      <h2>Where the lines stand</h2>
+      <div class="stands">
+        <div class="stand" style="--c:var(--kal)"><div class="who">Kaladin</div><div class="at">Chapter 27 · Chasm Duty</div>
+          <p>Tempted to run with the money, he decides he can't abandon the bridgemen. Next morning, three-quarters of the crew rise at his call. <a class="cite" href="../../journal.html#wok-27">ch 27</a></p></div>
+        <div class="stand" style="--c:var(--dal)"><div class="who">Dalinar</div><div class="at">Chapter 28 · Decision</div>
+          <p>Every highprince but Sadeas has turned him down. He tells Navani he'll abdicate in favour of Adolin within days. <a class="cite" href="../../journal.html#wok-28">ch 28</a></p></div>
+        <div class="stand" style="--c:var(--int)"><div class="who">Szeth</div><div class="at">Interlude I-6 · A Work of Art</div>
+          <p>A new master's list: six highprinces, a Selay gerontarch and the king of Jah Keved, among some two dozen names. <a class="cite" href="../../journal.html#wok-i6">I-6</a></p></div>
+      </div>
+    </section>
+
+    <section class="sect pad">
+      <h2>Wade's boldest open call</h2>
+      <div class="call">
+        <div class="gauge" id="gauge"></div>
+        <div>
+          <blockquote id="call-claim"></blockquote>
+          <div class="meta" id="call-meta"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sect pad">
+      <h2>What Part Two added</h2>
+      <div class="stats">
+        <div class="stat"><b>20</b><span>chapters and interludes</span></div>
+        <div class="stat"><b>112</b><span>new people in the codex</span></div>
+        <div class="stat"><b>200</b><span>new codex entries in all</span></div>
+        <div class="stat"><b>35</b><span>of your questions came from these chapters</span></div>
+        <div class="stat"><b>6</b><span>predictions</span></div>
+      </div>
+      <p class="breakdown">The 200 entries: 112 people · 24 places · 18 field-guide entries · 18 systems · 13 peoples and groups · 8 things · 7 lore. And 361 new ties between them.</p>
+    </section>
+
+    <footer class="colophon">
+      <div><b>The Wade of Kings</b><br>Dispatch #009 · end of Part Two · made 2026-11-30</div>
+      <div style="text-align:right">Safe through Interlude I-6: A Work of Art<br>Kept by Wade's ardent in the Palanaeum</div>
+    </footer>
+  </article>
+  <p class="below-poster"><button type="button" id="replay">Let the storm pass again</button> <a href="poster.png" download>Download the poster (PNG)</a> <span>A draft until Wade approves it.</span></p>
+  <p class="made">How it was made: the storm is drawn live on a canvas in the browser. The counts come from the codex as it stood at the end of Interlude I-6.</p>
+</main>
+<script src="../../data/palanaeum.js"></script>
+<script src="../../assets/palanaeum.js"></script>
+<script>
+(function () {
+  "use strict";
+  const bare = new URLSearchParams(location.search).has("bare");
+  if (bare) document.body.classList.add("bare");
+  const still = bare || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const C = { dal: "#f0b860", kal: "#5fb0ff", hearth: "#8fd8ff", int: "#6fd6c4" };
+  const WHO = { dal: "Dalinar and Adolin", kal: "Kaladin", hearth: "Kaladin", int: "" };
+
+  // ------------------------------------------------------------ the route: [label, title, line, pov, sentence, flashback]
+  const U = [
+    ["12", "Unity", "dal", "Adolin · Dalinar", "You must unite them, the strange, booming words had told him."],
+    ["13", "Ten Heartbeats", "dal", "Dalinar · Adolin", "Ten heartbeats. An eternity."],
+    ["14", "Payday", "kal", "Kaladin", "“Authority doesn’t come from a rank,” Kaladin said, fingering the spheres in his pocket."],
+    ["15", "The Decoy", "dal", "Adolin · Dalinar", "“I will not leave my men, Your Majesty,” Dalinar said."],
+    ["16", "Cocoons", "kal", "Kal, seven and a half years ago", "His father really wanted him to be a surgeon, but he wavered.", 1],
+    ["17", "A Bloody Red Sunset", "kal", "Kaladin", "Kaladin hadn’t been at the deathpoint during a charge this bad since his first day on the crew."],
+    ["18", "Highprince of War", "dal", "Adolin · Dalinar", "“Elhokar, what if you named me Highprince of War?”"],
+    ["19", "Starfalls", "dal", "Dalinar", "“The Knights Radiant fight for no king and for all of them.”"],
+    ["20", "Scarlet", "kal", "Kal, seven years ago", "“You have to learn when to care, son,” Lirin said softly. “And when to let go.”", 1],
+    ["21", "Why Men Lie", "kal", "Kaladin", "“Why do men lie? I can see what lies are, but I don’t know why people do it.”"],
+    ["22", "Eyes, Hands, or Spheres", "dal", "Dalinar", "But if all ten armies went together?"],
+    ["23", "Many Uses", "kal", "Kaladin", "Those tufts were extremely important, for hidden among them were thin reeds known as knobweed."],
+    ["24", "The Gallery of Maps", "dal", "Dalinar · Adolin", "I only need one to say yes in order to start."],
+    ["25", "The Butcher", "kal", "Kal, seven years ago", "But a pair and a trio, that was called the butcher. Whether you won or not would depend on the other throws you made.", 1],
+    ["26", "Stillness", "dal", "Dalinar", "Once these weapons meant protecting, a voice inside of him whispered."],
+    ["27", "Chasm Duty", "kal", "Kaladin", "It was as if the spear itself knew what to do."],
+    ["28", "Decision", "dal", "Adolin · Dalinar", "“I’m going to abdicate in favor of Adolin.”"],
+    ["I-4", "Rysn", "int", "Rysn", "“It’s not going to move,” Vstim said. “Grass here doesn’t behave the way it does elsewhere. Surely you’ve heard that.”"],
+    ["I-5", "Axies the Collector", "int", "Axies", "Judging by the masts of the nearby ships, I’d say that the spren has grown to a height of at least a hundred feet."],
+    ["I-6", "A Work of Art", "int", "Szeth", "For soon the world itself would shake."],
+  ];
+  const uid = (u) => "wok:" + (u[0].startsWith("I-") ? "i" + u[0].slice(2) : u[0]);
+  const anchor = (u) => uid(u).replace(":", "-");
+  const label = (u) => (u[0].startsWith("I-") ? u[0] : "CH " + u[0]);
+  const short = (u) => (u[0].startsWith("I-") ? u[0] : "ch " + u[0]);
+  const laneOf = (u) => (u[5] ? "hearth" : u[2]);
+
+  let lit = new Set(), sel = -1;
+  function draw(vertical) {
+    let W, H, pos, curve, svg = "";
+    if (!vertical) {
+      const LANE = { dal: 236, kal: 326, hearth: 376, int: 456 };
+      const x0 = 96, dx = (1072 - 2 * x0) / (U.length - 1);
+      W = 1072; H = 520;
+      pos = (i) => [x0 + i * dx, LANE[laneOf(U[i])]];
+      curve = ([xa, ya], [xb, yb]) => `M${xa} ${ya} C ${(xa + xb) / 2} ${ya}, ${(xa + xb) / 2} ${yb}, ${xb} ${yb}`;
+      U.forEach((u, i) => { const [x] = pos(i); svg += `<line x1="${x}" y1="204" x2="${x}" y2="490" stroke="#2a3546" stroke-width="1" stroke-dasharray="2 5"/>`; });
+      U.forEach((u, i) => { const [x] = pos(i); svg += `<g transform="translate(${x - 4} 196) rotate(-58)"><text class="lm-num" x="0" y="0">${label(u)}</text><text class="lm-title" x="0" y="17">${u[1]}</text></g>`; });
+      [["dal", 0, "Dalinar & Adolin"], ["kal", 2, "Kaladin"], ["int", 17, "Rysn · Axies · Szeth"]].forEach(([k, i, n]) => {
+        const [x, y] = pos(i); svg += `<text class="lm-who" x="${x - 26}" y="${y + 5}" text-anchor="end" style="fill:${C[k]}">${n}</text>`;
+      });
+      const [fx, fy] = pos(4); svg += `<text class="lm-who" x="${fx - 26}" y="${fy + 5}" text-anchor="end" style="fill:${C.hearth}">Hearthstone</text>`;
+      const [gx, gy] = pos(13); svg += `<text class="lm-who" x="${gx}" y="${gy + 38}" text-anchor="middle">young Kal, years before</text>`;
+    } else {
+      const LANE = { dal: 38, kal: 82, hearth: 108, int: 146 };
+      const y0 = 150, dy = 60;
+      W = 380; H = y0 + (U.length - 1) * dy + 40;
+      pos = (i) => [LANE[laneOf(U[i])], y0 + i * dy];
+      curve = ([xa, ya], [xb, yb]) => `M${xa} ${ya} C ${xa} ${(ya + yb) / 2}, ${xb} ${(ya + yb) / 2}, ${xb} ${yb}`;
+      U.forEach((u, i) => { const [, y] = pos(i); svg += `<line x1="12" y1="${y}" x2="${W}" y2="${y}" stroke="#2a3546" stroke-width="1" stroke-dasharray="2 5"/>
+        <text class="lm-num" x="180" y="${y - 6}">${label(u)}</text><text class="lm-title" x="180" y="${y + 13}" style="font-size:17px">${u[1]}${u[5] ? ' <tspan class="lm-who" style="font-size:13px">· years before</tspan>' : ""}</text>`; });
+      [["dal", "Dalinar & Adolin"], ["kal", "Kaladin"], ["int", "Interludes"]].forEach(([k, n]) => {
+        svg += `<text class="lm-who" transform="translate(${LANE[k] + 2} 116) rotate(-58)" style="fill:${C[k]};font-size:14px">${n}</text>`;
+      });
+    }
+    // segments: each line joins its own stops; the interludes are joined by a dotted thread
+    const segs = [];
+    ["dal", "kal", "int"].forEach((k) => {
+      const idx = U.map((u, i) => (u[2] === k ? i : -1)).filter((i) => i >= 0);
+      for (let j = 0; j < idx.length - 1; j++) segs.push([idx[j], idx[j + 1], k]);
+    });
+    segs.forEach(([a, b, k]) => {
+      const d = curve(pos(a), pos(b)), flash = U[a][5] || U[b][5], dot = k === "int";
+      const c = flash ? C.hearth : C[k];
+      svg += `<path class="seg-base" d="${d}" stroke-width="${dot ? 3 : 6}"${dot ? ' stroke-dasharray="1 9"' : ""}/>`;
+      if (dot) svg += `<path class="seg-core seg-dot" data-to="${b}" d="${d}" stroke="${c}" stroke-width="3" stroke-dasharray="1 9" opacity="0" style="transition:opacity .6s ease"/>`;
+      else svg += `<path class="seg-glow" data-to="${b}" d="${d}" stroke="${c}" stroke-width="16" opacity=".16"/>
+        <path class="seg-core" data-to="${b}" d="${d}" stroke="${c}" stroke-width="6"${flash ? ' stroke-dasharray="10 7"' : ""}/>`;
+    });
+    U.forEach((u, i) => {
+      const [x, y] = pos(i), k = laneOf(u), c = C[k];
+      svg += `<g class="station${lit.has(i) ? " lit" : ""}${sel === i ? " sel" : ""}" data-i="${i}" tabindex="0" role="button" aria-label="${label(u)} ${u[1]}">
+        <circle class="hit" data-i="${i}" cx="${x}" cy="${y}" r="24"/>
+        <circle class="halo-st" cx="${x}" cy="${y}" r="24" fill="url(#st-${k})"/>
+        <circle class="flare" cx="${x}" cy="${y}" r="14" fill="none" stroke="#fff6dc" stroke-width="2"/>
+        <circle class="ring-dun" cx="${x}" cy="${y}" r="9.5"/>
+        <circle class="ring-lit" cx="${x}" cy="${y}" r="9.5" fill="#0b1017" stroke="${c}" stroke-width="3.2"${u[5] ? ' stroke-dasharray="4 3"' : ""}/>
+        <circle class="core-dun" cx="${x}" cy="${y}" r="3"/>
+        <circle class="core" cx="${x}" cy="${y}" r="3.8" fill="#fff"/></g>`;
+    });
+    const defs = `<defs>${Object.entries(C).map(([k, c]) => `<radialGradient id="st-${k}"><stop offset="0" stop-color="#fff"/><stop offset=".32" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join("")}</defs>`;
+    const vb = vertical ? `0 0 ${W} ${H}` : `0 40 ${W} ${H - 40}`;
+    return `<svg viewBox="${vb}" role="group" aria-label="Part Two's chapters and interludes in reading order, one line per viewpoint">${defs}${svg}</svg>`;
+  }
+
+  const map = document.getElementById("linemap");
+  const narrow = matchMedia("(max-width: 700px)");
+  function prepSegments() {
+    map.querySelectorAll(".seg-glow, .seg-core:not(.seg-dot)").forEach((p) => {
+      const L = Math.ceil(p.getTotalLength()) + 2;
+      const dashed = p.getAttribute("stroke-dasharray");
+      if (dashed) { p.style.opacity = lit.has(+p.dataset.to) ? 1 : 0; p.style.transition = "opacity .6s ease"; return; }
+      p.style.strokeDasharray = `${L} ${L}`;
+      p.style.strokeDashoffset = lit.has(+p.dataset.to) ? 0 : L;
+      p.dataset.len = L;
+    });
+    map.querySelectorAll(".seg-dot").forEach((p) => { p.style.opacity = lit.has(+p.dataset.to) ? 1 : 0; });
+  }
+  const render = () => { map.innerHTML = draw(narrow.matches); prepSegments(); observeStops(); };
+
+  // ------------------------------------------------------------ infusion: stops take the light in reading order
+  let queue = 0, ticking = null, seenStops = new Set(), io = null;
+  function light(i, flare) {
+    lit.add(i);
+    const g = map.querySelector(`.station[data-i="${i}"]`);
+    if (g) { g.classList.add("lit"); if (flare) { g.classList.add("flaring"); setTimeout(() => g.classList.remove("flaring"), 950); } }
+    map.querySelectorAll(`[data-to="${i}"]`).forEach((p) => {
+      if (p.classList.contains("seg-dot") || p.getAttribute("stroke-dasharray")) p.style.opacity = 1;
+      else p.style.strokeDashoffset = 0;
+    });
+  }
+  function tick() {
+    if (queue >= U.length) { clearInterval(ticking); ticking = null; return; }
+    if (!seenStops.has(queue)) return;
+    light(queue, true); queue++;
+  }
+  function observeStops() {
+    if (io) io.disconnect();
+    if (still || queue >= U.length) return;
+    io = new IntersectionObserver((es) => {
+      es.forEach((e) => { if (e.isIntersecting) seenStops.add(+e.target.dataset.i); });
+      for (let i = 0; i < U.length; i++) if (!seenStops.has(i) && i < queue) seenStops.add(i);
+      if (!ticking && queue < U.length) ticking = setInterval(tick, narrow.matches ? 170 : 125);
+    }, { rootMargin: "0px 0px -12% 0px", threshold: 0.6 });
+    map.querySelectorAll(".station").forEach((g) => io.observe(g.querySelector(".hit")));
+  }
+  if (still) { U.forEach((u, i) => lit.add(i)); queue = U.length; }
+  render(); narrow.addEventListener("change", render);
+
+  // ------------------------------------------------------------ the stop card
+  const card = document.getElementById("stop-card");
+  function show(i) {
+    sel = i;
+    map.querySelectorAll(".station").forEach((g) => g.classList.toggle("sel", +g.dataset.i === i));
+    const u = U[i], k = laneOf(u);
+    card.style.setProperty("--c", C[k]);
+    card.innerHTML = `<button type="button" class="sc-close" aria-label="Close">×</button>
+      <div class="sc-head"><span class="sc-num">${label(u)}</span><span class="sc-title">${u[1]}</span><span class="sc-who">${u[3]}</span></div>
+      <p class="book">${u[4]}</p>
+      <div class="sc-foot"><a class="cite" href="../../journal.html#${anchor(u)}">${short(u)}</a> · <a href="../../journal.html#${anchor(u)}">Your journal page for ${short(u)} →</a></div>`;
+    card.classList.add("open");
+  }
+  map.addEventListener("click", (e) => { const g = e.target.closest(".station"); if (g) show(+g.dataset.i); });
+  map.addEventListener("keydown", (e) => {
+    const g = e.target.closest(".station"); if (!g) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); show(+g.dataset.i); }
+  });
+  card.addEventListener("click", (e) => { if (e.target.closest(".sc-close")) { card.classList.remove("open"); sel = -1; map.querySelectorAll(".station.sel").forEach((g) => g.classList.remove("sel")); } });
+
+  // ------------------------------------------------------------ who we met (counts frozen from the codex at I-6)
+  const CAST = [["Adolin", 9, "dal"], ["Renarin", 9, "dal"], ["Rock", 6, "kal"], ["Leyten", 5, "kal"], ["Navani", 4, "dal"], ["Wit", 4, "dal"], ["Dunny", 4, "kal"], ["Moash", 4, "kal"], ["Roion", 4, "dal"], ["Rayse", 4, "dal"], ["Janala", 3, "dal"], ["Vamah", 3, "dal"], ["Narm", 3, "kal"], ["Sigzil", 3, "kal"], ["Dabbid", 3, "kal"], ["Hobber", 3, "kal"], ["Peet", 3, "kal"], ["Malasha", 3, "dal"], ["Bethab", 2, "dal"], ["Jost", 2, "hearth"], ["Drehy", 2, "kal"], ["Yake", 2, "kal"], ["Aladar", 2, "dal"], ["Hatham", 2, "dal"], ["Sunmaker", 2, "dal"], ["Thanadal", 2, "dal"], ["Earless Jaks", 2, "kal"], ["Skar", 2, "kal"], ["Litima", 2, "dal"], ["Teleb", 2, "dal"], ["Bashin", 1, "dal"], ["Talata", 1, "dal"], ["Jest", 1, "hearth"], ["Khav", 1, "hearth"], ["Mord", 1, "hearth"], ["Naget", 1, "hearth"], ["Ral", 1, "hearth"], ["Tarn", 1, "hearth"], ["Tift", 1, "hearth"], ["Adis", 1, "kal"], ["Corl", 1, "kal"], ["Gadol", 1, "kal"], ["Koorm", 1, "kal"], ["Malop", 1, "kal"], ["Murk", 1, "kal"], ["Vandonas", 1, "kal"], ["Ati", 1, "dal"], ["Avaran", 1, "dal"], ["Elthebar", 1, "dal"], ["Falksi", 1, "dal"], ["Kadash", 1, "dal"], ["Marks", 1, "dal"], ["Nalan’Elin", 1, "dal"], ["Ruthar", 1, "dal"], ["Teshav", 1, "dal"], ["Tibon", 1, "dal"], ["Yis", 1, "dal"], ["Harkaylain", 1, "dal"], ["Heb", 1, "dal"], ["Seeli", 1, "dal"], ["Taffa", 1, "dal"], ["Alim", 1, "hearth"], ["Harl", 1, "hearth"], ["Miasal", 1, "hearth"], ["Valama", 1, "hearth"], ["Bussik", 1, "kal"], ["Hav", 1, "kal"], ["Koolf", 1, "kal"], ["Aona", 1, "dal"], ["Brightlord Marakal", 1, "dal"], ["Brightness Marakal", 1, "dal"], ["Cadilar", 1, "dal"], ["Habatab", 1, "dal"], ["Lady Alami", 1, "dal"], ["Meirav", 1, "dal"], ["Neteb", 1, "dal"], ["Skai", 1, "dal"], ["Taselin", 1, "dal"], ["Tumul", 1, "dal"], ["Yonatan", 1, "dal"], ["Bavadin", 1, "kal"], ["Natam", 1, "kal"], ["Seveks", 1, "dal"], ["Jarel", 1, "hearth"], ["Miliv", 1, "hearth"], ["Nanha Relina", 1, "hearth"], ["Nanha Terith", 1, "hearth"], ["Ashelem", 1, "dal"], ["Havarah", 1, "dal"], ["Ilamar", 1, "dal"], ["Isasik Shulin", 1, "dal"], ["Kalami", 1, "dal"], ["Moratel", 1, "dal"], ["Perethom", 1, "dal"], ["Maps", 1, "kal"], ["Nalan", 1, "kal"], ["Torfin", 1, "kal"], ["Danlan Morakotha", 1, "dal"], ["Havrom", 1, "dal"], ["Kalana", 1, "dal"], ["Ladent", 1, "dal"], ["Lalai", 1, "dal"], ["Morakotha", 1, "dal"], ["Niter", 1, "dal"], ["Tadet", 1, "dal"], ["Kylrm", 1, "int"], ["Rysn", 1, "int"], ["Thresh", 1, "int"], ["Vstim", 1, "int"], ["Axies", 1, "int"], ["Gavashaw", 1, "int"], ["Makkek", 1, "int"]];
+  const fs = (n) => Math.round(18 + Math.sqrt(n - 1) * 15);
+  const chip = ([n, k, l]) => `<span style="--c:${C[l]};--fs:${fs(k)}px" title="${k} chapter${k > 1 ? "s" : ""}">${n}</span>`;
+  const big = CAST.filter((c) => c[1] > 1), once = CAST.filter((c) => c[1] === 1);
+  // the interludes' people each appear once; keep them in the main cloud so every line shows
+  const head = big.concat(once.filter((c) => c[2] === "int")), tail = once.filter((c) => c[2] !== "int");
+  document.getElementById("cast").innerHTML = head.map(chip).join("");
+  document.getElementById("cast-more").innerHTML = tail.map(chip).join("");
+  document.getElementById("more-sum").textContent = `And ${tail.length} more, each met in a single chapter`;
+  document.getElementById("bare-more").textContent = `And ${tail.length} more, each met in a single chapter.`;
+
+  // ------------------------------------------------------------ the call (the open prediction with the highest confidence)
+  // frozen at the end of Part Two: only calls made by then count
+  const endH = P.unitById["wok:i6"].h;
+  const preds = ((window.PALANAEUM || {}).predictions || []).filter((p) => p.status === "open" && p.h <= endH);
+  const conf = (p) => (p.confidence && p.confidence.length ? p.confidence[p.confidence.length - 1].p : 0);
+  const top = preds.slice().sort((a, b) => conf(b) - conf(a))[0];
+  if (top) {
+    const p = conf(top);
+    document.getElementById("call-claim").textContent = top.claim.replace(/^\s*hear me out[:,.—–-]*\s*/i, "");
+    const unit = (P.unitById && P.unitById[top.made_at]) || null;
+    document.getElementById("call-meta").innerHTML = `${top.id} · ${p}% · made at ${unit ? P.esc(unit.short) : top.made_at} · <a href="../../ledger.html" style="color:var(--sphere)">on the Theories page</a>`;
+    const R = 88, L = 2 * Math.PI * R, f = p / 100;
+    document.getElementById("gauge").innerHTML = `<svg viewBox="0 0 220 220" role="img" aria-label="${p} percent confidence">
+      <defs><linearGradient id="gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3d6"/><stop offset="1" stop-color="${C.dal}"/></linearGradient></defs>
+      <circle cx="110" cy="110" r="${R}" fill="none" stroke="#1d2836" stroke-width="16"/>
+      <circle cx="110" cy="110" r="${R}" fill="none" stroke="${C.dal}" stroke-opacity=".18" stroke-width="30" stroke-dasharray="${(L * f).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 110 110)" stroke-linecap="round"/>
+      <circle cx="110" cy="110" r="${R}" fill="none" stroke="url(#gg)" stroke-width="16" stroke-dasharray="${(L * f).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 110 110)" stroke-linecap="round"/>
+      <text x="110" y="122" text-anchor="middle" style="font:400 54px var(--display);fill:#fff7e6">${p}%</text>
+      <text x="110" y="150" text-anchor="middle" style="font:700 10px var(--text);letter-spacing:.2em;fill:var(--mist)">CONFIDENCE</text></svg>`;
+  }
+
+  // ------------------------------------------------------------ the storm
+  const cv = document.getElementById("storm"), cx = cv.getContext("2d");
+  const titleEl = document.getElementById("title");
+  let W = 0, H = 0, dpr = 1, wall = null, wallW = 0, raf = 0, t0 = 0, rain = [], gusts = [], bolts = [], bodyGrad = null;
+  const T = 3.8;            // seconds for the wall to cross
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const ease = (x) => (x < 0 ? 0 : x > 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+
+  function puff(g, x, y, r, col, a) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(.55, `rgba(${col},${a * .55})`); gr.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  function buildWall() {
+    // one sprite for the stormwall: a billowing leading edge of cloud, dark and heavy behind it
+    wallW = Math.round(W + 240);
+    wall = document.createElement("canvas");
+    wall.width = Math.round(wallW * dpr); wall.height = Math.round(H * dpr);
+    const g = wall.getContext("2d"); g.scale(dpr, dpr);
+    seed = 11;
+    const k = Math.max(.65, Math.min(1.25, W / 1000));
+    const ph = [rnd() * 6, rnd() * 6, rnd() * 6, rnd() * 6];
+    const edge = (y) => 70 * k + Math.sin(y * 0.011 + ph[0]) * 34 * k + Math.sin(y * 0.029 + ph[1]) * 18 * k + Math.sin(y * 0.071 + ph[2]) * 9 * k;
+    // the heavy body behind the edge
+    g.beginPath(); g.moveTo(edge(0) + 70 * k, 0);
+    for (let y = 0; y <= H; y += 8) g.lineTo(edge(y) + 70 * k, y);
+    g.lineTo(wallW, H); g.lineTo(wallW, 0); g.closePath();
+    const body = g.createLinearGradient(0, 0, 0, H);
+    body.addColorStop(0, "rgba(30,42,62,.82)"); body.addColorStop(.6, "rgba(18,27,41,.86)"); body.addColorStop(1, "rgba(10,15,24,.9)");
+    g.fillStyle = body; g.fill();
+    // billows: big dark puffs along and behind the edge, lit on their leading side
+    const rows = Math.ceil(H / (26 * k));
+    for (let i = 0; i <= rows; i++) {
+      const y = (i / rows) * H + (rnd() - .5) * 20 * k, e = edge(y);
+      for (let j = 0; j < 4; j++) {
+        const r = (46 + rnd() * 70) * k * (j ? 1.25 : 1), x = e + r * 0.55 + j * 60 * k + rnd() * 40 * k;
+        puff(g, x, y, r, "28,40,60", .55);
+        if (j === 0) puff(g, x - r * 0.28, y - r * 0.12, r * 0.72, "150,172,206", .22 + rnd() * .12);
+      }
+    }
+    // texture deeper in the storm
+    for (let i = 0; i < 90 * k; i++) { const r = (50 + rnd() * 120) * k; puff(g, edge(0) + 120 * k + rnd() * (wallW - 300 * k - r), rnd() * H, r, rnd() < .4 ? "84,104,136" : "20,30,46", .12 + rnd() * .18); }
+  }
+  function size() {
+    const r = cv.getBoundingClientRect();
+    W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    buildWall();
+    bodyGrad = cx.createLinearGradient(0, 0, 0, H);
+    bodyGrad.addColorStop(0, "rgba(30,42,62,.82)"); bodyGrad.addColorStop(.6, "rgba(18,27,41,.86)"); bodyGrad.addColorStop(1, "rgba(10,15,24,.9)");
+    const n = Math.round((W * H) / 1700);
+    rain = Array.from({ length: n }, () => ({ x: rnd() * W, y: rnd() * H, l: 14 + rnd() * 26, s: 0.7 + rnd() * 0.6 }));
+    gusts = Array.from({ length: 14 }, () => ({ y: rnd() * H * 0.9, l: 120 + rnd() * 220, o: rnd() * W, s: 0.8 + rnd() * 0.6 }));
+    bolts = [1.35, 2.35].map((at) => { const pts = [[0, 0]]; let x = 0, y = 0; while (y < H * 0.72) { y += 26 + rnd() * 40; x += (rnd() - 0.6) * 46; pts.push([x, y]); } return { at, pts }; });
+  }
+  function frontAt(t) { return W + 60 - (W * 1.35 + 120) * ease(t / T); }
+  function frame(now) {
+    if (!t0) t0 = now;
+    const t = (now - t0) / 1000, f = frontAt(t);
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.clearRect(0, 0, W, H);
+    // the storm's body, after the wall has passed, darkens the land behind it, then lifts
+    const after = Math.max(0, t - T);
+    const bodyA = t < T ? 1 : Math.max(0, 1 - after / 1.6);
+    if (f + wallW < W && bodyA > 0) { cx.globalAlpha = bodyA; cx.fillStyle = bodyGrad; cx.fillRect(f + wallW - 2, 0, W - f - wallW + 3, H); cx.globalAlpha = 1; }
+    // gusts racing ahead of the wall
+    cx.lineCap = "round";
+    if (t < T) {
+      cx.strokeStyle = "rgba(210,226,250,.16)"; cx.lineWidth = 1.5; cx.beginPath();
+      gusts.forEach((g) => { const x = ((g.o - t * 1900 * g.s) % (W + 600) + W + 600) % (W + 600) - 300; if (x < f + 30) { cx.moveTo(x, g.y); cx.lineTo(x + g.l, g.y + g.l * 0.04); } });
+      cx.stroke();
+    }
+    // the wall itself, with a slower back layer for depth
+    if (bodyA > 0) {
+      cx.globalAlpha = 0.5 * bodyA; cx.drawImage(wall, 0, 0, wall.width * 0.6, wall.height, f + 110 + Math.sin(t * 1.7) * 8, -6, wallW * 0.6, H + 12);
+      cx.globalAlpha = bodyA; cx.drawImage(wall, f, Math.sin(t * 2.3) * 3, wallW, H);
+      cx.globalAlpha = 1;
+    }
+    // rain, slanting west, everywhere the wall has reached
+    const rainA = t < 0.2 ? t / 0.2 : t < T ? 1 : Math.max(0, 1 - after / 1.3);
+    if (rainA > 0) {
+      cx.strokeStyle = `rgba(196,216,244,${0.5 * rainA})`; cx.lineWidth = 1.25; cx.beginPath();
+      rain.forEach((d) => {
+        const y = (d.y + t * 1500 * d.s) % (H + 40) - 20, x = ((d.x - t * 760 * d.s) % W + W) % W;
+        if (x > f + 40) { cx.moveTo(x, y); cx.lineTo(x - d.l * 0.5, y + d.l); }
+      });
+      cx.stroke();
+    }
+    // lightning inside the wall
+    bolts.forEach((b) => {
+      const k = t - b.at;
+      if (k < 0 || k > 0.24) return;
+      const a = k < 0.05 ? 1 : 1 - (k - 0.05) / 0.19, bx = f + wallW * 0.32;
+      cx.fillStyle = `rgba(220,234,255,${0.16 * a})`; cx.fillRect(0, 0, W, H);
+      cx.beginPath(); b.pts.forEach(([x, y], j) => (j ? cx.lineTo(bx + x, y) : cx.moveTo(bx + x, y)));
+      cx.strokeStyle = `rgba(190,215,255,${0.35 * a})`; cx.lineWidth = 7; cx.stroke();
+      cx.strokeStyle = `rgba(250,252,255,${0.95 * a})`; cx.lineWidth = 2; cx.stroke();
+    });
+    fadeFoot();
+    // the title charges as the wall passes over it
+    const tr = titleEl.getBoundingClientRect(), pr = cv.getBoundingClientRect();
+    const px = f + 40 - (tr.left - pr.left);
+    titleEl.style.setProperty("--revx", `${Math.max(-70, Math.min(tr.width + 70, px)).toFixed(1)}px`);
+    if (t < T + 1.8) raf = requestAnimationFrame(frame);
+    else { cx.clearRect(0, 0, W, H); calm(); raf = 0; }
+  }
+  function fadeFoot() {
+    const g = cx.createLinearGradient(0, H * 0.62, 0, H);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,1)");
+    cx.globalCompositeOperation = "destination-out"; cx.fillStyle = g; cx.fillRect(0, H * 0.62, W, H * 0.38 + 1);
+    cx.globalCompositeOperation = "source-over";
+  }
+  function calm() {
+    // after the storm: a few high clouds trailing west
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
+    seed = 29;
+    for (let i = 0; i < 16; i++) puff(cx, rnd() * W * 0.55, 30 + rnd() * H * 0.4, 80 + rnd() * 160, "150,174,210", 0.04 + rnd() * 0.04);
+    titleEl.style.setProperty("--revx", "-70px");
+  }
+  function play() {
+    cancelAnimationFrame(raf); t0 = 0; size();
+    titleEl.style.setProperty("--revx", "130%");
+    raf = requestAnimationFrame(frame);
+  }
+  if (still) { size(); calm(); }
+  else setTimeout(play, 350);
+  document.getElementById("replay").addEventListener("click", () => {
+    document.getElementById("poster").scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+    if (still) return;
+    setTimeout(play, 300);
+  });
+  let rw = W; addEventListener("resize", () => { const r = cv.getBoundingClientRect(); if (Math.abs(r.width - rw) > 40 && !raf) { rw = r.width; size(); calm(); } });
+})();
+</script>
+</body>
+</html>
