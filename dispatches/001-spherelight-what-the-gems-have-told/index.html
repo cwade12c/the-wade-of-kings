@@ -248,8 +248,9 @@
     { id: "topaz", name: "Topaz", light: "its light not yet described", facts: [
       {"t": "In Dalinar's vision, a Radiant holds a topaz entwined with a heliodor, set in a fine metal framework, each stone as big as a man's hand; she touches him and his pain is gone", "c": "wok:19"},
     ]},
-    { id: "heliodor", name: "Heliodor", light: "its light not yet described", facts: [
+    { id: "heliodor", name: "Heliodor", light: seen("wok:i4") ? "pale yellow; a large one glows only gently" : "its light not yet described", facts: [
       {"t": "Entwined with a topaz in the healing Radiant's metal framework; she calls her healing Regrowth", "c": "wok:19"},
+      {"t": "Vstim's new fabrial holds a pale yellow heliodor at least two inches across, fixed in a metal framework. Set to the caravan's people, it pulses brighter as anyone else approaches", "c": "wok:i4"},
     ]},
   ];
   STONES.forEach((s) => { s.facts = s.facts.filter((f) => seen(f.c)); s.col = ART.GEMS[s.id].glow; });
@@ -375,6 +376,9 @@
     {"h": "Food and wood", "t": "The highprinces depend on the king's Soulcasters to feed their armies and provide wood; access fees are his main tax on them.", "c": "wok:15"},
     {"h": "Plate repairs", "t": "With time Shardplate repairs itself, even after complete shattering. The chapter does not explain the mechanism.", "c": "wok:15"},
     {"h": "Healing", "t": "In Dalinar's vision, a Radiant heals with a topaz and a heliodor in a metal framework; torn flesh regrows in an eyeblink. She calls it Regrowth.", "c": "wok:19"},
+    {"h": "Warning", "t": "One of the new, recently invented fabrials: a heliodor that pulses brighter as people approach. Vstim reckons warning of bandits in the dark will repay its cost a dozen times over.", "c": "wok:i4"},
+    {"h": "Soulcast scrap", "t": "Ardents practise with Soulcasters by turning shells, bark and branches into metal, then throw it away; they can't practise on food, because a mistake makes it poisonous. The Shin prize the metal, since no rock was broken for it.", "c": "wok:i4"},
+    {"h": "A Soulcaster on a chain", "t": "A gemstone hangs on a chain wrapped around a masked man's fingers; it flashes, and a wall turns to smoke.", "c": "wok:i6"},
   ].filter((u) => seen(u.c));
   document.getElementById("uses").innerHTML = USES.map((u) => `<div class="use"><h3>${u.h}</h3><p>${u.t} ${cite(u.c)}</p></div>`).join("");
 
