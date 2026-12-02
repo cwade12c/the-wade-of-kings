@@ -247,6 +247,7 @@
     ]},
     { id: "topaz", name: "Topaz", light: "its light not yet described", facts: [
       {"t": "In Dalinar's vision, a Radiant holds a topaz entwined with a heliodor, set in a fine metal framework, each stone as big as a man's hand; she touches him and his pain is gone", "c": "wok:19"},
+      {"t": "Gaz pays Lamaril a topaz mark, half what he owes in blackmail; Lamaril holds it up to the sunlight and looks through it", "c": "wok:30"},
     ]},
     { id: "heliodor", name: "Heliodor", light: seen("wok:i4") ? "pale yellow; a large one glows only gently" : "its light not yet described", facts: [
       {"t": "Entwined with a topaz in the healing Radiant's metal framework; she calls her healing Regrowth", "c": "wok:19"},
@@ -289,6 +290,7 @@
     {"t": "A dun sphere is worth as much as an infused one; a highstorm recharges it, and it glows for a week or so", "c": "wok:17"},
     {"t": "The apothecary checks a dun mark with a jeweler's loupe to be sure the gem is real", "c": "wok:17"},
     {"t": "Three of Kaladin's four marks are dun by afternoon; he says they glowed that morning. Gaz says they were newly infused, straight from Sadeas's treasurer", "c": "wok:17"},
+    {"t": "Kaladin carries his spheres on the Tower run, too precious to leave in the barrack. When they spill from his pouch, they have “somehow lost their Stormlight”", "c": "wok:32"},
     {"t": "Kaladin keeps a glowing sphere in his pocket: “If you get caught in the dark, you'll have light”", "c": "wok:17"},
     {"t": "Many spheres are flattened slightly on one side to keep them from rolling away", "c": "wok:27"},
   ].filter((f) => seen(f.c));
@@ -316,7 +318,7 @@
   // ------------------------------------------------------------ matrix
   const SEEN = {
     "diamond chip": ["wok:3"], "diamond mark": ["wok:11"], "diamond broam": ["wok:8"], "emerald broam": ["wok:6", "wok:8"],
-    "sapphire broam": ["wok:7"], "amethyst broam": ["wok:7"], "sapphire mark": ["wok:17"], "garnet mark": ["wok:17"],
+    "sapphire broam": ["wok:7"], "amethyst broam": ["wok:7"], "sapphire mark": ["wok:17"], "garnet mark": ["wok:17"], "topaz mark": ["wok:30"],
   };
   const sizes = ["chip", "mark", "broam"];
   document.getElementById("matrix").innerHTML = `<tr><th></th>${sizes.map((s) => `<th>${s}</th>`).join("")}</tr>` +
@@ -378,6 +380,7 @@
     {"h": "Healing", "t": "In Dalinar's vision, a Radiant heals with a topaz and a heliodor in a metal framework; torn flesh regrows in an eyeblink. She calls it Regrowth.", "c": "wok:19"},
     {"h": "Warning", "t": "One of the new, recently invented fabrials: a heliodor that pulses brighter as people approach. Vstim reckons warning of bandits in the dark will repay its cost a dozen times over.", "c": "wok:i4"},
     {"h": "Soulcast scrap", "t": "Ardents practise with Soulcasters by turning shells, bark and branches into metal, then throw it away; they can't practise on food, because a mistake makes it poisonous. The Shin prize the metal, since no rock was broken for it.", "c": "wok:i4"},
+    {"h": "Unmasking", "t": "Lirin pulls the cloth off his goblet of spheres before the masked men who've come for them; in its cold light he can tell who they are, and they slip away.", "c": "wok:31"},
     {"h": "A Soulcaster on a chain", "t": "A gemstone hangs on a chain wrapped around a masked man's fingers; it flashes, and a wall turns to smoke.", "c": "wok:i6"},
   ].filter((u) => seen(u.c));
   document.getElementById("uses").innerHTML = USES.map((u) => `<div class="use"><h3>${u.h}</h3><p>${u.t} ${cite(u.c)}</p></div>`).join("");
