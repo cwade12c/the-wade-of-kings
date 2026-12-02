@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>Theories · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=partial">
+<link rel="stylesheet" href="assets/palanaeum.css?v=mind">
 </head>
 <body data-page="ledger">
 <main class="wrap">
@@ -20,7 +20,7 @@
   <section class="th-panel" id="p-deep-end" role="tabpanel" aria-labelledby="t-deep-end" hidden></section>
 </main>
 <script src="data/palanaeum.js?v=partial"></script>
-<script src="assets/palanaeum.js?v=partial"></script>
+<script src="assets/palanaeum.js?v=mind"></script>
 <script>
 (function () {
   "use strict";
@@ -32,9 +32,15 @@
     x.amended ? `<span class="th-flag">amended before reading on</span>` : "",
   ].join("");
   const about = (x) => (x.about || []).filter((id) => P.entityById[id] && P.visible(P.entityById[id].h));
+  // See on the map: on every entry on Wade's mind (P.onMind, the Unfolding's own list) with a name
+  // the map draws as it opens (The Cast: people and groups). The same link for every entry.
+  const onMind = new Set(P.onMind().map((x) => x.id));
+  const drawn = (id) => ["cast", "groups"].includes(P.layerOf(P.entityById[id]));
+  const mapLink = (x) => (onMind.has(x.id) && about(x).some(drawn)
+    ? `<a class="chip th-map" href="unfolding.html?lens=mind:${P.esc(x.id)}">See on the map</a>` : "");
   const aboutChips = (x) => {
     const ids = about(x);
-    return ids.length ? `<div class="th-about">${ids.map((id) => `<a class="chip ent-chip" href="codex.html#${id}" style="--c:${P.entColor(P.entityById[id])}"><span class="dot"></span>${P.esc(P.entName(id))}</a>`).join("")}</div>` : "";
+    return ids.length ? `<div class="th-about">${ids.map((id) => `<a class="chip ent-chip" href="codex.html#${id}" style="--c:${P.entColor(P.entityById[id])}"><span class="dot"></span>${P.esc(P.entName(id))}</a>`).join("")}${mapLink(x)}</div>` : "";
   };
   const section = (x, title) => (x.sections || []).find((s) => s.title === title);
 

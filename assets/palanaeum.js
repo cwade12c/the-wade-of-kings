@@ -104,6 +104,11 @@
     if (q.ph != null && q.ph <= h) return "partial";
     return "open";
   };
+  // On Wade's mind at h: his open questions and predictions, in id order, every one alike (The
+  // Unfolding's lens and Theories' "See on the map" share it). The Deep End has no "about".
+  const openAt = (x, h, done) => x.h !== null && x.h <= h && !(x.status !== "open" && x[done] !== null && x[done] <= h);
+  const onMind = (h = limit()) => !DATA ? [] : [...DATA.predictions.filter((x) => openAt(x, h, "rh")), ...DATA.questions.filter((x) => openAt(x, h, "ah"))]
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
   // How often the text names an entry, summed over the chapters up to h (the build ships one
   // [chapter, count] pair per chapter that names it), and whether the chapter at h names it.
   const mentionsAt = (e, h = limit()) => (e.m || []).reduce((a, [uh, n]) => (uh <= h ? a + n : a), 0);
@@ -511,7 +516,7 @@
 
   window.P = {
     data: DATA, esc, units, unitById, entities, entityById, H, TYPES, FOLDERS, FOLDER_COLOR, NAV, icon,
-    friendH, limit, visible, visibleAt, questionStatus, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
+    friendH, limit, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
     BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf,

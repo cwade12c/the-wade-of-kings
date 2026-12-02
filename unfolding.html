@@ -116,8 +116,13 @@
   const shownUnits = P.units.filter((u) => P.visible(u.h));
   const LIM = P.limit();
   let current = LIM, sel = null;
-  let lens = null;      // { kind: "chapter" | "thread" | "kin" | "mind", id } while a lens is on
+  let lens = null;      // { kind: "chapter" | "thread" | "kin" | "mind", id } while a lens is on (mind's id: one entry)
   let tracing = null;   // { a, b, res, i, back } while a path is traced
+  // the way back: ids picked this visit, oldest first. A pick made while someone is picked adds
+  // the earlier name; letting go clears it; a new chapter drops names it hasn't met. Never in the
+  // address, so the browser's Back still leaves the page in one press.
+  const TRAIL_MAX = 12;
+  let trail = [], goingBack = false;
   const SWEEP = 1500, STEP = 2300;
   const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
   const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
@@ -143,6 +148,12 @@
   // Both show the same chapter. The map is made the first time Connections is shown, and while
   // POV Lines is shown it's left alone (marked behind), to catch up by the dock's own rules.
   const TAB0 = query.get("tab") === "lines" ? "lines" : "web";
+  // ?at=wok:12 opens at that chapter, never past the reader's latest (Wade's bookmark, or a
+  // friend's); an id the page doesn't know is ignored, and ?play plays from the Prelude instead
+  const AT0 = query.has("play") ? null : P.unitById[(query.get("at") || "").toLowerCase()] || null;
+  const START = AT0 ? Math.min(AT0.h, LIM) : LIM;
+  // the spacing each view opens on (web.js keeps the same pair)
+  const SPACING0 = { cast: "spacious", everyone: "compact" };
   let tab = null, mapH = null;
   let pendingPick = location.hash.slice(1) || null;   // a pick from the address waits for the map
   // the free space a focus ring may use: above the peek bar on a phone, left of the card on a
@@ -199,8 +210,11 @@
       focusBox,
       onSelect: (n) => {
         if (n && tracing) tracing = null;   // picking a name lets a traced path go
+        const prev = sel;
         sel = n;
         if (tracing) return;                // the path's own card stays
+        if (!n) trail = [];
+        else if (prev && prev.id !== n.id && !goingBack) { trail.push(prev.id); if (trail.length > TRAIL_MAX) trail.shift(); }
         renderCard(n);
         stage.classList.toggle("focusing", !!n);
         setURL();
@@ -211,12 +225,20 @@
     mapTo(current, false);
     if (pendingPick) { web.select(pendingPick); pendingPick = null; }
   }
-  // the address keeps what can be shared: the tab, the view, spacing, lens and whoever is picked
-  // (while POV Lines is shown, the map's options stay in it too)
+  // the address keeps what can be shared: the tab, the chapter shown (only while it isn't the
+  // reader's latest), the view, spacing (only while it isn't the one its view opens on), lens and
+  // whoever is picked (while POV Lines is shown and the map isn't made yet, its options stay as
+  // they came). It's replaced, never pushed, so one press of Back leaves the page.
   function setURL() {
     const q = new URLSearchParams(location.search);
     q.delete("play");
     if (tab === "lines") q.set("tab", "lines"); else q.delete("tab");
+    if (current !== LIM && P.units[current]) q.set("at", P.units[current].id); else q.delete("at");
+    if (web) {
+      const v = web.view(), sp = web.spacing();
+      if (v === "everyone") q.set("view", "everyone"); else q.delete("view");
+      if (sp !== SPACING0[v]) q.set("spacing", sp); else q.delete("spacing");
+    }
     if (lens) q.set("lens", lens.id ? `${lens.kind}:${lens.id}` : lens.kind); else q.delete("lens");
     const s = q.toString().replace(/%3A/gi, ":");
     const pick = sel ? sel.id : pendingPick;
@@ -228,6 +250,7 @@
   // up for the details, swipe down (or ×) to let go. On a desktop it sits beside the ring.
   let cardState = "peek";
   const TIE_ORDER = ["family", "hostile", "command", "support", "other"];   // web.js merges a pair's ties in this order
+  const BACK_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"/></svg>';
   const CHEVRON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>';
   function sheetState(el, st) {
     el.dataset.state = st;
@@ -240,7 +263,7 @@
     sheetState(card, st);
   }
   function renderCard(n) {
-    if (!n) { card.hidden = true; cardState = "peek"; return; }
+    if (!n) { cardState = "peek"; renderIdle(); return; }
     const e = n.e;
     const ties = P.tiesOf(e.id, current, { implied: true });
     const drawn = P.stated(ties), more = ties.length - drawn;
@@ -272,32 +295,42 @@
       return `<li><span class="tie-swatch seen" style="--c:${P.TYPES[x.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>: ${P.esc(x.label)}${earlier(other)}</span></li>`;
     }).join("");
     const steps = web.stepCount(e.id);
+    const back = trail.length ? trail[trail.length - 1] : null;
     card.style.setProperty("--pc", P.entColor(e, current));
     card.hidden = false;
     card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
-      <div class="c-top">${P.sigil(e, { size: 46, h: current })}
+      <div class="c-top${back ? " has-back" : ""}">${back ? `<button type="button" class="c-back" aria-label="Back to ${P.esc(P.entName(back))}">${BACK_ICON}<span aria-hidden="true">Back to ${P.esc(P.entName(back))}</span></button>` : ""}${P.sigil(e, { size: 46, h: current })}
         <div class="c-id"><p>${P.esc(P.FOLDERS[e.folder] || "")}${P.isPov(e.id, current) ? " · viewpoint" : ""}</p><h2>${P.esc(e.name)}</h2>
           ${groups.length ? `<p class="c-chips">${groups.map((g) => `<button type="button" class="c-chip" data-id="${g}">${P.esc(P.entName(g).replace(/^The /, ""))}</button>`).join("")}</p>` : ""}
           <p class="c-line"><span><b>${drawn}</b> tie${drawn === 1 ? "" : "s"}</span>${more ? ` · <span><b>${more}</b> implied</span>` : ""} · <span><b>${onstage}</b> chapter${onstage === 1 ? "" : "s"}</span> · <span>first met ${P.esc(first ? first.short : "")}</span></p></div>
         <div class="c-btns">${steps ? `<button type="button" class="icon-btn c-step" aria-label="One more step" title="One more step" aria-pressed="${web.step()}">${RING_ICON}</button>` : ""}<button type="button" class="icon-btn c-more-btn" aria-label="Show details" aria-expanded="false">${CHEVRON}</button>
           <button type="button" class="icon-btn c-x" aria-label="Let go of ${P.esc(e.name)}">${P.icon("close")}</button></div></div>
       <div class="c-more">
+        ${mind.length ? `<p class="c-also">On Wade’s mind</p><ul class="c-mind">${mind.map((x) => `<li><button type="button" data-mind="${P.esc(x.id)}" aria-pressed="${!!lens.id && lens.id === x.id}"><b>${P.esc(x.id)}</b> <span>${x.question || x.claim}</span></button><a class="c-th" href="ledger.html#${P.esc(x.id)}">Theories</a></li>`).join("")}</ul>` : ""}
         ${meets ? `<p class="c-also">In this chapter</p>${meetRows ? `<ul class="c-meets">${meetRows}</ul>` : `<p class="c-none">Not on the page with anyone in this chapter.</p>`}` : ""}
         ${P.summaryOf(e, current) ? `<p class="c-sum">${P.summaryOf(e, current)}</p>` : ""}
         ${meets && ties.length ? `<p class="c-also">All ties</p>` : ""}
         ${near.length ? `<ul>${tieRows(near)}</ul>` : ""}
         ${also.length ? `<p class="c-also">Also tied to</p><ul>${tieRows(also)}</ul>` : ""}
-        ${mind.length ? `<p class="c-also">On Wade’s mind</p><ul class="c-mind">${mind.map((x) => `<li><a href="ledger.html#${x.id}"><b>${P.esc(x.id)}</b> <span>${x.question || x.claim}</span></a></li>`).join("")}</ul>` : ""}
         <div class="c-acts"><button type="button" class="cta" id="expand">${P.icon("expand")}Full profile</button>
           <button type="button" class="cta ghost" id="trace">${PATH_ICON}Trace a path to…</button>
           <a class="cta ghost" href="codex.html#${e.id}">Codex entry</a></div></div>`;
     setCardState(cardState);
     const toggle = () => setCardState(cardState === "open" ? "peek" : "open");
     card.querySelector(".c-x").addEventListener("click", () => web.select(null));
+    const bk = card.querySelector(".c-back");
+    if (bk) bk.addEventListener("click", (ev) => { ev.stopPropagation(); goBack(); });
     card.querySelector(".c-more-btn").addEventListener("click", toggle);
     card.querySelector(".c-grab").addEventListener("click", toggle);
     card.querySelector(".c-id").addEventListener("click", () => { if (narrow()) toggle(); });
-    card.querySelectorAll("li button, .c-chip").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
+    card.querySelectorAll("li button[data-id], .c-chip[data-id]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
+    card.querySelectorAll(".c-mind button[data-mind]").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const id = b.dataset.mind;
+      setLens({ kind: "mind", id });
+      const again = card.querySelector(`.c-mind button[data-mind="${id}"]`);
+      if (again) again.focus({ preventScroll: true });
+    }));
     const cs = card.querySelector(".c-step");
     if (cs) cs.addEventListener("click", (ev) => { ev.stopPropagation(); web.setStep(!web.step()); });
     card.querySelector("#trace").addEventListener("click", (ev) => { ev.stopPropagation(); setFind(true, e.id); });
@@ -306,6 +339,63 @@
       link: (id) => `codex.html#${id}`,
       onPick: (id) => (web.has(id) ? web.select(id) : (location.href = `codex.html#${id}`)),
     }));
+  }
+  // ------------------------------------------------------------ the card with nobody picked
+  // Under On Wade’s mind with one entry lit, the card shows that entry; otherwise there's none.
+  // Every entry gets this same card, question or prediction: its id, when it was raised, his
+  // words, its names and two ways on. No status, no confidence, no evidence, no counts.
+  // (Wade's thinking on the map opens this same card from a diamond: renderEntryCard(x).)
+  const MIND_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5h14v9H11l-4 3.2V15.5H5z"/></svg>';
+  function renderIdle() {
+    const l = lens && lens.kind === "mind" && !tracing ? lensAt(current) : null;
+    if (l && l.entry) renderEntryCard(l.entry);
+    else { card.hidden = true; cardState = "peek"; }
+  }
+  function renderEntryCard(x) {
+    const q = x.question !== undefined;
+    const raised = P.unitLabel(P.unitById[(x.recalled_from || (q ? x.asked_at : x.made_at)).split("@")[0]], { short: true });
+    const names = x.about.filter((id) => P.entityById[id] && P.entityById[id].h <= current);
+    card.style.setProperty("--pc", "var(--sphere)");
+    card.hidden = false;
+    card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
+      <div class="c-top c-path c-entry">
+        <span class="c-path-ico">${MIND_ICON}</span>
+        <div class="c-id"><p>On Wade’s mind · ${q ? "asked" : "made"} at ${P.esc(raised)}</p><h2>${P.esc(x.id)}</h2>
+          <p class="c-words"><span>${q ? x.question : x.claim}</span></p><button type="button" class="c-words-more" hidden aria-expanded="false">More</button></div>
+        ${cardBtns("Back to all of Wade’s mind")}</div>
+      <div class="c-more">
+        ${names.length ? `<p class="c-chips">${names.map((id) => (web.inView(id)
+          ? `<button type="button" class="c-chip" data-id="${id}">${P.esc(plainName(id))}</button>`
+          : `<a class="c-chip" href="codex.html#${id}">${P.esc(plainName(id))}</a>`)).join("")}</p>` : ""}
+        <div class="c-acts"><a class="cta" href="ledger.html#${P.esc(x.id)}">Open in Theories</a><button type="button" class="cta ghost" id="mind-all">All of Wade’s mind</button></div></div>`;
+    setCardState(cardState);
+    const toggle = () => setCardState(cardState === "open" ? "peek" : "open");
+    const all = () => setLens({ kind: "mind" });
+    card.querySelector(".c-x").addEventListener("click", (ev) => { ev.stopPropagation(); all(); });
+    card.querySelector("#mind-all").addEventListener("click", (ev) => { ev.stopPropagation(); all(); mindBtn.focus(); });
+    card.querySelector(".c-more-btn").addEventListener("click", toggle);
+    card.querySelector(".c-grab").addEventListener("click", toggle);
+    card.querySelectorAll(".c-chip[data-id]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
+    // his words clamp to four lines; More shows the rest
+    const w = card.querySelector(".c-words"), more = card.querySelector(".c-words-more");
+    if (w.scrollHeight > w.clientHeight + 2) more.hidden = false;
+    more.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const open = w.classList.toggle("all");
+      more.textContent = open ? "Less" : "More";
+      more.setAttribute("aria-expanded", String(open));
+      cardRoom = null;
+    });
+  }
+  // Back to …: pick the trail's last name and take it off the trail; the ring glides as any pick
+  function goBack() {
+    const id = trail.pop();
+    if (!id) return;
+    goingBack = true;
+    web.select(id);
+    goingBack = false;
+    const b = card.querySelector(".c-back") || card.querySelector(".c-x");
+    if (b) b.focus({ preventScroll: true });
   }
   // swipe a card: up opens the details, down folds them, down again lets go
   function swipe(el, set, close) {
@@ -360,8 +450,8 @@
     return set;
   }
   // each view keeps its own spacing; the switch always shows the spacing of the view on screen
-  const setSpacingSw = seg($("spacing"), (v) => web.setSpacing(v));
-  const setViewSw = seg($("view"), (v) => { web.setView(v); setSpacingSw(web.spacing()); $("cast-only").hidden = v !== "cast"; readout(); });
+  const setSpacingSw = seg($("spacing"), (v) => { web.setSpacing(v); setURL(); });
+  const setViewSw = seg($("view"), (v) => { web.setView(v); setSpacingSw(web.spacing()); $("cast-only").hidden = v !== "cast"; readout(); setURL(); });
   setViewSw(VIEW0);
   $("cast-only").hidden = VIEW0 !== "cast";
   seg($("show"), (v) => { web.setShow(v); readout(); });
@@ -421,8 +511,10 @@
       .sort((a, b) => a.start - b.start || plain(a.n).localeCompare(plain(b.n)))
       .slice(0, 8).map((x) => x.n);
     active = 0;
-    flist.innerHTML = hits.map((n, i) => `<li role="option" id="find-${i}" data-id="${n.id}" aria-selected="${i === 0}"${n.square ? ' class="sq"' : ""}>
-      <span class="dot" style="--c:${P.entColor(n.e, current)}"></span><span>${P.esc(n.e.name)}</span><small>${P.esc(P.FOLDERS[n.e.folder] || "")}</small></li>`).join("");
+    // a row found by another name, and not its own, says which ("also …"); friends get no other names
+    const also = (n) => (fold(n.e.name).includes(t) || P.friendH() !== null ? null : n.e.aka.find((a) => fold(a).includes(t)) || null);
+    flist.innerHTML = hits.map((n, i) => { const a = also(n); return `<li role="option" id="find-${i}" data-id="${n.id}" aria-selected="${i === 0}"${n.square ? ' class="sq"' : ""}>
+      <span class="dot" style="--c:${P.entColor(n.e, current)}"></span><span class="nm">${P.esc(n.e.name)}${a ? `<small class="aka">also ${P.esc(a)}</small>` : ""}</span><small>${P.esc(P.FOLDERS[n.e.folder] || "")}</small></li>`; }).join("");
     fq.setAttribute("aria-expanded", String(hits.length > 0));
     if (hits.length) fq.setAttribute("aria-activedescendant", "find-0");
     else fq.removeAttribute("aria-activedescendant");
@@ -453,10 +545,10 @@
   // ------------------------------------------------------------ lenses
   // Each lights some names and fades the rest, worked out at the chapter shown (a friend's
   // bookmark included), by rules that treat everyone alike. One at a time; never stored.
-  const openAt = (x, h, done) => x.h !== null && x.h <= h && !(x.status !== "open" && x[done] !== null && x[done] <= h);
   // Wade's open questions and predictions at h, in id order (The Deep End has no "about")
-  const mindAt = (h) => [...P.data.predictions.filter((x) => openAt(x, h, "rh")), ...P.data.questions.filter((x) => openAt(x, h, "ah"))]
-    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const mindAt = (h) => P.onMind(h);
+  // one entry on his mind at h, or null when it isn't (not asked yet, or settled by then)
+  const mindEntry = (id, h) => (id ? mindAt(h).find((x) => x.id === id) || null : null);
   const plainName = (id) => P.entName(id).replace(/^The /, "");
   // Kin & crews at h: families (joined by family ties), then houses, crews and orders, then
   // peoples, each list alphabetical. A family whose house's marked members all belong to it,
@@ -524,20 +616,29 @@
       return { ids, pairs, with: meets };
     }
     if (lens.kind === "thread") return threadAt(lens.id, h);
-    if (lens.kind === "mind") return { ids: mindAt(h).flatMap((x) => x.about) };
+    if (lens.kind === "mind") {
+      const x = mindEntry(lens.id, h);
+      return x ? { ids: x.about, entry: x } : { ids: mindAt(h).flatMap((y) => y.about) };
+    }
     const k = kinPick(lens.id, h);
     return { ids: k ? k.ids : [], ring: k ? k.ring : null, name: k ? k.name : "" };
   }
   const lensBtns = [...document.querySelectorAll(".uf-lens")];
   const kinBtn = lensBtns.find((b) => b.dataset.lens === "kin"), kin = $("kin");
   const thrBtn = lensBtns.find((b) => b.dataset.lens === "thread"), threads = $("threads");
+  const mindBtn = lensBtns.find((b) => b.dataset.lens === "mind");
   const forWeb = (l) => (l ? { kind: lens.kind, ids: l.ids, ring: l.ring, pairs: l.pairs, with: l.with } : null);
   function applyLens(o = {}) {
+    // one entry that isn't on his mind at the chapter shown opens the plain lens
+    if (lens && lens.kind === "mind" && lens.id && !mindEntry(lens.id, current)) { lens = { kind: "mind" }; setURL(); }
     const l = lensAt(current);
+    // the entry card first, so the lens's fit leaves room for it
+    if (!sel && !tracing) renderIdle();
     if (!tracing) web.setLens(forWeb(l), o);
     lensBtns.forEach((b) => b.setAttribute("aria-pressed", String(!!lens && lens.kind === b.dataset.lens)));
     kinBtn.querySelector(".t").textContent = lens && lens.kind === "kin" && l.name ? `Kin & crews: ${l.name.replace(/^The /, "")}` : "Kin & crews";
     thrBtn.querySelector(".t").textContent = lens && lens.kind === "thread" && l.name ? `Threads: ${l.name.replace(/^The /, "")}` : "Threads";
+    mindBtn.textContent = lens && lens.kind === "mind" && l.entry ? `On Wade’s mind: ${l.entry.id}` : "On Wade’s mind";
     stage.classList.toggle("lensing", !!lens);
     // on a phone the row scrolls sideways: keep the chip that's on in view
     const on = lensBtns.find((b) => b.getAttribute("aria-pressed") === "true");
@@ -552,6 +653,8 @@
     applyLens();
   }
   function closeSheets() { setKin(false); setThreads(false); }
+  // a ▾ sheet opened while its own lens is on starts with a row that turns the lens off
+  const offRow = (kind, label) => (lens && lens.kind === kind ? `<ul class="uf-off"><li><button type="button" data-off="1">${P.esc(`Turn ${label} off`)}</button></li></ul>` : "");
   function setKin(on) {
     kin.hidden = !on;
     kinBtn.setAttribute("aria-expanded", String(on));
@@ -561,13 +664,13 @@
     fBtn.setAttribute("aria-expanded", "false");
     const lists = kinAt(current).filter(([, xs]) => xs.length);
     const picked = lens && lens.kind === "kin" ? (kinPick(lens.id, current) || {}).key : null;
-    kin.innerHTML = lists.length ? lists.map(([title, xs]) => `<h2>${title}</h2><ul>${xs.map((x) =>
+    kin.innerHTML = offRow("kin", "Kin & crews") + (lists.length ? lists.map(([title, xs]) => `<h2>${title}</h2><ul>${xs.map((x) =>
       `<li><button type="button" data-k="${P.esc(x.key)}" aria-pressed="${x.key === picked}">${P.esc(x.name)}</button></li>`).join("")}</ul>`).join("")
-      : `<p>No families or crews on the map yet.</p>`;
+      : `<p>No families or crews on the map yet.</p>`);
     kin.querySelectorAll("button").forEach((b) => b.addEventListener("click", (ev) => {
       ev.stopPropagation();
       setKin(false);
-      setLens({ kind: "kin", id: b.dataset.k });
+      setLens(b.dataset.off ? null : { kind: "kin", id: b.dataset.k });
       kinBtn.focus();
     }));
     const first = kin.querySelector("button[aria-pressed='true']") || kin.querySelector("button");
@@ -583,13 +686,13 @@
     fBtn.setAttribute("aria-expanded", "false");
     const ids = threadsAt(current);
     const picked = lens && lens.kind === "thread" ? lens.id : null;
-    threads.innerHTML = ids.length ? `<h2>Through whose eyes</h2><ul>${ids.map((id) =>
+    threads.innerHTML = offRow("thread", "Threads") + (ids.length ? `<h2>Through whose eyes</h2><ul>${ids.map((id) =>
       `<li><button type="button" data-k="${P.esc(id)}" aria-pressed="${id === picked}"><span class="dot" style="--c:${P.povColor(id, current)}" aria-hidden="true"></span>${P.esc(P.entName(id))}</button></li>`).join("")}</ul>`
-      : `<p>No chapters through anyone's eyes yet.</p>`;
+      : `<p>No chapters through anyone's eyes yet.</p>`);
     threads.querySelectorAll("button").forEach((b) => b.addEventListener("click", (ev) => {
       ev.stopPropagation();
       setThreads(false);
-      setLens({ kind: "thread", id: b.dataset.k });
+      setLens(b.dataset.off ? null : { kind: "thread", id: b.dataset.k });
       thrBtn.focus();
     }));
     const first = threads.querySelector("button[aria-pressed='true']") || threads.querySelector("button");
@@ -598,14 +701,16 @@
   lensBtns.forEach((b) => b.addEventListener("click", (ev) => {
     ev.stopPropagation();
     const k = b.dataset.lens;
-    if (lens && lens.kind === k) { closeSheets(); setLens(null); return; }   // the active chip turns it off
+    // a ▾ chip opens (or closes) its sheet, on or off; the sheet's first row turns the lens off
     if (k === "kin") { setKin(kin.hidden); return; }
     if (k === "thread") { setThreads(threads.hidden); return; }
+    if (lens && lens.kind === k) { closeSheets(); setLens(null); return; }   // This chapter and On Wade's mind toggle
     closeSheets();
     setLens({ kind: k });
   }));
   const lensQ = query.get("lens") || "";
   if (lensQ === "chapter" || lensQ === "mind") lens = { kind: lensQ };
+  else if (lensQ.startsWith("mind:") && lensQ.length > 5) lens = { kind: "mind", id: lensQ.slice(5).toUpperCase() };
   else if (lensQ.startsWith("kin:") && lensQ.length > 4) lens = { kind: "kin", id: lensQ.slice(4) };
   else if (lensQ.startsWith("thread:") && lensQ.length > 7) lens = { kind: "thread", id: lensQ.slice(7) };
 
@@ -757,6 +862,7 @@
     $("prev").disabled = h <= 0;
     $("next").disabled = h >= LIM;
     readout();
+    if (tab !== null && !timer) setURL();   // while Play runs, the address waits for it to stop
   }
   function centreOrb(smooth) {
     const b = orbs.querySelector(".uf-tick[aria-pressed='true']");
@@ -765,6 +871,7 @@
   // the map's half of a chapter change
   function mapTo(h, withSweep) {
     mapH = h;
+    trail = trail.filter((id) => P.entityById[id] && P.entityById[id].h <= h);   // names this chapter hasn't met yet go
     // the lens goes first, so a ring that follows the chapter lights the new chapter's
     // interactions on its first frame
     if (lens && !tracing && sel) web.setLens(forWeb(lensAt(h)), { auto: true });
@@ -855,7 +962,7 @@
     lines = P.lines(linesHost, {
       tip: $("ltip"), narrow,
       onPick: (h) => { stop(); goTo(h, true); openLCard({ h }); },
-      onLane: (id) => (lcardFor && lcardFor.lane === id ? closeLCard() : openLCard({ lane: id })),
+      onLane: (id) => { if (lcardFor && lcardFor.lane === id) closeLCard(); else { openLCard({ lane: id }); lines.revealLane(id); } },
     });
     lines.setHorizon(current);
     lines.scrollTo(current, { center: true });
@@ -896,10 +1003,33 @@
         ${u.part ? `<p class="c-also">${P.esc(u.part)}</p>` : ""}
         ${q ? `<blockquote class="wade">${P.esc(P.clip(q, 160))}</blockquote>` : ""}
         ${u.pov.length ? `<p class="c-also">On the map</p><p class="c-chips">${u.pov.map((id) => `<button type="button" class="c-chip" data-id="${id}" style="--c:${P.povColor(id)}">${P.esc(P.entName(id))}</button>`).join("")}</p>` : ""}
+        ${whereRow(u)}
         <div class="c-acts"><a class="cta" href="journal.html#${P.unitAnchor(u.id)}">Journal entry</a><button type="button" class="cta ghost" id="lc-map">See it on the map</button></div></div>`;
     wireLCard();
-    lcard.querySelector("#lc-map").addEventListener("click", (ev) => { ev.stopPropagation(); showTab("web"); });
-    lcard.querySelectorAll(".c-chip").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); showTab("web"); web.select(b.dataset.id); }));
+    // to the map: This chapter comes on, unless a lens is on already
+    lcard.querySelector("#lc-map").addEventListener("click", (ev) => { ev.stopPropagation(); showTab("web"); if (!lens) setLens({ kind: "chapter" }); });
+    lcard.querySelectorAll("button.c-chip").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); showTab("web"); web.select(b.dataset.id); }));
+  }
+  // Where: the places a unit is set, as chips to the Codex, or nothing when it has no setting.
+  // Places (P.4) reuses this row for its cards.
+  function whereRow(u) {
+    const ids = (u.setting || []).filter((id) => P.entityById[id] && P.visible(P.entityById[id].h));
+    return ids.length ? `<p class="c-also">Where</p><p class="c-chips c-where">${ids.map((id) => `<a class="c-chip" href="codex.html#${id}" style="--c:${P.entColor(P.entityById[id], current)}">${P.esc(P.entName(id))}</a>`).join("")}</p>` : "";
+  }
+  // a lane's chapters as numerals, in book order, each a button that goes there: two rows at
+  // most, then All N
+  const laneNum = (u) => (u.kind === "prelude" ? "Pre" : u.kind === "prologue" ? "Pro" : P.unitNumeral(u));
+  function laneNums(stations) {
+    return `<p class="c-also">Chapters</p><div class="ln-nums">${stations.map((h) => { const u = P.units[h]; return `<button type="button" data-h="${h}" aria-label="${P.esc(P.unitLabel(u))}"${h === current ? ' aria-current="true"' : ""}${h > current ? ' class="dim"' : ""}>${P.esc(laneNum(u))}</button>`; }).join("")}</div><button type="button" class="ln-all" hidden aria-expanded="false">All ${stations.length}</button>`;
+  }
+  function wireLaneNums() {
+    lcard.querySelectorAll(".ln-nums button").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); stop(); goTo(Number(b.dataset.h), true); openLCard({ h: Number(b.dataset.h) }); }));
+    const box = lcard.querySelector(".ln-nums"), all = lcard.querySelector(".ln-all");
+    if (!box) return;
+    const clamp = () => { if (box.clientHeight && !box.classList.contains("all")) all.hidden = box.scrollHeight <= box.clientHeight + 2; };
+    clamp();
+    if (window.ResizeObserver) new ResizeObserver(clamp).observe(box);   // a folded peek card is measured when it opens
+    all.addEventListener("click", (ev) => { ev.stopPropagation(); box.classList.add("all"); all.hidden = true; });
   }
   function renderLaneCard(id) {
     const lane = lines.lanes().find((l) => l.id === id);
@@ -924,8 +1054,9 @@
       <div class="c-top">${P.sigil(e, { size: 46, h: current })}
         <div class="c-id"><p>A lane of POV Lines</p><h2>${P.esc(e.name)}</h2><p class="c-line">${count}</p></div>
         ${cardBtns(`Let go of ${e.name}'s lane`)}</div>
-      <div class="c-more"><div class="c-acts"><button type="button" class="cta" id="lc-pick">Pick on the map</button><a class="cta ghost" href="codex.html#${id}">Codex entry</a>${n ? `<button type="button" class="cta ghost" id="lc-thread">Light this thread on the map</button>` : ""}</div></div>`;
+      <div class="c-more">${lane.stations.length ? laneNums(lane.stations) : ""}<div class="c-acts"><button type="button" class="cta" id="lc-pick">Pick on the map</button><a class="cta ghost" href="codex.html#${id}">Codex entry</a>${n ? `<button type="button" class="cta ghost" id="lc-thread">Light this thread on the map</button>` : ""}</div></div>`;
     wireLCard();
+    wireLaneNums();
     lcard.querySelector("#lc-pick").addEventListener("click", (ev) => { ev.stopPropagation(); showTab("web"); web.select(id); });
     // a lane is a thread: switch to Connections with its lens on, and nobody picked
     const lt = lcard.querySelector("#lc-thread");
@@ -948,7 +1079,12 @@
     play.innerHTML = on ? PAUSE : PLAY;
     play.setAttribute("aria-label", on ? "Pause" : current >= LIM ? "Play from the Prelude" : "Play on");
   };
-  function stop() { if (timer) { clearInterval(timer); timer = null; } setPlay(false); }
+  function stop() {
+    const was = !!timer;
+    if (timer) { clearInterval(timer); timer = null; }
+    setPlay(false);
+    if (was) setURL();
+  }
   function start() {
     if (P.reducedMotion) { goTo(LIM, false); return; }
     if (tab === "web") {
@@ -957,15 +1093,15 @@
       if (narrow()) web.fit();   // the storm sweeps the whole sky, so show all of it
     }
     let h = current >= LIM ? 0 : current + 1;
-    if (h === 0) goTo(-1, false);
-    setPlay(true);
     const step = () => {
       goTo(h, true);
       h += 1;
       if (h > LIM) stop();
     };
-    step();
     timer = setInterval(step, STEP);
+    if (h === 0) goTo(-1, false);
+    setPlay(true);
+    step();
   }
   play.addEventListener("click", () => (timer ? stop() : start()));
   $("prev").addEventListener("click", () => { stop(); if (current > 0) goTo(current - 1, false); });
@@ -988,9 +1124,10 @@
   addEventListener("resize", () => { if (tab === "lines") placeLines(); });
 
   setPlay(false);
-  goTo(LIM, false);
+  goTo(START, false);
   if (TAB0 === "lines") panelWeb.hidden = true;
   showTab(TAB0);
+  if (!query.has("play")) setURL();   // an `at` past the reader's latest, or one the page doesn't know, leaves the address
   window.addEventListener("hashchange", () => {
     const h = location.hash.slice(1);
     if (!h) return;

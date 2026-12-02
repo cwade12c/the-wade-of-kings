@@ -699,6 +699,8 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-find-list .dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 50%, transparent); }
 .uf-find-list .sq .dot { border-radius: 2px; }
 .uf-find-list small { color: var(--mist); font-size: var(--step--2); }
+.uf-find-list .nm { min-width: 0; }
+.uf-find-list .aka { display: block; margin-top: 0.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uf-find-hint { margin: 0.5rem 0.7rem 0.2rem; font-size: var(--step--1); color: var(--dusk); }
 .uf-filters p { color: var(--dusk); margin: 0; }
 .uf-filters p + p { margin-top: 0.6rem; }
@@ -857,6 +859,10 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-kin button[aria-pressed="true"] { color: #d9b77e; }
 .uf-kin button:focus-visible { outline: 2px solid var(--sphere); outline-offset: -2px; }
 .uf-kin p { color: var(--dusk); margin: 0 0.5rem 0.6rem; }
+/* a ▾ sheet opened while its lens is on: the row that turns it off comes first */
+.uf-kin .uf-off { margin: 0 0 0.5rem; padding-bottom: 0.45rem; border-bottom: 1px solid var(--rule); }
+.uf-kin .uf-off button { color: var(--dusk); }
+.uf-kin .uf-off button:hover { color: var(--parchment); }
 /* the Threads list: each viewpoint with their colour, alphabetical */
 .uf-kin .dot { flex: none; width: 0.6rem; height: 0.6rem; margin-right: 0.6rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 50%, transparent); }
 /* one more step: a pill under the ring */
@@ -895,10 +901,27 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-card .c-line .c-step { all: unset; cursor: pointer; white-space: nowrap; color: var(--dusk); padding: 0 0.45rem; border-radius: 999px; border: 1px solid var(--rule); }
 .uf-card .c-line .c-step:hover, .uf-card .c-line .c-step:focus-visible { color: var(--parchment); border-color: var(--dusk); }
 .uf-card .c-mind li { display: block; }
-.uf-card .c-mind a { display: block; color: var(--dusk); text-decoration: none; padding: 0.15rem 0; }
-.uf-card .c-mind a b { color: var(--parchment); margin-right: 0.3rem; }
-.uf-card .c-mind a span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.uf-card .c-mind a:hover span, .uf-card .c-mind a:focus-visible span { color: var(--parchment); }
+.uf-card .c-mind li button { display: block; color: var(--dusk); font-weight: 400; padding: 0.15rem 0; }
+.uf-card .c-mind li button b { color: var(--parchment); margin-right: 0.3rem; }
+.uf-card .c-mind li button span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.uf-card .c-mind li button:hover span, .uf-card .c-mind li button:focus-visible span, .uf-card .c-mind li button[aria-pressed="true"] span { color: var(--parchment); }
+.uf-card .c-mind li button[aria-pressed="true"] b { color: var(--sphere); }
+.uf-card .c-mind .c-th { font-size: var(--step--2); color: var(--mist); }
+.uf-card .c-mind .c-th:hover, .uf-card .c-mind .c-th:focus-visible { color: var(--parchment); }
+/* Back to …: a row over the head; on a phone's peek bar, the arrow alone */
+.uf-card .c-back { all: unset; grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; margin: -0.2rem 0 -0.35rem; padding: 0.15rem 0.5rem 0.15rem 0.2rem; border-radius: 999px; cursor: pointer; color: var(--dusk); font-size: var(--step--2); font-weight: 700; max-width: 100%; }
+.uf-card .c-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uf-card .c-back .ico { flex: none; width: 1rem; height: 1rem; }
+.uf-card .c-back:hover, .uf-card .c-back:focus-visible { color: var(--parchment); background: rgba(255, 255, 255, 0.06); }
+.uf-card .c-back:focus-visible { outline: 2px solid var(--sphere); outline-offset: 1px; }
+/* the entry card: one entry on Wade's mind */
+.uf-card .c-id .c-words { margin: 0.35rem 0 0; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: var(--step--1); color: #f0e8d8; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.uf-card .c-id .c-words.all { display: block; }
+.uf-card .c-words-more { all: unset; cursor: pointer; margin-top: 0.2rem; font-size: var(--step--2); font-weight: 700; color: var(--dusk); }
+.uf-card .c-words-more[hidden] { display: none; }
+.uf-card .c-words-more:hover, .uf-card .c-words-more:focus-visible { color: var(--parchment); }
+.uf-card .c-entry + .c-more .c-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.8rem 0 0.9rem; }
+.uf-card a.c-chip { text-decoration: none; }
 .uf-card .c-acts .ico { width: 1rem; height: 1rem; }
 /* a traced path's card: the chain, step by step */
 .uf-card .c-path-ico { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--rule); color: var(--pc); }
@@ -1013,6 +1036,18 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .ln-card .c-chip:hover, .ln-card .c-chip:focus-visible { border-color: var(--c); color: var(--parchment); }
 .ln-card blockquote.wade { font-size: 1.02em; margin: 0.6rem 0 0.9rem; }
 .ln-card .c-meets { margin-top: 0.7rem; }
+/* a lane's chapters: numerals, two rows at most until All N */
+.ln-card .ln-nums { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.45rem 0 0.4rem; max-height: calc(2 * 2.1rem + 0.3rem); overflow: hidden; }
+.ln-card .ln-nums.all { max-height: none; }
+.ln-card .ln-nums button { all: unset; box-sizing: border-box; min-width: 2.1rem; height: 2.1rem; padding: 0 0.35rem; display: grid; place-items: center; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--pc) 35%, var(--rule)); font-size: var(--step--1); font-weight: 700; color: var(--parchment); cursor: pointer; font-variant-numeric: tabular-nums; }
+.ln-card .ln-nums button.dim { color: var(--mist); opacity: 0.6; }
+.ln-card .ln-nums button[aria-current="true"] { border-color: var(--pc); background: color-mix(in srgb, var(--pc) 16%, transparent); }
+.ln-card .ln-nums button:hover, .ln-card .ln-nums button:focus-visible { border-color: var(--pc); }
+.ln-card .ln-nums button:focus-visible { outline: 2px solid var(--sphere); outline-offset: 1px; }
+.ln-card .ln-all { all: unset; cursor: pointer; display: inline-block; margin: 0 0 0.8rem; font-size: var(--step--2); font-weight: 700; color: var(--dusk); }
+.ln-card .ln-all[hidden] { display: none; }
+.ln-card .ln-all:hover, .ln-card .ln-all:focus-visible { color: var(--parchment); }
+.ln-card .ln-all + .c-acts, .ln-card .ln-all[hidden] + .c-acts { margin-top: 0.6rem; }
 /* the dock's key on POV Lines, where the view and lens row is on Connections */
 .uf-key { grid-area: view; display: none; list-style: none; margin: 0; padding: 0.2rem 2px; gap: 1.1rem; align-items: center; overflow-x: auto; scrollbar-width: none; font-size: var(--step--2); color: var(--dusk); min-height: 2.25rem; }
 .uf-key::-webkit-scrollbar { display: none; }
@@ -1071,6 +1106,10 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
   .uf-card .c-top { touch-action: none; }
   .uf-card .c-more-btn { display: inline-flex; }
   .uf-card .c-id h2 { font-size: 1.3rem; }
+  .uf-card .c-top.has-back { grid-template-columns: 44px auto minmax(0, 1fr) auto; gap: 0.55rem; }
+  .uf-card .c-back { grid-column: auto; justify-self: center; width: 44px; height: 44px; margin: 0 -0.2rem 0 -0.35rem; padding: 0; justify-content: center; border-radius: 50%; }
+  .uf-card .c-back span { display: none; }
+  .uf-card .c-back .ico { width: 1.25rem; height: 1.25rem; }
   .uf-card[data-state="peek"] .c-more { display: none; }
   .uf-card[data-state="open"] .c-more { animation: acc-in .35s var(--ease-out); }
   /* named, not :not(.uf-tabs): a bare :not() makes every pick restyle the whole stage, the hidden name list included */
@@ -1358,6 +1397,8 @@ blockquote.wade.hide { display: none; }
 .th-id { font: 700 var(--step--2) var(--text); letter-spacing: 0.16em; color: var(--parchment); background: rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 0.15rem 0.45rem; }
 .th-flag { font-style: italic; color: var(--mist); }
 .th-about { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.th-about .th-map { padding: 0.15rem 0.7rem; font-size: var(--step--2); text-decoration: none; color: var(--sphere); border-style: dashed; }
+.th-about .th-map:hover, .th-about .th-map:focus-visible { color: var(--parchment); border-style: solid; }
 .th-pred blockquote.wade { font-size: 1.28rem; }
 .th-ev { margin-top: 1rem; }
 .th-ev summary, .th-q summary {

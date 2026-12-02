@@ -6,7 +6,7 @@
    is worked out at the reader's limit (Wade's bookmark, or a friend's), so nothing stands for a
    chapter not yet read, and every station and lane looks the same, whoever it belongs to.
 
-   P.lines(host, opts) → { setHorizon(h, o), scrollTo(h, o), highlight(id | null), setReserve(r), debug() }
+   P.lines(host, opts) → { setHorizon(h, o), scrollTo(h, o), revealLane(id), highlight(id | null), setReserve(r), lanes(), debug() }
      opts.onPick(h)   a station was chosen
      opts.onLane(id)  a lane's name was tapped ("interludes" for the Interludes lane)
      opts.tip         an element for the desktop hover tip (.web-tip)
@@ -283,6 +283,18 @@
       scroller.scrollTo({ left: Math.max(0, x - vw / 2), behavior: o.smooth && !P.reducedMotion ? "smooth" : "auto" });
     }
 
+    // Bring a lane into view when none of its stations is: scroll sideways to its latest station
+    // at or before the chapter shown (its first, if it starts later).
+    function revealLane(id) {
+      const l = M.lanes.find((x) => x.id === id);
+      if (!l || !l.stations.length || !G) return;
+      const vw = scroller.clientWidth - reserve.right, left = scroller.scrollLeft;
+      const seen = (s) => { const x = G.x(s.c) + LEFT; return x + 11 > left && x - 11 < left + vw; };
+      if (l.stations.some(seen)) return;
+      const s = l.stations.filter((t) => t.h <= cur).pop() || l.stations[0];
+      scrollTo(s.h, { smooth: true, center: true });
+    }
+
     // a hidden tab has no size; when it's shown again at a new size, it's laid out again
     let last = "";
     if (window.ResizeObserver) new ResizeObserver(() => {
@@ -297,6 +309,7 @@
     const api = {
       setHorizon(h, o = {}) { cur = h; if (G) paint(o); },
       scrollTo,
+      revealLane,
       highlight(id) { highlight(id); },
       // room the station card takes on a desktop: the strip can scroll its last columns out from under it
       setReserve(r) { const right = Math.round(r.right || 0); if (right === reserve.right) return; reserve = { right }; if (G) { const l = scroller.scrollLeft; draw(); scroller.scrollLeft = l; } },
