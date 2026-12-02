@@ -35,42 +35,147 @@
   const partOf = (u) => u.part || "";
   const partName = (key, units) => key ? key.split(/:\s*/) : [units.map((u) => u.label).join(" & "), ""];
   const tick = (u) => P.esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3));
+  const isWade = (s) => /wade/i.test(s.title);
+  const anchor = P.unitAnchor;
+  const shortOf = (id) => P.unitById[id].short;
+  const word = (u) => u.kind === "prelude" || u.kind === "prologue";
 
-  // group units by part, keeping reading order
-  const groups = [];
+  // Wade's notes (tools/ardent/notes.py). A note on several chapters is kept whole: once a
+  // reader's bookmark reaches its stamp, the chapters it covers fold into one card around it.
+  // Before then each chapter keeps its own card, and nothing he wrote later shows.
+  const notes = (P.data.notes || []).filter((n) => P.visible(n.h));
+  const foldOf = {};
+  notes.forEach((n) => n.covers.forEach((c) => { foldOf[c] = n; }));
+  const para = {};
+  P.data.units.forEach((u) => u.sections.forEach((s) => s.items.forEach((it) => { if (it.id) para[it.id] = it; })));
+  const pdate = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  // a part that begins inside a fold: marked where it begins, named as the part headers name it
+  const partMark = (u) => {
+    const [a, b] = partName(partOf(u), [u]);
+    return `<p class="jr-row-part" data-part="${P.esc(partOf(u))}"><small>${P.esc(a)} begins</small>${b ? `<span>${P.esc(b)}</span>` : ""}</p>`;
+  };
+  const range = (ids) => {
+    const a = P.unitById[ids[0]], b = P.unitById[ids[ids.length - 1]];
+    if (a.kind === "chapter" && b.kind === "chapter") return `Chapters ${a.n}–${b.n}`;
+    if (a.kind === "interlude" && b.kind === "interlude") return `${a.short} to ${b.short}`;
+    return `${a.label} to ${b.label}`;
+  };
+
+  // a chip per chapter a paragraph is on; in a fold every chapter, on its own card the others
+  function chips(it, skip) {
+    const on = (it.on || []).filter((id) => id !== skip && P.unitById[id]);
+    if (!on.length) return "";
+    return `<span class="wq-on">${on.map((id) =>
+      `<a class="wq-ch" href="#${anchor(id)}" data-go="${anchor(id)}" style="--c:${P.unitColor(P.unitById[id])}">${P.esc(shortOf(id))}</a>`).join("")}</span>`;
+  }
+  function quote(it, skip) {
+    const c = chips(it, skip);
+    const isNew = P.isNew(it.h);
+    const sig = `<footer class="wq-sig"><span class="wq-by">${isNew ? "Wade · new" : "Wade"}</span>${c}</footer>`;
+    return it.html.replace(/^<blockquote class="wade"/, `<blockquote class="wade signed" data-on="${(it.on || []).join(" ")}"${isNew ? ' data-new="1"' : ""}`)
+      .replace(/<\/blockquote>$/, `${sig}</blockquote>`);
+  }
+  // a chapter's own card: its quotes with their signature, then any other lines (the stamp)
+  function voiceOf(u) {
+    let html = "";
+    u.sections.filter(isWade).forEach((s) => s.items.filter((it) => P.visible(it.h)).forEach((it) => {
+      html += it.kind === "quote" ? quote(it, u.id) : it.html;
+    }));
+    return html;
+  }
+  // a chapter Wade came back to in a later note: a one-line pointer that opens his whole paragraph
+  function refsOf(ids) {
+    return ids.flatMap((id) => (P.unitById[id].refs || []).filter((r) => !r.same && P.visible(r.h)).map((r) => ({ ...r, on: id })))
+      .map((r) => {
+        const from = P.unitById[r.from], at = P.unitById[r.stamp];
+        // "Wade, after ch 32", the stamp's own wording; in a fold, which of its chapters
+        const what = ids.length > 1 ? ` on ${P.esc(shortOf(r.on))}` : "";
+        return `<details class="jr-ref" data-u="${r.on}" style="--c:${P.unitColor(at)}"${P.isNew(r.h) ? ' data-new="1"' : ""}>
+          <summary><span class="jr-ref-k">Wade${what},<i>after ${P.esc(at.short)}</i></span>
+            <span class="jr-ref-t">${P.esc(P.clip(r.text, 140))}</span></summary>
+          <div class="jr-ref-body">${r.html}<a class="jr-ref-go arrow-link" href="#${r.id}" data-go="${r.id}">Read it in his note</a></div></details>`;
+      }).join("");
+  }
+  function notesOf(u) {
+    const rest = u.sections.filter((s) => !isWade(s));
+    return { html: P.renderSections(rest, { skipTitles: rest.length < 2 }), n: rest.reduce((k, s) => k + P.sectionCount(s), 0) };
+  }
+  function head(u, tag = "h2") {
+    const c = P.unitColor(u);
+    const pov = u.pov.map((id) => `<a class="jr-pov" href="codex.html#${id}" style="--pc:${P.povColor(id)}"><i></i>${P.esc(P.entName(id))}</a>`).join(" ");
+    return `<span class="orb jr-num${word(u) ? " word" : ""}${u.kind === "interlude" ? " il" : ""}" style="--c:${c}" aria-hidden="true">${word(u) ? P.esc(u.label.slice(0, 3)) : P.esc(u.kind === "interlude" ? u.short : u.n)}</span>
+      <div><p class="jr-meta"><span class="lab">${P.esc(u.label)}</span>${pov ? `<span>through ${pov}</span>` : ""}${u.when ? `<span class="when">${P.esc(P.whenOf(u))}</span>` : ""}</p>
+      <${tag}>${P.esc(P.unitTitle(u))}</${tag}></div>`;
+  }
+
+  function card(u, gi) {
+    const c = P.unitColor(u);
+    const voice = voiceOf(u), refs = refsOf([u.id]);
+    const { html: notesHtml, n } = notesOf(u);
+    const said = voice || refs;
+    return `<li class="jr-ch${said ? "" : " quiet"}" id="${anchor(u.id)}" data-g="${gi}" data-pov="${u.pov.join(" ")}" style="--c:${c}"${P.isNew(u.h) ? ' data-new="1"' : ""}>
+        <header class="jr-ch-head">${head(u)}</header>
+        <div class="jr-body">
+          <div class="jr-voice">${voice ? `<div class="jr-clamp">${voice}</div>` : ""}${refs ? `<div class="jr-refs">${refs}</div>` : ""}${said ? "" : '<p class="none">Wade didn\'t leave a note on this one.</p>'}</div>
+          ${notesHtml ? `<details class="jr-notes"${wide ? " open" : ""}><summary>What happened <span>${n} note${n === 1 ? "" : "s"}</span></summary><div class="prose">${notesHtml}</div></details>` : ""}
+        </div></li>`;
+  }
+
+  function fold(note, gi) {
+    const us = note.covers.map((id) => P.unitById[id]);
+    const ps = note.paras.map((id) => para[id]).filter(Boolean);
+    const seg = us.map((u, i) => `${P.unitColor(u)} ${(i / us.length * 100).toFixed(2)}% ${((i + 1) / us.length * 100).toFixed(2)}%`).join(", ");
+    const rows = us.map((u, i) => {
+      const { html: notesHtml, n } = notesOf(u);
+      const mine = ps.filter((it) => (it.on || []).includes(u.id));
+      const prev = us[i - 1];
+      const part = prev && partOf(prev) !== partOf(u) && u.part ? partMark(u) : "";
+      return `${part}<details class="jr-row" id="${anchor(u.id)}" data-pov="${u.pov.join(" ")}" data-u="${u.id}" style="--c:${P.unitColor(u)}"${P.isNew(u.h) ? ' data-new="1"' : ""}>
+          <summary>${head(u, "h2")}<span class="jr-row-n" title="${mine.length ? `${mine.length} of Wade's paragraphs are on this chapter` : "In this note"}">${mine.length ? `<b>“</b>${mine.length}` : ""}</span></summary>
+          <div class="jr-row-body">${mine.length ? `<a class="jr-row-go" href="#${mine[0].id}" data-go="${mine[0].id}" data-hit="${u.id}">Wade on this chapter</a>` : ""}
+            ${notesHtml ? `<div class="prose">${notesHtml}</div>` : `<p class="muted small">No notes yet.</p>`}</div>
+        </details>`;
+    }).join("");
+    const pov = [...new Set(us.flatMap((u) => u.pov))].join(" ");
+    const refs = refsOf(note.covers);
+    return `<li class="jr-ch jr-fold" id="${note.id}" data-g="${gi}" data-pov="${pov}" style="--c:${P.unitColor(us[us.length - 1])};--seg:linear-gradient(90deg, ${seg})"${P.isNew(note.h) ? ' data-new="1"' : ""}>
+        <p class="jr-kick"><span>One note · ${P.esc(range(note.covers))}</span>${note.date ? `<time datetime="${note.date}">${P.esc(pdate(note.date))}</time>` : ""}</p>
+        <div class="jr-body">
+          <div class="jr-rows">${rows}</div>
+          <div class="jr-voice"><div class="jr-clamp">${ps.filter((it) => P.visible(it.h)).map((it) => quote(it, null)).join("")}</div>${refs ? `<div class="jr-refs">${refs}</div>` : ""}</div>
+        </div></li>`;
+  }
+
+  // cards in reading order: a chapter of its own, or the fold of the note that covers it
+  const cards = [];
   shown.forEach((u) => {
-    if (!groups.length || groups[groups.length - 1].key !== partOf(u)) groups.push({ key: partOf(u), units: [] });
-    groups[groups.length - 1].units.push(u);
+    const n = foldOf[u.id];
+    if (!n) cards.push({ u, key: partOf(u) });
+    else if (n.covers[0] === u.id) {
+      const parts = n.covers.map((id) => partOf(P.unitById[id]));
+      cards.push({ note: n, u, key: partOf(u), opens: parts.filter((k, i) => i && k !== parts[i - 1]) });
+    }
   });
-
+  // A fold sits in the part of its first chapter. When a part begins inside it, the fold marks
+  // that line itself, and the part's own header stands in only while a filter hides the fold.
+  const groups = [];
+  cards.forEach((c, i) => {
+    if (!groups.length || groups[groups.length - 1].key !== c.key) {
+      const prev = cards[i - 1];
+      groups.push({ key: c.key, cards: [], after: prev && prev.opens && prev.opens.includes(c.key) ? prev.note.id : "" });
+    }
+    groups[groups.length - 1].cards.push(c);
+  });
   const html = [];
   groups.forEach((g, gi) => {
-    const [a, b] = partName(g.key, g.units);
-    html.push(`<li class="jr-part" data-g="${gi}"><div><small>${P.esc(b ? a : "Before Part One")}</small><h2>${P.esc(b || a)}</h2></div></li>`);
-    g.units.forEach((u) => {
-      const c = P.unitColor(u);
-      const wade = u.sections.filter((s) => /wade/i.test(s.title));
-      const rest = u.sections.filter((s) => !/wade/i.test(s.title));
-      const voice = P.renderSections(wade, { skipTitles: true });
-      const notes = P.renderSections(rest, { skipTitles: rest.length < 2 });
-      const n = rest.reduce((k, s) => k + P.sectionCount(s), 0);
-      const word = u.kind === "prelude" || u.kind === "prologue";
-      const pov = u.pov.map((id) => `<a class="jr-pov" href="codex.html#${id}" style="--pc:${P.povColor(id)}"><i></i>${P.esc(P.entName(id))}</a>`).join(" ");
-      html.push(`<li class="jr-ch${voice ? "" : " quiet"}" id="${P.unitAnchor(u.id)}" data-g="${gi}" data-pov="${u.pov.join(" ")}" style="--c:${c}"${P.isNew(u.h) ? ' data-new="1"' : ""}>
-        <header class="jr-ch-head">
-          <span class="orb jr-num${word ? " word" : ""}${u.kind === "interlude" ? " il" : ""}" style="--c:${c}" aria-hidden="true">${word ? P.esc(u.label.slice(0, 3)) : P.esc(u.kind === "interlude" ? u.short : u.n)}</span>
-          <div><p class="jr-meta"><span class="lab">${P.esc(u.label)}</span>${pov ? `<span>through ${pov}</span>` : ""}${u.when ? `<span class="when">${P.esc(P.whenOf(u))}</span>` : ""}</p>
-          <h2>${P.esc(P.unitTitle(u))}</h2></div>
-        </header>
-        <div class="jr-body">
-          <div class="jr-voice">${voice ? `<div class="jr-clamp">${voice}</div>` : '<p class="none">Wade didn\'t leave a note on this one.</p>'}</div>
-          ${notes ? `<details class="jr-notes"${wide ? " open" : ""}><summary>What happened <span>${n} note${n === 1 ? "" : "s"}</span></summary><div class="prose">${notes}</div></details>` : ""}
-        </div></li>`);
-    });
+    const [a, b] = partName(g.key, g.cards.map((c) => c.u));
+    html.push(`<li class="jr-part${g.after ? " hide" : ""}" data-g="${gi}"${g.after ? ` data-after="${g.after}"` : ""}><div><small>${P.esc(b ? a : "Before Part One")}</small><h2>${P.esc(b || a)}</h2></div></li>`);
+    g.cards.forEach((c) => html.push(c.note ? fold(c.note, gi) : card(c.u, gi)));
   });
   list.innerHTML = html.join("");
 
   // long notes open clamped; one tap shows all of Wade's words
+  const more = new Map();
   requestAnimationFrame(() => list.querySelectorAll(".jr-clamp").forEach((c) => {
     if (c.scrollHeight <= c.clientHeight + 48) { c.classList.add("fits"); return; }
     const b = document.createElement("button");
@@ -78,20 +183,30 @@
     b.className = "jr-more";
     b.textContent = "Keep reading";
     b.setAttribute("aria-expanded", "false");
-    b.addEventListener("click", () => {
-      const open = c.classList.toggle("open");
+    const set = (open) => {
+      c.classList.toggle("open", open);
       b.textContent = open ? "Show less" : "Keep reading";
       b.setAttribute("aria-expanded", String(open));
+    };
+    b.addEventListener("click", () => {
+      const open = !c.classList.contains("open");
+      set(open);
       if (!open) c.closest(".jr-ch").scrollIntoView({ block: "nearest" });
     });
+    more.set(c, set);
     c.after(b);
   }));
 
-  // table of contents
-  const tocHtml = groups.map((g) => {
-    const [a, b] = partName(g.key, g.units);
-    return `<h3>${P.esc(b ? a : "Before Part One")}</h3>` + g.units.map((u) =>
-      `<a href="#${P.unitAnchor(u.id)}" data-id="${P.unitAnchor(u.id)}" style="--c:${P.unitColor(u)}"><span class="orb${u.kind === "interlude" ? " il" : ""}" style="--c:${P.unitColor(u)}"></span><b>${tick(u)}</b><span>${P.esc(P.unitTitle(u))}</span></a>`).join("");
+  // table of contents: every chapter under its own part, a fold's chapters included
+  const tocGroups = [];
+  shown.forEach((u) => {
+    if (!tocGroups.length || tocGroups[tocGroups.length - 1].key !== partOf(u)) tocGroups.push({ key: partOf(u), us: [] });
+    tocGroups[tocGroups.length - 1].us.push(u);
+  });
+  const tocHtml = tocGroups.map(({ key, us }) => {
+    const [a, b] = partName(key, us);
+    return `<h3>${P.esc(b ? a : "Before Part One")}</h3>` + us.map((u) =>
+      `<a href="#${anchor(u.id)}" data-id="${anchor(u.id)}" style="--c:${P.unitColor(u)}"><span class="orb${u.kind === "interlude" ? " il" : ""}" style="--c:${P.unitColor(u)}"></span><b>${tick(u)}</b><span>${P.esc(P.unitTitle(u))}</span></a>`).join("");
   }).join("");
   toc.innerHTML = tocHtml;
   document.getElementById("jump").textContent = "Chapters";
@@ -100,7 +215,7 @@
     s.querySelectorAll("a").forEach((a) => a.addEventListener("click", (ev) => {
       ev.preventDefault();
       s.close();
-      setTimeout(() => { document.getElementById(a.dataset.id)?.scrollIntoView({ behavior: P.reducedMotion ? "auto" : "smooth" }); history.replaceState(null, "", `#${a.dataset.id}`); }, 300);
+      setTimeout(() => go(a.dataset.id, { smooth: true }), 300);
     }));
   });
 
@@ -114,7 +229,7 @@
       if (a && toc.scrollHeight > toc.clientHeight) a.scrollIntoView({ block: "nearest" });
     });
   }, { rootMargin: "-30% 0px -60% 0px" });
-  list.querySelectorAll(".jr-ch").forEach((li) => io.observe(li));
+  list.querySelectorAll(".jr-ch:not(.jr-fold), .jr-row").forEach((li) => io.observe(li));
 
   // filters: one viewpoint at a time, or only Wade's words
   const povCount = {};
@@ -124,26 +239,74 @@
     Object.entries(povCount).sort((a, b) => b[1] - a[1]).map(([id, n]) =>
       `<button type="button" class="chip" data-p="${id}" aria-pressed="false" style="--c:${P.povColor(id)}"><span class="dot"></span>${P.esc(P.entName(id))}<span class="n">${n}</span></button>`).join("");
   let pov = "";
+  const through = (ids) => !pov || ids.some((id) => P.unitById[id] && P.unitById[id].pov.includes(pov));
   function filter() {
     const seen = new Set();
     list.querySelectorAll(".jr-ch").forEach((li) => {
-      const hide = !!pov && !li.dataset.pov.split(" ").includes(pov);
+      let hide;
+      if (li.classList.contains("jr-fold")) {
+        // a fold keeps the chapters and paragraphs through the chosen eyes
+        li.querySelectorAll(".jr-row").forEach((r) => r.classList.toggle("hide", !through([r.dataset.u])));
+        li.querySelectorAll("blockquote.wade.signed").forEach((q) => q.classList.toggle("hide", !through(q.dataset.on.split(" "))));
+        li.querySelectorAll(".jr-ref").forEach((x) => x.classList.toggle("hide", !through([x.dataset.u])));
+        li.querySelectorAll(".jr-row-part").forEach((m) => m.classList.toggle("hide",
+          ![...li.querySelectorAll(".jr-row:not(.hide)")].some((r) => partOf(P.unitById[r.dataset.u]) === m.dataset.part)));
+        hide = !li.querySelector(".jr-row:not(.hide)");
+      } else hide = !!pov && !li.dataset.pov.split(" ").includes(pov);
       li.classList.toggle("hide", hide);
       if (!hide) seen.add(li.dataset.g);
     });
-    list.querySelectorAll(".jr-part").forEach((li) => li.classList.toggle("hide", !seen.has(li.dataset.g)));
+    list.querySelectorAll(".jr-part").forEach((li) => {
+      const fold = li.dataset.after && document.getElementById(li.dataset.after);
+      li.classList.toggle("hide", !seen.has(li.dataset.g) || !!(fold && !fold.classList.contains("hide")));
+    });
     Object.entries(tocLinks).forEach(([id, a]) => a.classList.toggle("hide", document.getElementById(id).classList.contains("hide")));
   }
-  povs.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => {
-    pov = c.dataset.p;
-    povs.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", String(x === c)));
+  const setPov = (p) => {
+    pov = p;
+    povs.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.p === p)));
     filter();
-  }));
+  };
+  povs.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => setPov(c.dataset.p)));
   document.getElementById("voice").addEventListener("change", (ev) => list.classList.toggle("voice-only", ev.target.checked));
 
+  // go to a chapter, or to one of Wade's paragraphs: open what hides it, scroll, light it
+  function go(id, opts = {}) {
+    const t = document.getElementById(id);
+    if (!t) return;
+    if (t.closest(".hide")) setPov("");
+    const d = t.matches("details") ? t : t.closest("details");
+    if (d) d.open = true;
+    if (t.matches(".jr-ch") && !t.matches(".jr-fold")) { const n = t.querySelector(".jr-notes"); if (n) n.open = true; }
+    const clamp = t.closest(".jr-clamp");
+    if (clamp && more.get(clamp)) more.get(clamp)(true);
+    requestAnimationFrame(() => {
+      t.scrollIntoView({ behavior: opts.smooth && !P.reducedMotion ? "smooth" : "auto", block: opts.block || "start" });
+      history.replaceState(null, "", `#${id}`);
+      const lit = opts.hit ? [...t.closest(".jr-fold").querySelectorAll(`blockquote.wade.signed`)].filter((q) => q.dataset.on.split(" ").includes(opts.hit)) : [t];
+      if (t.matches("blockquote") || opts.hit) lit.forEach((q) => { q.classList.remove("jr-hit"); void q.offsetWidth; q.classList.add("jr-hit"); });
+    });
+  }
+  list.addEventListener("click", (ev) => {
+    const a = ev.target.closest("[data-go]");
+    if (!a) return;
+    ev.preventDefault();
+    go(a.dataset.go, { smooth: true, block: a.dataset.go.includes("-p") ? "center" : "start", hit: a.dataset.hit });
+  });
+
+  // a pointer opens his whole paragraph; when that runs long, bring its sentence into view
+  list.addEventListener("toggle", (ev) => {
+    const d = ev.target;
+    if (!d.matches(".jr-ref") || !d.open) return;
+    const m = d.querySelector("mark");
+    if (m && m.getBoundingClientRect().bottom > innerHeight - 24) {
+      m.scrollIntoView({ behavior: P.reducedMotion ? "auto" : "smooth", block: "center" });
+    }
+  }, true);
+
   if (location.hash) {
-    const t = document.getElementById(location.hash.slice(1));
-    if (t) { const d = t.querySelector("details"); if (d) d.open = true; requestAnimationFrame(() => t.scrollIntoView()); }
+    const id = location.hash.slice(1);
+    requestAnimationFrame(() => requestAnimationFrame(() => go(id, { block: id.includes("-p") ? "center" : "start" })));
   }
 })();
 </script>

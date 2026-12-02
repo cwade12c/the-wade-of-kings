@@ -156,10 +156,13 @@
   // what the page says of a unit's time, with "(flashback)" when it's marked as one
   const whenOf = (u) => (u.when ? `${u.when}${u.flashback ? " (flashback)" : ""}` : "");
   // the first of Wade's quotes in a unit's journal entry, as plain text; and a clip at a word
+  // (a chapter Wade wrote about only inside a note on several chapters, or came back to later,
+  // borrows the sentence of his that's about it)
   const firstQuote = (u) => {
     for (const s of u.sections) for (const it of s.items)
       if (visible(it.h) && it.kind === "quote") return it.html.replace(/<[^>]+>/g, "").trim();
-    return "";
+    const ref = (u.refs || []).find((r) => visible(r.h));
+    return ref ? ref.text : "";
   };
   const clip = (s, n) => (s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n)) + "…");
 
