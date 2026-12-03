@@ -1024,6 +1024,77 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-card li.c-mline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; position: relative; padding: 0.3rem 0; }
 .uf-card .c-mline .c-mw, .uf-card .c-mline .c-pair { color: var(--dusk); margin-right: 0.15rem; }
 .uf-card .c-mline .c-chip { position: relative; z-index: 1; }
+/* A name's story so far: Ties · Story under the head and summary; Story's rows by part, the chapter shown open */
+.uf-card .c-tabbar { display: flex; align-items: center; gap: 0.6rem; margin: 0.7rem 0 0.2rem; border-bottom: 1px solid var(--rule); }
+.uf-card .c-tabs { display: flex; gap: 1.2rem; flex: 1; }
+.uf-card .c-follow[hidden] { display: none; }
+.uf-card .c-tabs [role="tab"] {
+  all: unset; box-sizing: border-box; position: relative; cursor: pointer; padding: 0.3rem 0 0.45rem; margin-bottom: -1px; border-bottom: 2px solid transparent;
+  font: 700 var(--step--2) var(--text); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dusk);
+}
+.uf-card .c-tabs [role="tab"]::after { content: ""; position: absolute; inset: -8px -0.6rem -2px; }   /* a 44 px hit area */
+.uf-card .c-tabs [role="tab"]:hover { color: var(--parchment); }
+.uf-card .c-tabs [role="tab"][aria-selected="true"] { color: var(--parchment); border-bottom-color: var(--pc); }
+.uf-card .c-tabs [role="tab"]:focus-visible { outline: 2px solid var(--sphere); outline-offset: 3px; border-radius: 3px; }
+.uf-card .c-pane[hidden], .uf-card .c-story [hidden] { display: none; }
+.uf-card .c-follow {
+  all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.75rem; margin-bottom: 0.3rem; border-radius: 999px; flex: none;
+  border: 1px solid var(--rule); font-size: var(--step--2); font-weight: 700; color: var(--parchment);
+}
+.uf-card .c-follow .ico { width: 1rem; height: 1rem; }
+.uf-card .c-follow:hover, .uf-card .c-follow:focus-visible { border-color: var(--dusk); }
+.uf-card .c-follow:focus-visible { outline: 2px solid var(--sphere); outline-offset: 2px; }
+.uf-card .c-follow[aria-pressed="true"] { background: color-mix(in srgb, var(--pc) 18%, transparent); border-color: color-mix(in srgb, var(--pc) 55%, transparent); }
+.uf-card .c-sph { margin: 0.55rem 0 0; font: inherit; }
+.uf-card .c-spt {
+  all: unset; cursor: pointer; display: flex; align-items: center; gap: 0.45rem; width: 100%; box-sizing: border-box; padding: 0.3rem 0;
+  font-size: var(--step--2); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mist);
+}
+.uf-card .c-spt::before { content: ""; width: 0.4rem; height: 0.4rem; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform .2s; flex: none; }
+.uf-card .c-spt[aria-expanded="true"]::before { transform: rotate(45deg); }
+.uf-card .c-spt:hover, .uf-card .c-spt:focus-visible { color: var(--parchment); }
+.uf-card .c-spt:focus-visible { outline: 2px solid var(--sphere); outline-offset: 2px; border-radius: 3px; }
+.uf-card ul.c-srows { margin: 0.2rem 0 0.5rem; gap: 0; }
+.uf-card li.c-srow { display: block; padding: 0; }
+.uf-card li.c-srow > .c-sgo {
+  all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); gap: 0.5rem; align-items: baseline; width: 100%;
+  padding: 0.3rem 0.45rem; border-radius: 10px; color: var(--dusk); font-weight: 400;
+}
+.uf-card li.c-srow > .c-sgo:hover { background: rgba(255, 255, 255, 0.04); color: var(--dusk); }
+.uf-card li.c-srow > .c-sgo:focus-visible { outline: 2px solid var(--sphere); outline-offset: -2px; color: var(--dusk); }
+.uf-card .c-sl { font-size: var(--step--2); font-weight: 700; color: var(--mist); white-space: nowrap; }
+.uf-card .c-st { display: grid; min-width: 0; }
+.uf-card .c-stt, .uf-card .c-sm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.uf-card .c-stt { color: var(--parchment); font-size: var(--step--1); }
+.uf-card .c-sm { font-size: var(--step--2); color: var(--dusk); }
+.uf-card .c-fb { display: inline-block; width: 9px; height: 9px; margin-right: 0.35rem; border-radius: 50%; box-sizing: border-box; border: 2px dashed var(--dusk); vertical-align: -1px; }
+.uf-card li.c-srow.here > .c-sgo { background: color-mix(in srgb, var(--pc) 14%, transparent); }
+.uf-card li.c-srow.here .c-sl { color: var(--parchment); }
+.uf-card li.c-srow.ahead > .c-sgo { opacity: 0.45; }
+.uf-card .c-sopen { margin: 0.1rem 0 0.4rem 0.45rem; padding: 0 0 0 0.8rem; border-left: 2px solid color-mix(in srgb, var(--pc) 45%, transparent); }
+.uf-card .c-sopen ul { margin: 0.35rem 0 0.5rem; }
+.uf-card .c-sopen .c-pmore { margin: 0 0 0.4rem; }
+.uf-card ul.c-lines li { display: block; font-size: var(--step--1); color: #e6dccb; padding: 0.2rem 0; }
+.uf-card ul.c-lines li .cite, .uf-card ul.c-lines li .basis { font-size: var(--step--2); }
+.uf-card li.c-srule { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0.45rem; font-size: var(--step--2); font-weight: 700; color: var(--pc); }
+.uf-card li.c-srule::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--pc) 60%, transparent); }
+.uf-card li.c-srule span { order: 0; }
+.uf-card .c-story .c-pmore { margin: 0 0 0.5rem; }
+@media (pointer: coarse) {
+  .uf-card li.c-srow > .c-sgo { min-height: 44px; }
+  .uf-card .c-follow { padding: 0.45rem 0.8rem; }
+}
+/* Follow: the dock's ticks and the stations that aren't the name's stops dim; the caption's chip ends it */
+.uf-tick.nostop { opacity: 0.35; }
+.ln-st.nostop { opacity: 0.3; }
+.ln-st.dim.nostop { opacity: 0.1; }
+.uf-follow {
+  all: unset; cursor: pointer; display: inline; margin-right: 0.45rem; padding: 0.05rem 0.55rem; border-radius: 999px; line-height: inherit; box-decoration-break: clone; -webkit-box-decoration-break: clone;
+  font-size: var(--step--2); font-weight: 700; color: var(--parchment); background: rgba(216, 236, 255, 0.1); border: 1px solid rgba(216, 236, 255, 0.3);
+}
+.uf-follow span { color: var(--dusk); margin-left: 0.35rem; }
+.uf-follow:hover span, .uf-follow:focus-visible span { color: var(--parchment); }
+.uf-follow:focus-visible { outline: 2px solid var(--sphere); outline-offset: 2px; }
 @media (pointer: coarse) {
   .uf-card li.c-row { min-height: 44px; align-content: center; box-sizing: border-box; }
   .uf-card .c-pmore { padding: 0.65rem 0.9rem; }

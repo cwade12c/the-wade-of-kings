@@ -556,6 +556,44 @@
   // whether anything joins a pair: a tie, stated or implied, or a meeting on the page
   const joined = (p) => !!p && (p.ties.length + p.implied.length + p.meets.length) > 0;
 
+  // A name's story so far (playbooks/unfolding/story-so-far.md, H.1): one row per unit, up to h
+  // (never past limit()), in book order, for every unit the record holds anything about them in:
+  // the unit they're first met in, the units the text names them in (the presence list), told
+  // through their eyes, holding an interaction with them, where a tie of theirs is first cited
+  // (member marks left out), or a dossier line is filed from ("Wade's read" left out). Each row
+  // is { unit, mark: "eyes" | "page" | "named", met, ties, lines, stop }: the strongest mark
+  // that's true (never a count), the interactions in file order, the ties in file order, the
+  // lines in the dossier's order, and whether Follow stops there (a mark stronger than named,
+  // or a tie or a line). Read from the page's data as built; nothing new is filed.
+  function storyOf(id, h) {
+    h = Math.min(h, limit());
+    const e = entityById[id];
+    if (!e || e.h > h) return [];
+    const rows = new Map();
+    const row = (uh) => {
+      if (!rows.has(uh)) rows.set(uh, { unit: units[uh], mark: "named", met: [], ties: [], lines: [], stop: false });
+      return rows.get(uh);
+    };
+    row(e.h);
+    (e.units || []).forEach((uid) => { const u = unitById[uid]; if (u && u.h <= h) row(u.h); });
+    const eyes = new Set(units.filter((u) => u.h <= h && u.pov.includes(id)).map((u) => u.h));
+    eyes.forEach((uh) => row(uh));
+    (DATA.interactions || []).forEach((x) => {
+      if (x.h <= h && (x.from === id || x.to === id) && entityById[x.from] && entityById[x.to]) row(x.h).met.push(x);
+    });
+    tiesOf(id, h).forEach((r) => { if (!r.member) row(r.h).ties.push(r); });
+    (e.sections || []).forEach((s) => {
+      if (s.title === "Wade's read") return;
+      s.items.forEach((it) => { if (it.h !== null && it.h !== undefined && it.h <= h) row(it.h).lines.push(it); });
+    });
+    return [...rows.keys()].sort((a, b) => a - b).map((uh) => {
+      const r = rows.get(uh);
+      r.mark = eyes.has(uh) ? "eyes" : r.met.length ? "page" : "named";
+      r.stop = r.mark !== "named" || r.ties.length > 0 || r.lines.length > 0;
+      return r;
+    });
+  }
+
   // The few words on how a tie is known: "says Adolin", "Wade's reading", "through Gavilar".
   // { long: true } spells out the lines a derived tie follows from, with their chapters.
   function basisNote(r, opts = {}) {
@@ -734,7 +772,7 @@
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
-    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined,
+    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf,
   };
 
   if (!DATA) {

@@ -6,7 +6,7 @@
    is worked out at the reader's limit (Wade's bookmark, or a friend's), so nothing stands for a
    chapter not yet read, and every station and lane looks the same, whoever it belongs to.
 
-   P.lines(host, opts) → { setHorizon(h, o), scrollTo(h, o), revealLane(id), highlight(id | null), setReserve(r), lanes(), debug() }
+   P.lines(host, opts) → { setHorizon(h, o), scrollTo(h, o), revealLane(id), highlight(id | null), setStops(set | null), setReserve(r), lanes(), debug() }
      opts.onPick(h)   a station was chosen
      opts.onLane(id)  a lane's name was tapped ("interludes" for the Interludes lane)
      opts.tip         an element for the desktop hover tip (.web-tip)
@@ -57,7 +57,7 @@
     const byH = new Map(M.stations.map((s) => [s.h, s]));
     const tip = opts.tip;
     const narrow = opts.narrow || (() => matchMedia("(max-width: 760px)").matches);
-    let cur = lim, hi = null, reserve = { right: 0 }, G = null, glowT = null;
+    let cur = lim, hi = null, stops = null, reserve = { right: 0 }, G = null, glowT = null;
 
     host.classList.add("ln");
     host.innerHTML = `<div class="ln-names"><div class="ln-names-in"></div></div>
@@ -228,6 +228,7 @@
       stEls.forEach((b, h) => {
         b.classList.toggle("dim", h > cur);
         b.classList.toggle("on", h === cur);
+        b.classList.toggle("nostop", !!stops && !stops.has(h));
         b.tabIndex = roving && roving.h === h ? 0 : -1;
       });
       sts.querySelectorAll(".ln-label").forEach((el) => el.classList.toggle("dim", Number(el.dataset.h) > cur));
@@ -311,6 +312,8 @@
       scrollTo,
       revealLane,
       highlight(id) { highlight(id); },
+      // Follow (A name's story so far): the stations that aren't the name's stops dim; null for none
+      setStops(s) { stops = s; if (G) paint({}); },
       // room the station card takes on a desktop: the strip can scroll its last columns out from under it
       setReserve(r) { const right = Math.round(r.right || 0); if (right === reserve.right) return; reserve = { right }; if (G) { const l = scroller.scrollLeft; draw(); scroller.scrollLeft = l; } },
       lanes: () => M.lanes.map((l) => ({ id: l.id, name: l.name, color: l.color, il: !!l.il, stations: l.stations.map((s) => s.h) })),

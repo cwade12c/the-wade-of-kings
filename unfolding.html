@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=room">
+<link rel="stylesheet" href="assets/palanaeum.css?v=story">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -117,11 +117,11 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js?v=room"></script>
+<script src="assets/palanaeum.js?v=story"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
 <script src="assets/web.js?v=chord"></script>
-<script src="assets/lines.js"></script>
+<script src="assets/lines.js?v=story"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
 // is asked first, and the page draws once it's answered. A friend's map was drawn ahead too, one
@@ -188,6 +188,8 @@ function drawUnfolding() {
   // friend's); an id the page doesn't know is ignored, and ?play plays from the Prelude instead
   const AT0 = query.has("play") ? null : P.unitById[(query.get("at") || "").toLowerCase()] || null;
   const START = AT0 ? Math.min(AT0.h, LIM) : LIM;
+  // ?follow=sadeas opens following that name (A name's story so far, H.3), if it has two stops
+  const FOLLOW0 = (query.get("follow") || "").toLowerCase() || null;
   // the spacing each view opens on (web.js keeps the same pair)
   const SPACING0 = { cast: "spacious", everyone: "compact" };
   let tab = null, mapH = null;
@@ -265,6 +267,7 @@ function drawUnfolding() {
         if (n && tracing) tracing = null;   // picking a name lets a traced path go
         const prev = sel;
         sel = n;
+        if (follow && (!n || n.id !== follow.id)) endFollow();   // picking someone else, or letting go, ends Follow
         if (tracing) return;                // the path's own card stays
         if (!n) trail = [];
         else if (prev && prev.id !== n.id && !goingBack) { trail.push(prev.id); if (trail.length > TRAIL_MAX) trail.shift(); }
@@ -279,6 +282,10 @@ function drawUnfolding() {
     setSpacingSw(web.spacing());
     mapTo(current, false);
     if (pendingPick) { openHash(pendingPick); pendingPick = null; }
+    // Follow from the address, or begun on POV Lines before the map was made: the name is picked
+    const fid = follow ? follow.id : FOLLOW0;
+    if (fid && !sel && !pair && web.has(fid) && P.entityById[fid].h <= current) web.select(fid);
+    if (FOLLOW0 && !follow && (sel ? sel.id === FOLLOW0 : P.entityById[FOLLOW0] && P.entityById[FOLLOW0].h <= LIM)) startFollow(FOLLOW0);
   }
   // the address keeps what can be shared: the tab, the chapter shown (only while it isn't the
   // reader's latest), the view, spacing (only while it isn't the one its view opens on), lens and
@@ -295,6 +302,7 @@ function drawUnfolding() {
       if (sp !== SPACING0[v]) q.set("spacing", sp); else q.delete("spacing");
     }
     if (lens) q.set("lens", lens.id ? `${lens.kind}:${lens.id}` : lens.kind); else q.delete("lens");
+    if (follow) q.set("follow", follow.id); else if (web || !FOLLOW0) q.delete("follow");
     const s = q.toString().replace(/%3A/gi, ":");
     const pick = pair ? pairKey(pair.a, pair.b) : sel ? sel.id : pendingPick;
     history.replaceState(null, "", `${location.pathname}${s ? `?${s}` : ""}${pick ? `#${pick}` : ""}`);
@@ -364,6 +372,11 @@ function drawUnfolding() {
     const chordRows = meets ? web.chords(e.id).map((x) => `<li class="c-row"><span class="tie-swatch seen" style="--c:${P.TYPES[x.type].hex}"></span><span><button type="button" data-id="${x.from}">${P.esc(P.entName(x.from))}</button> → <button type="button" data-id="${x.to}">${P.esc(P.entName(x.to))}</button>${pairBtn(x.from, x.to, `: ${P.esc(x.label)}`)}</span></li>`).join("") : "";
     const steps = web.stepCount(e.id);
     const back = trail.length ? trail[trail.length - 1] : null;
+    // A name's story so far (H.2): with two or more rows at the chapter shown, the card's body
+    // is two tabs, Ties (all of the above) and Story, under the head and summary
+    if (storyView.id !== e.id) storyView = { id: e.id, tab: "ties", open: new Set(), all: new Set(), lines: false };
+    const story = P.storyOf(e.id, current).length >= 2 ? P.storyOf(e.id, LIM) : null;
+    const sum = P.summaryOf(e, current) ? `<p class="c-sum">${P.summaryOf(e, current)}</p>` : "";
     card.style.setProperty("--pc", P.entColor(e, current));
     card.hidden = false;
     card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
@@ -374,16 +387,20 @@ function drawUnfolding() {
         <div class="c-btns">${steps ? `<button type="button" class="icon-btn c-step" aria-label="One more step" title="One more step" aria-pressed="${web.step()}">${RING_ICON}</button>` : ""}<button type="button" class="icon-btn c-more-btn" aria-label="Show details" aria-expanded="false">${CHEVRON}</button>
           <button type="button" class="icon-btn c-x" aria-label="Let go of ${P.esc(e.name)}">${P.icon("close")}</button></div></div>
       <div class="c-more">
+        ${story ? `${sum}<div class="c-tabbar"><div class="c-tabs" role="tablist" aria-label="${P.esc(e.name)}: ties, or their story so far">${["ties", "story"].map((t) =>
+          `<button type="button" role="tab" id="c-tab-${t}" data-ct="${t}" aria-controls="c-pane-${t}" aria-selected="${storyView.tab === t}"${storyView.tab === t ? "" : ' tabindex="-1"'}>${t === "ties" ? "Ties" : "Story"}</button>`).join("")}</div>${followBtn(e.id)}</div>
+        <div class="c-pane" id="c-pane-ties" role="tabpanel" aria-labelledby="c-tab-ties"${storyView.tab === "ties" ? "" : " hidden"}>` : ""}
         ${mind.length ? `<p class="c-also">On Wade’s mind</p>${mindRows(mind)}` : ""}
         ${meets ? `<p class="c-also">In this chapter</p>${meetRows ? `<ul class="c-meets">${meetRows}</ul>` : `<p class="c-none">Not on the page with anyone in this chapter.</p>`}` : ""}
         ${chordRows ? `<p class="c-also">Between them</p><ul class="c-meets c-chords">${chordRows}</ul>` : ""}
-        ${P.summaryOf(e, current) ? `<p class="c-sum">${P.summaryOf(e, current)}</p>` : ""}
+        ${story ? "" : sum}
         ${marks.length ? memberLines(e.id, marks) : ""}
         ${meets && listed.length ? `<p class="c-also">All ties</p>` : ""}
         ${listed.length ? `<div class="c-ties">${chipRow ? `<p class="c-kinds" role="group" aria-label="Ties by kind">${[["all", listed.length], ...kinds].map(([k, c]) => `<button type="button" class="c-kind" data-k="${k}" aria-pressed="false"${k === "all" ? "" : ` style="--c:${P.TYPES[k].hex}"`}>${k === "all" ? "All" : P.TYPES[k].label} <b>${c}</b></button>`).join("")}</p>` : ""}
           ${near.length ? `<ul class="c-near">${tieRows(near)}</ul>` : ""}
           ${also.length ? `<p class="c-also">Also tied to</p><ul class="c-far">${tieRows(also)}</ul>` : ""}
           <button type="button" class="c-pmore c-all" hidden></button></div>` : ""}
+        ${story ? `</div><div class="c-pane c-story" id="c-pane-story" role="tabpanel" aria-labelledby="c-tab-story"${storyView.tab === "story" ? "" : " hidden"}>${storyHTML(e, story, tieRows)}</div>` : ""}
         <div class="c-acts"><button type="button" class="cta" id="expand">${P.icon("expand")}Full profile</button>
           <button type="button" class="cta ghost" id="trace">${PATH_ICON}Trace a path to…</button>
           <a class="cta ghost" href="codex.html#${e.id}">Codex entry</a></div></div>`;
@@ -399,6 +416,7 @@ function drawUnfolding() {
     wirePairs(card);
     wireMind(card);
     wireTies(card);
+    if (story) { wireStory(card, e); if (storyView.tab === "story" && cardState === "open") storyInView(); }
     if (web.focused() === n) renderRest(web.ring().rest);
     const cs = card.querySelector(".c-step");
     if (cs) cs.addEventListener("click", (ev) => { ev.stopPropagation(); web.setStep(!web.step()); });
@@ -473,6 +491,198 @@ function drawUnfolding() {
     more(".c-all", "all");
     more(".c-mall", "mAll");
   }
+  // ------------------------------------------------------------ a name's story so far
+  // (playbooks/unfolding/story-so-far.md, H.2) The Story tab: every chapter the record holds
+  // something about them in, in the order read, grouped under the parts, each with one mark, the
+  // strongest that's true. The row for the chapter shown is open: who they met, which ties of
+  // theirs first show there, and the dossier's lines filed from it. Rows after the chapter shown,
+  // up to the reader's latest, are dimmed. The tab chosen, the parts opened and All N last while
+  // that name's card is open.
+  const STORY_CLAMP = TIE_CLAMP, LINES_CLAMP = 3;
+  let storyView = { id: null, tab: "ties", open: new Set(), all: new Set(), lines: false };
+  const MARK_WORDS = { eyes: "Through their eyes", page: "On the page", named: "Named" };
+  const partName = (u) => (u.part ? u.part.replace(/:\s*/, " · ") : "Before Part One");
+  const FOLLOW_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 12h3M14 12h3"/></svg>';
+  function storyHTML(e, rows, tieRows) {
+    const here = rows.find((r) => r.unit.h === current) || null;
+    const before = rows.filter((r) => r.unit.h < current);
+    const cu = P.units[current];
+    // the part that's open: the one holding the chapter shown if a row of theirs is in it, else
+    // the part of their last row before it
+    const openPart = cu && rows.some((r) => partName(r.unit) === partName(cu)) ? partName(cu)
+      : before.length ? partName(before[before.length - 1].unit) : partName(rows[0].unit);
+    const parts = [];
+    rows.forEach((r) => {
+      const k = partName(r.unit);
+      let p = parts.find((x) => x.k === k);
+      if (!p) parts.push(p = { k, rows: [] });
+      p.rows.push(r);
+    });
+    const rule = cu ? `<li class="c-srule" aria-label="${P.esc(`${P.unitLabel(cu)}, the chapter shown`)}"><span>${P.esc(P.unitLabel(cu, { short: true }))}</span></li>` : "";
+    const rowHTML = (r) => {
+      const u = r.unit, ahead = u.h > current, open = r === here;
+      const when = u.flashback ? `<span class="c-fb" aria-hidden="true"></span>` : "";
+      const mark = `${MARK_WORDS[r.mark]}${u.flashback && u.when ? ` · ${P.esc(u.when)}` : u.flashback ? " · a flashback" : ""}`;
+      const label = `${P.unitLabel(u)}: ${MARK_WORDS[r.mark].toLowerCase()}${u.flashback ? `, a flashback${u.when ? `, ${u.when.charAt(0).toLowerCase()}${u.when.slice(1)}` : ""}` : ""}`;
+      let body = "";
+      if (open) {
+        const met = r.met.map((x) => {
+          const other = x.from === e.id ? x.to : x.from;
+          return `<li class="c-row"><span class="tie-swatch seen" style="--c:${P.TYPES[x.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>${pairBtn(e.id, other, `: ${P.esc(x.label)}`)}</span></li>`;
+        }).join("");
+        body = `${met ? `<p class="c-also">Met on the page</p><ul class="c-meets">${met}</ul>` : ""}
+          ${r.ties.length ? `<p class="c-also">First shown here</p><ul class="c-near">${tieRows(r.ties)}</ul>` : ""}
+          ${r.lines.length ? `<p class="c-also">From the dossier</p><ul class="c-lines">${r.lines.map((it, i) => it.html.replace(/^<li/, `<li${!storyView.lines && i >= LINES_CLAMP ? " hidden" : ""}`)).join("")}</ul>${!storyView.lines && r.lines.length > LINES_CLAMP ? `<button type="button" class="c-pmore c-lall">All ${r.lines.length}</button>` : ""}` : ""}`;
+      }
+      return `<li class="c-srow${ahead ? " ahead" : ""}${open ? " here" : ""}" data-h="${u.h}"><button type="button" class="c-sgo" data-go="${u.h}" aria-label="${P.esc(label)}"${open ? ' aria-current="true"' : ""}>
+        <span class="c-sl">${P.esc(P.unitLabel(u, { short: true }))}</span><span class="c-st">${ahead ? "" : `<span class="c-stt">${P.esc(P.unitTitle(u))}</span>`}<span class="c-sm">${when}${mark}</span></span></button>${body.trim() ? `<div class="c-sopen">${body}</div>` : ""}</li>`;
+    };
+    return `${parts.map((p, pi) => {
+        const isOpen = p.k === openPart || storyView.open.has(p.k);
+        let items = p.rows.map(rowHTML);
+        // the rule where the chapter shown falls, when it isn't one of theirs
+        if (!here && p.k === openPart && cu) {
+          const at = p.rows.findIndex((r) => r.unit.h > current);
+          items.splice(at < 0 ? items.length : at, 0, rule);
+        }
+        // eight rows, then All N; the open row and the rule are always among those shown
+        const mark = items.findIndex((x) => x.startsWith('<li class="c-srule"') || x.includes(' here"'));
+        const all = storyView.all.has(p.k) || mark >= STORY_CLAMP || p.rows.length <= STORY_CLAMP;
+        let n = 0;
+        items = items.map((x) => (x === rule || all || n++ < STORY_CLAMP ? x : x.replace(/^<li/, "<li hidden")));
+        return `<div class="c-spart${isOpen ? " open" : ""}" data-part="${P.esc(p.k)}">
+          <h3 class="c-sph"><button type="button" class="c-spt" aria-expanded="${isOpen}" aria-controls="c-sp-${pi}">${P.esc(p.k)}</button></h3>
+          <div id="c-sp-${pi}"${isOpen ? "" : " hidden"}><ul class="c-srows">${items.join("")}</ul>${all ? "" : `<button type="button" class="c-pmore c-sall">All ${p.rows.length}</button>`}</div></div>`;
+      }).join("")}`;
+  }
+  // Follow sits beside the tabs, shown with Story, for a name with two or more stops
+  function followBtn(id) {
+    if (followStops(id).length < 2) return "";
+    const on = !!follow && follow.id === id;
+    return `<button type="button" class="c-follow" aria-pressed="${on}"${storyView.tab === "story" ? "" : " hidden"}>${FOLLOW_ICON}${on ? "Stop following" : "Follow"}</button>`;
+  }
+  // the open row (or the rule) in view inside the card, without moving the page
+  function storyInView() {
+    const el = card.querySelector("#c-pane-story:not([hidden]) .c-srow.here, #c-pane-story:not([hidden]) .c-srule");
+    if (!el || !el.offsetParent) return;
+    const c = card.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top < c.top + 8 || r.top > c.bottom - 80) card.scrollTop += r.top - c.top - c.height / 3;
+  }
+  function wireStory(box, e) {
+    const tabs = [...box.querySelectorAll(".c-tabs [role=tab]")];
+    const setTab = (t) => {
+      storyView.tab = t;
+      tabs.forEach((b) => { const on = b.dataset.ct === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+      box.querySelector("#c-pane-ties").hidden = t !== "ties";
+      box.querySelector("#c-pane-story").hidden = t !== "story";
+      const fb = box.querySelector(".c-follow");
+      if (fb) fb.hidden = t !== "story";
+      if (t === "ties") clampRest(); else storyInView();
+    };
+    tabs.forEach((b, i) => {
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); setTab(b.dataset.ct); });
+      b.addEventListener("keydown", (ev) => {
+        const n = tabs.length, k = ev.key;
+        const j = k === "ArrowRight" ? (i + 1) % n : k === "ArrowLeft" ? (i - 1 + n) % n : k === "Home" ? 0 : k === "End" ? n - 1 : -1;
+        if (j < 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        tabs[j].focus();
+        setTab(tabs[j].dataset.ct);
+      });
+    });
+    const pane = box.querySelector("#c-pane-story");
+    pane.querySelectorAll(".c-spt").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const part = b.closest(".c-spart"), open = b.getAttribute("aria-expanded") !== "true";
+      if (open) storyView.open.add(part.dataset.part); else storyView.open.delete(part.dataset.part);
+      b.setAttribute("aria-expanded", String(open));
+      part.classList.toggle("open", open);
+      part.querySelector(`#${b.getAttribute("aria-controls")}`).hidden = !open;
+    }));
+    pane.querySelectorAll(".c-sall").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const part = b.closest(".c-spart");
+      storyView.all.add(part.dataset.part);
+      const first = part.querySelector("li[hidden] .c-sgo");
+      part.querySelectorAll("li[hidden]").forEach((li) => { li.hidden = false; });
+      b.remove();
+      if (first) first.focus({ preventScroll: true });
+    }));
+    const la = pane.querySelector(".c-lall");
+    if (la) la.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      storyView.lines = true;
+      const first = la.previousElementSibling.querySelector("li[hidden]");
+      la.previousElementSibling.querySelectorAll("li[hidden]").forEach((li) => { li.hidden = false; });
+      la.remove();
+      if (first) { first.tabIndex = -1; first.focus({ preventScroll: true }); }
+    });
+    // a row goes to its chapter, by the dock's own rules
+    pane.querySelectorAll(".c-sgo").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const h = Number(b.dataset.go);
+      stop();
+      if (h !== current) goTo(h, true);
+      const again = card.querySelector(`#c-pane-story .c-sgo[data-go="${h}"]`);
+      if (again) again.focus({ preventScroll: true });
+    }));
+    const fb = box.querySelector(".c-follow");
+    if (fb) fb.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (follow && follow.id === e.id) endFollow(); else startFollow(e.id);
+      const again = card.querySelector(".c-follow");
+      if (again) again.focus({ preventScroll: true });
+    });
+  }
+
+  // ------------------------------------------------------------ Follow (H.3)
+  // The dock steps through one name's stops only: the chapters where the record holds more than
+  // a mention of them (through their eyes, on the page with someone, a tie of theirs first
+  // shown, or a dossier line filed from it), up to the reader's latest. The name stays picked
+  // and the card on Story; This chapter turns on if no lens was, and off again at the end
+  // unless the reader changed lens meanwhile. The address carries follow=<id>.
+  let follow = null;   // { id, stops: [h], lens: the lens Follow turned on, or null }
+  const followStops = (id) => P.storyOf(id, LIM).filter((r) => r.stop).map((r) => r.unit.h);
+  function startFollow(id) {
+    const stops = followStops(id);
+    if (stops.length < 2) return;
+    follow = { id, stops, lens: null };
+    if (storyView.id !== id) storyView = { id, tab: "story", open: new Set(), all: new Set(), lines: false };
+    storyView.tab = "story";
+    if (!lens && !tracing) {
+      lens = follow.lens = { kind: "chapter" };
+      if (web) applyLens(); else setURL();
+    }
+    showFollow();
+  }
+  function endFollow() {
+    if (!follow) return;
+    const f = follow;
+    follow = null;
+    stop();
+    if (f.lens && lens === f.lens) { lens = null; if (web) applyLens(); }
+    showFollow();
+  }
+  // the dock, the stations and the caption as Follow leaves them
+  function showFollow() {
+    const s = follow ? new Set(follow.stops) : null;
+    orbs.querySelectorAll(".uf-tick").forEach((b) => b.classList.toggle("nostop", !!s && !s.has(Number(b.dataset.h))));
+    if (lines) lines.setStops(s);
+    dockState();
+    setPlay(!!timer);
+    if (sel && web && !pair && !tracing) renderCard(sel);
+    readout();
+    setURL();
+  }
+  // the next stop after h, or the last before it (null when there's none)
+  const nextStop = (h) => (follow ? follow.stops.find((x) => x > h) ?? null : h < LIM ? h + 1 : null);
+  const prevStop = (h) => (follow ? [...follow.stops].reverse().find((x) => x < h) ?? null : h > 0 ? h - 1 : null);
+  function dockState() {
+    $("prev").disabled = prevStop(current) === null;
+    $("next").disabled = nextStop(current) === null;
+  }
+
   // a mind entry's button lights it on the map, and keeps the keyboard's place
   function wireMind(box) {
     box.querySelectorAll(".c-mind button[data-mind]").forEach((b) => b.addEventListener("click", (ev) => {
@@ -1055,7 +1265,8 @@ function drawUnfolding() {
     sec.dataset.ids = key;
     sec.innerHTML = `<p class="c-also">One more step</p><p class="c-chips">${ids.slice().sort(byName).map((id) => `<button type="button" class="c-chip" data-id="${id}">${P.esc(plainName(id))}</button>`).join("")}</p>
       <button type="button" class="c-pmore" hidden>All ${ids.length}</button>`;
-    more.insertBefore(sec, more.querySelector(".c-acts"));
+    const pane = more.querySelector("#c-pane-ties");
+    if (pane) pane.append(sec); else more.insertBefore(sec, more.querySelector(".c-acts"));
     sec.querySelectorAll(".c-chip").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
     sec.querySelector(".c-pmore").addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -1157,6 +1368,8 @@ function drawUnfolding() {
     const pov = u.pov.map(P.entName).join(" and ");
     return `<strong>${P.esc(P.unitLabel(u))}</strong>${pov ? ` · through <i style="--c:${P.unitColor(u)}">${P.esc(pov)}</i>'s eyes` : ""}${u.part ? ` · <span>${P.esc(u.part.split(":")[0])}</span>` : ""}`;
   }
+  // Following <name> ✕ (H.3): the caption's chip while the dock follows someone
+  const followChip = () => (follow ? `<button type="button" class="uf-follow" aria-label="Stop following ${P.esc(P.entName(follow.id))}">Following ${P.esc(plainName(follow.id))}<span aria-hidden="true">✕</span></button>` : "");
   function readout() {
     const u = P.units[current];
     const at = $("at");
@@ -1168,12 +1381,12 @@ function drawUnfolding() {
       // POV Lines: whose eyes, and how many units, up to the chapter shown
       const read = P.units.filter((x) => x.h <= current), eyes = new Set(read.flatMap((x) => x.pov)).size;
       $("counts").innerHTML = `<b>${eyes}</b> viewpoint${eyes === 1 ? "" : "s"} · <b>${read.length}</b> chapter${read.length === 1 ? "" : "s"}`;
-      $("caption").innerHTML = describe(u);
+      $("caption").innerHTML = followChip() + describe(u);
       return;
     }
     const c = web.visibleCounts(), lit = web.litCount();
     $("counts").innerHTML = lens && !tracing && !pair && lit !== null ? `<b>${lit}</b> lit of <b>${c.nodes}</b> names` : `<b>${c.nodes}</b> names · <b>${c.links}</b> ties`;
-    $("caption").innerHTML = describe(u);
+    $("caption").innerHTML = followChip() + describe(u);
     const kc = web.keyCounts();
     legend.querySelectorAll(".count").forEach((el, i) => { el.textContent = kc.types[Object.keys(P.TYPES)[i]]; });
     styles.querySelectorAll(".count").forEach((el, i) => { el.textContent = kc.styles[Object.keys(P.STYLES)[i]]; });
@@ -1210,8 +1423,7 @@ function drawUnfolding() {
       b.setAttribute("aria-pressed", String(bh === h));
     });
     if (tab === "web") centreOrb(!P.reducedMotion);
-    $("prev").disabled = h <= 0;
-    $("next").disabled = h >= LIM;
+    dockState();
     readout();
     if (tab !== null && !timer) setURL();   // while Play runs, the address waits for it to stop
   }
@@ -1240,6 +1452,8 @@ function drawUnfolding() {
     if (pair) { renderPairCard(); web.showPair(pair.a, pair.b); }   // drawn again at the new chapter
     readout();
     if (sel && sel.h <= h && !pair) renderCard(sel);
+    // Follow from before the name is met (a link at the Prelude): picked at their first stop
+    else if (follow && !sel && !pair && !tracing && P.entityById[follow.id].h <= h && web.has(follow.id)) web.select(follow.id);
   }
 
   // ------------------------------------------------------------ the tabs
@@ -1319,6 +1533,7 @@ function drawUnfolding() {
       onLane: (id) => { if (lcardFor && lcardFor.lane === id) closeLCard(); else { openLCard({ lane: id }); lines.revealLane(id); } },
     });
     lines.setHorizon(current);
+    if (follow) lines.setStops(new Set(follow.stops));   // Follow began before the strip was made
     lines.scrollTo(current, { center: true });
     linesH = current;
   }
@@ -1431,7 +1646,7 @@ function drawUnfolding() {
   const play = $("play");
   const setPlay = (on) => {
     play.innerHTML = on ? PAUSE : PLAY;
-    play.setAttribute("aria-label", on ? "Pause" : current >= LIM ? "Play from the Prelude" : "Play on");
+    play.setAttribute("aria-label", on ? "Pause" : follow ? `Play ${P.entName(follow.id)}'s stops` : current >= LIM ? "Play from the Prelude" : "Play on");
   };
   function stop() {
     const was = !!timer;
@@ -1440,6 +1655,22 @@ function drawUnfolding() {
     if (was) setURL();
   }
   function start() {
+    // while following, Play walks the name's stops, from the first if the last is behind it,
+    // and the name stays picked; with reduced motion it goes straight to the last stop
+    if (follow) {
+      const last = follow.stops[follow.stops.length - 1];
+      if (P.reducedMotion) { if (current !== last) goTo(last, false); return; }
+      let h = current >= last ? follow.stops[0] : nextStop(current);
+      const step = () => {
+        goTo(h, true);
+        h = nextStop(h);
+        if (h === null) stop();
+      };
+      timer = setInterval(step, STEP);
+      setPlay(true);
+      step();
+      return;
+    }
     if (P.reducedMotion) { goTo(LIM, false); return; }
     if (tab === "web") {
       exitTrace(false);
@@ -1457,13 +1688,15 @@ function drawUnfolding() {
     setPlay(true);
     step();
   }
+  // while Follow plays, any tap elsewhere stops it where it is
+  document.addEventListener("pointerdown", (ev) => { if (timer && follow && !ev.target.closest("#play")) stop(); }, true);
   play.addEventListener("click", () => (timer ? stop() : start()));
-  $("prev").addEventListener("click", () => { stop(); if (current > 0) goTo(current - 1, false); });
-  $("next").addEventListener("click", () => { stop(); if (current < LIM) goTo(current + 1, true); });
+  $("prev").addEventListener("click", () => { stop(); const h = prevStop(current); if (h !== null) goTo(h, false); });
+  $("next").addEventListener("click", () => { stop(); const h = nextStop(current); if (h !== null) goTo(h, true); });
   document.addEventListener("keydown", (ev) => {
     if (ev.target.closest("input,select,textarea") || document.querySelector(".sheet")) return;
-    if (ev.key === "ArrowRight" && current < LIM) { stop(); goTo(current + 1, true); }
-    if (ev.key === "ArrowLeft" && current > 0) { stop(); goTo(current - 1, false); }
+    if (ev.key === "ArrowRight" && nextStop(current) !== null) { stop(); goTo(nextStop(current), true); }
+    if (ev.key === "ArrowLeft" && prevStop(current) !== null) { stop(); goTo(prevStop(current), false); }
     // on POV Lines, Escape closes its own card and / does nothing; neither reaches the map
     if (tab === "lines") { if (ev.key === "Escape") closeLCard(); return; }
     if (ev.key === "Escape") {
@@ -1482,7 +1715,9 @@ function drawUnfolding() {
   setPlay(false);
   goTo(START, false);
   if (TAB0 === "lines") panelWeb.hidden = true;
+  if (TAB0 === "lines" && FOLLOW0 && P.entityById[FOLLOW0] && P.entityById[FOLLOW0].h <= LIM) startFollow(FOLLOW0);
   showTab(TAB0);
+  $("caption").addEventListener("click", (ev) => { if (ev.target.closest(".uf-follow")) { ev.stopPropagation(); endFollow(); } });
   if (!query.has("play")) setURL();   // an `at` past the reader's latest, or one the page doesn't know, leaves the address
   window.addEventListener("hashchange", () => {
     const h = location.hash.slice(1);
