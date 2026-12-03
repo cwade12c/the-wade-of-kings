@@ -67,7 +67,10 @@
   // Ripples: everyone off the rings, and the second ring's spheres, names and ties
   // room: on a phone (Room on a phone, R.4), how far out every second name of a crowded ring in
   // Everything steps, and the rim each name of the second ring gets
-  const RIPPLE = { rest: 0.06, node2: 0.6, name2: 0.7, tie2: 0.32, gap2: 70, room: 34 };
+  // chord (Ties among a ring, C.1): the strength of a line between two ring names who both meet
+  // the picked name in the chapter shown and meet each other; pull: how far The Cast bows it in,
+  // its control point the chord's midpoint pulled this share of the way to the ring's centre
+  const RIPPLE = { rest: 0.06, node2: 0.6, name2: 0.7, tie2: 0.32, gap2: 70, room: 34, chord: 0.6, pull: 0.4 };
   // an ellipse's perimeter (Ramanujan's)
   const rim = (a, b) => Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
   // lighter tints of the tie colours, for text on the dark sky
@@ -280,10 +283,31 @@
     // a tie's line, in layout units: start, the curve's control point (or null) and end
     function geom(l) {
       const s = l.source, t = l.target;
+      if (l.chord && cast()) {   // a chord in The Cast: bowed in toward the ring's centre, no end marker
+        const c = l.chord, mx = (s.x + t.x) / 2, my = (s.y + t.y) / 2;
+        let qx = mx + (c.x - mx) * RIPPLE.pull, qy = my + (c.y - my) * RIPPLE.pull;
+        // two names nearly opposite: bowed in, the chord would run through the picked sphere, so
+        // it bends off it instead, its curve clearing the sphere where it passes
+        const dd = Math.hypot(t.x - s.x, t.y - s.y) || 1, ux = (t.x - s.x) / dd, uy = (t.y - s.y) / dd;
+        const f = ((c.x - s.x) * ux + (c.y - s.y) * uy) / dd, dC = (c.x - mx) * -uy + (c.y - my) * ux;
+        const R = c.r * S + 8 * S, bow = (q) => 2 * f * (1 - f) * q, inQ = dC * RIPPLE.pull;
+        if (f > 0 && f < 1 && Math.abs(dC - bow(inQ)) < R) {
+          const q = (dC - (dC >= 0 ? 1 : -1) * R) / (2 * Math.max(0.15, f) * (1 - Math.min(0.85, f)));
+          qx = mx - uy * q; qy = my + ux * q;
+        }
+        const sr = s.r * (s.half ? 0.5 : 1) * S + 2, tr = t.r * (t.half ? 0.5 : 1) * S + 2;
+        const sd = Math.hypot(qx - s.x, qy - s.y) || 1, td = Math.hypot(qx - t.x, qy - t.y) || 1;
+        return [s.x + ((qx - s.x) / sd) * sr, s.y + ((qy - s.y) / sd) * sr, qx, qy, t.x + ((qx - t.x) / td) * tr, t.y + ((qy - t.y) / td) * tr];
+      }
       const dx = t.x - s.x, dy = t.y - s.y, dist = Math.hypot(dx, dy) || 1;
       const ux = dx / dist, uy = dy / dist;
       let off = (l.idx - (l.total - 1) / 2) * 20 * S;
       if (s.id > t.id) off = -off; // offsets relative to the pair's canonical direction
+      if (l.chord) {   // a chord in Everything keeps its own curve, but bends off the picked sphere it would cross
+        const c = l.chord, R = c.r * S + 8 * S, mx = (s.x + t.x) / 2, my = (s.y + t.y) / 2;
+        const along = (c.x - s.x) * ux + (c.y - s.y) * uy, dC = (c.x - mx) * -uy + (c.y - my) * ux;
+        if (along > 0 && along < dist && Math.abs(off / 2 - dC) < R) off = 2 * (dC - (dC >= 0 ? 1 : -1) * R);
+      }
       const sr = s.r * (s.half ? 0.5 : 1), tr = t.r * (t.half ? 0.5 : 1);
       const sx = s.x + ux * (sr * S + 2), sy = s.y + uy * (sr * S + 2);
       const end = (l.type === "family" || l.type === "other" ? 2 : 7) * S;
@@ -317,6 +341,7 @@
     }
     // each name's lines in either view: its pairs, and its ties
     const pairsOf = new Map(nodes.map((n) => [n.id, []]));
+    const castPairOf = new Map(castPairs.map((p) => [p.key, p]));
     castPairs.forEach((p) => { pairsOf.get(p.a).push(p); if (p.b !== p.a) pairsOf.get(p.b).push(p); });
     let link = cast() ? castPairs : links;
     // a traced path: its own ties, one straight line per step, drawn over the rest with labels
@@ -1110,6 +1135,22 @@
     // This chapter at a swept chapter: whoever n interacts with there (id -> interaction), an
     // empty Map if nobody; null when the lens carries no interactions (today's ring)
     const meets = (n) => (n && state.lens && state.lens.with ? state.lens.with.get(n.id) || new Map() : null);
+    // Chords (Ties among a ring, C.1): under This chapter at a swept chapter, the pairs on the picked
+    // name's first ring (not the second) who both meet n there and also meet each other, and whose
+    // line is on show in the view: pair key -> the interaction between them
+    function chordsOf(n) {
+      const met = n && !pairOther(n) ? meets(n) : null;
+      const out = new Map();
+      if (!met || met.size < 2) return out;
+      const ring = new Set(ringOf(n).map((m) => m.id));
+      const ids = [...met.keys()].filter((id) => id !== n.id && ring.has(id));
+      const shownKey = cast() ? (k) => { const p = castPairOf.get(k); return !!p && !!lineTie(p, shown); } : (k) => links.some((l) => l.key === k && shown(l));
+      ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => {
+        const x = (state.lens.with.get(a) || new Map()).get(b), k = [a, b].sort().join("|");
+        if (x && shownKey(k)) out.set(k, x);
+      }));
+      return out;
+    }
     function tieSubs(n) {
       subs.clear();
       const cut = cast() ? 30 : 34;
@@ -1213,11 +1254,13 @@
       // nobody picked: a line between two lit names is at full strength only if they interact
       const pairs = !n && state.lens && state.lens.pairs;
       // a second-ring name's ties to the first-ring people who connect them
+      const chords = n && n === focus ? chordsOf(n) : null;
       const reach2 = (l) => ripples && ((ring2.has(l.source.id) && ring2.get(l.source.id).has(l.target)) || (ring2.has(l.target.id) && ring2.get(l.target.id).has(l.source)));
       const onPath = (l) => !!state.path && state.path.keys.has(l.key);
       link.forEach((l) => {
         let o;
-        if (n) o = touches(l) ? (quiet(other(l)) ? FADE.out : 1) : reach2(l) ? RIPPLE.tie2 : 0.05;
+        l.chord = !!chords && !touches(l) && chords.has(l.key) ? n : null;
+        if (n) o = touches(l) ? (quiet(other(l)) ? FADE.out : 1) : l.chord ? RIPPLE.chord : reach2(l) ? RIPPLE.tie2 : 0.05;
         else if (onPath(l)) o = 0;   // drawn by the path's own lines
         else if (!lit) o = 1;
         else { const ends = lit.has(l.source.id) + lit.has(l.target.id); o = ends === 2 ? (!pairs || pairs.has(l.key) ? 1 : FADE.out) : ends === 1 ? FADE.out : FADE.none; }
@@ -1277,7 +1320,7 @@
       const reach = o.tap ? Math.max(7 * S, (o.touch ? TOUCH_REACH : 7) / T.k) : 7 * S;   // hover: half the old 14 px hit line
       let best = null, bestD = reach;
       (o.tap ? pathTies.concat(link) : link).forEach((l) => {
-        if (!l.vis || l.op.to < (o.tap ? 1 : 0.5)) return;
+        if (!l.vis || l.op.to < (o.tap ? (l.chord ? RIPPLE.chord : 1) : 0.5)) return;   // a chord answers a tap too
         const [sx, sy, cx, cy, tx, ty] = geom(l);
         if (lx < Math.min(sx, tx, cx ?? sx) - reach || lx > Math.max(sx, tx, cx ?? sx) + reach || ly < Math.min(sy, ty, cy ?? sy) - reach || ly > Math.max(sy, ty, cy ?? sy) + reach) return;
         let d;
@@ -1329,11 +1372,14 @@
           }
           if (l !== hoverL) {
             hoverL = l;
+            // a chord says first what passed between the two in this chapter
+            const x = l && l.chord ? chordsOf(focus).get(l.key) : null;
+            const said = x ? `${P.esc(P.entName(x.from))} → ${P.esc(P.entName(x.to))}: ${P.esc(x.label)}<br>` : "";
             if (!l) { if (!n) hideTip(); }
             else if (cast()) {   // a pair's line lists every tie between them
               const ties = l.ties.filter((x) => x.on <= state.h);
-              showTip(ev, `${P.esc(byId[l.a].e.name)} · ${P.esc(byId[l.b].e.name)}<br>${ties.map(tieLine).join("<br>")}`);
-            } else showTip(ev, `${P.esc(l.source.e.name)} → ${P.esc(l.target.e.name)}<br>${tieLine(l)}`);
+              showTip(ev, `${said}${P.esc(byId[l.a].e.name)} · ${P.esc(byId[l.b].e.name)}<br>${ties.map(tieLine).join("<br>")}`);
+            } else showTip(ev, `${said}${P.esc(l.source.e.name)} → ${P.esc(l.target.e.name)}<br>${tieLine(l)}`);
           }
           canvas.style.cursor = n || (opts.onPair && lineAt(ev.offsetX, ev.offsetY, { tap: true })) || terrAt(ev.offsetX, ev.offsetY) ? "pointer" : "";
         });
@@ -1632,7 +1678,8 @@
         if (Math.max(G[0], G[4], xa) < vx0 || Math.min(G[0], G[4], xa) > vx1 || Math.max(G[1], G[5], ya) < vy0 || Math.min(G[1], G[5], ya) > vy1) continue;
         const a = Math.round(l.op.now() * drawIn(l) * 50) / 50;
         if (a <= 0) continue;
-        const key = `${l.type}|${l.basis}|${a}|${l.hot ? 1 : 0}`;
+        const bow = l.chord && cast() ? 1 : 0;   // a Cast chord: no end marker
+        const key = `${l.type}|${l.basis}|${a}|${l.hot ? 1 : 0}|${bow}`;
         let b = batches.get(key);
         if (!b) batches.set(key, b = { l, a, items: [], geoms: [] });
         b.items.push(l);
@@ -1650,7 +1697,7 @@
         c.beginPath();
         b.items.forEach((x, i) => trace2(c, x, b.geoms[i]));
         c.stroke();
-        if (marked(l)) {
+        if (marked(l) && !(l.chord && cast())) {
           const m = (markerSize * width(l) * S) / 12;
           const strokes = new Path2D(), dots = new Path2D();
           b.items.forEach((x, i) => addMarker(strokes, dots, x, b.geoms[i]));
@@ -1932,6 +1979,8 @@
       // give the keyboard's focus to a name's button (it stands in for the sphere)
       focusName(id) { const b = buttons.get(id); if (b && !b.hidden) b.focus({ preventScroll: true }); },
       focused: () => focus,
+      // the chords drawn under the picked name (Ties among a ring): each pair's interaction, in file order
+      chords: (id) => { const n = id ? byId[id] : state.selected, c = n ? new Set(chordsOf(n).values()) : null; return c ? P.interactionsAt(state.h).filter((x) => c.has(x)) : []; },
       neighbours: (id) => (byId[id] ? [...neighbours(byId[id])].filter((x) => x !== id) : []),
       // the home teaser's chips: stated ties of a kind in the whole web
       count: (type) => links.filter((l) => !faint(l) && l.type === type && l.on <= state.h).length,
@@ -1995,7 +2044,7 @@
           sx: T.applyX(n.x), sy: T.applyY(n.y), sr: n.r * S * T.k * (n.half ? 0.5 : 1),
           box: n.lab && n.lab.box ? [T.applyX(n.x) + n.lab.box[0], T.applyY(n.y) + n.lab.box[1], n.lab.box[2], n.lab.box[3]] : null })),
         // each line of the view shown, with the opacity it's heading for
-        lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to })),
+        lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null })),
         pair: state.pair ? { ...state.pair } : null,
         // what a tap at (x, y) on the canvas would do, in the click's order: a sphere, a line that
         // answers (its pair), a territory, or nothing (let go)

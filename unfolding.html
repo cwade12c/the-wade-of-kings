@@ -120,7 +120,7 @@
 <script src="assets/palanaeum.js?v=room"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
-<script src="assets/web.js?v=room"></script>
+<script src="assets/web.js?v=chord"></script>
 <script src="assets/lines.js"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
@@ -359,6 +359,9 @@ function drawUnfolding() {
       const other = x.from === e.id ? x.to : x.from;
       return `<li class="c-row"><span class="tie-swatch seen" style="--c:${P.TYPES[x.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>${pairBtn(e.id, other, `: ${P.esc(x.label)}${earlier(other)}`)}</span></li>`;
     }).join("");
+    // Between them (Ties among a ring, C.1): the chords the map draws under them, one row per pair,
+    // in file order: what passed between two names on their ring who both meet them here
+    const chordRows = meets ? web.chords(e.id).map((x) => `<li class="c-row"><span class="tie-swatch seen" style="--c:${P.TYPES[x.type].hex}"></span><span><button type="button" data-id="${x.from}">${P.esc(P.entName(x.from))}</button> → <button type="button" data-id="${x.to}">${P.esc(P.entName(x.to))}</button>${pairBtn(x.from, x.to, `: ${P.esc(x.label)}`)}</span></li>`).join("") : "";
     const steps = web.stepCount(e.id);
     const back = trail.length ? trail[trail.length - 1] : null;
     card.style.setProperty("--pc", P.entColor(e, current));
@@ -373,6 +376,7 @@ function drawUnfolding() {
       <div class="c-more">
         ${mind.length ? `<p class="c-also">On Wade’s mind</p>${mindRows(mind)}` : ""}
         ${meets ? `<p class="c-also">In this chapter</p>${meetRows ? `<ul class="c-meets">${meetRows}</ul>` : `<p class="c-none">Not on the page with anyone in this chapter.</p>`}` : ""}
+        ${chordRows ? `<p class="c-also">Between them</p><ul class="c-meets c-chords">${chordRows}</ul>` : ""}
         ${P.summaryOf(e, current) ? `<p class="c-sum">${P.summaryOf(e, current)}</p>` : ""}
         ${marks.length ? memberLines(e.id, marks) : ""}
         ${meets && listed.length ? `<p class="c-also">All ties</p>` : ""}
