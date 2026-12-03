@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=pair">
+<link rel="stylesheet" href="assets/palanaeum.css?v=room">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -36,28 +36,42 @@
       <p class="uf-find-hint" id="find-hint"></p>
     </div>
     <div class="uf-filters" id="filters" hidden>
-      <h2 id="show-h">Show</h2>
-      <div class="uf-show">
-        <div class="uf-seg" id="show" role="radiogroup" aria-labelledby="show-h">
-          <button type="button" role="radio" data-v="leading" aria-checked="false">Leading</button><button type="button" role="radio" data-v="recurring" aria-checked="false">Recurring</button><button type="button" role="radio" data-v="all" aria-checked="true">All</button></div>
-        <div class="uf-rank"><span id="rank-h">Rank by</span>
-          <div class="uf-seg sm" id="rankby" role="radiogroup" aria-labelledby="rank-h">
-            <button type="button" role="radio" data-v="named" aria-checked="true">how often named</button><button type="button" role="radio" data-v="ties" aria-checked="false">ties</button></div></div>
+      <div class="uf-ftabs" id="ftabs" role="tablist" aria-label="What's shown, and the key">
+        <button type="button" role="tab" id="ft-show" data-ft="show" aria-selected="true" aria-controls="fp-show">Show</button><button type="button" role="tab" id="ft-ties" data-ft="ties" aria-selected="false" aria-controls="fp-ties" tabindex="-1">Ties</button><button type="button" role="tab" id="ft-key" data-ft="key" aria-selected="false" aria-controls="fp-key" tabindex="-1">Key</button></div>
+      <div class="uf-fpanes">
+      <div class="uf-fpane" id="fp-show" role="tabpanel" aria-labelledby="ft-show">
+        <h2 id="show-h" class="visually-hidden">Show</h2>
+        <div class="uf-show">
+          <div class="uf-seg" id="show" role="radiogroup" aria-labelledby="show-h">
+            <button type="button" role="radio" data-v="leading" aria-checked="false">Leading</button><button type="button" role="radio" data-v="recurring" aria-checked="false">Recurring</button><button type="button" role="radio" data-v="all" aria-checked="true">All</button></div>
+          <div class="uf-rank"><span id="rank-h">Rank by</span>
+            <div class="uf-seg sm" id="rankby" role="radiogroup" aria-labelledby="rank-h">
+              <button type="button" role="radio" data-v="named" aria-checked="true">how often named</button><button type="button" role="radio" data-v="ties" aria-checked="false">ties</button></div></div>
+        </div>
+        <h2 id="spacing-h">Spacing</h2>
+        <div class="uf-seg" id="spacing" role="radiogroup" aria-labelledby="spacing-h">
+          <button type="button" role="radio" data-v="spacious" aria-checked="true">Spacious</button><button type="button" role="radio" data-v="compact" aria-checked="false">Compact</button></div>
+        <div class="uf-cast-only" id="cast-only">
+          <h2>Layers</h2>
+          <div class="uf-types uf-layers uf-two" id="layers" role="group" aria-label="Add a layer to The Cast"></div>
+        </div>
       </div>
-      <h2 id="spacing-h">Spacing</h2>
-      <div class="uf-seg" id="spacing" role="radiogroup" aria-labelledby="spacing-h">
-        <button type="button" role="radio" data-v="spacious" aria-checked="true">Spacious</button><button type="button" role="radio" data-v="compact" aria-checked="false">Compact</button></div>
-      <div class="uf-cast-only" id="cast-only">
-        <h2>Layers</h2>
-        <div class="uf-types uf-layers" id="layers" role="group" aria-label="Add a layer to The Cast"></div>
+      <div class="uf-fpane" id="fp-ties" role="tabpanel" aria-labelledby="ft-ties">
+        <h2>Kinds of tie</h2>
+        <div class="uf-types uf-two" id="legend" role="group" aria-label="Show or hide each kind of tie"></div>
+        <h2>How we know</h2>
+        <div class="uf-types uf-two" id="styles" role="group" aria-label="Show or hide each way of knowing"></div>
       </div>
-      <h2>Kinds of tie</h2>
-      <div class="uf-types" id="legend" role="group" aria-label="Show or hide each kind of tie"></div>
-      <h2>How we know</h2>
-      <div class="uf-types" id="styles" role="group" aria-label="Show or hide each way of knowing"></div>
-      <h2>Reading the web</h2>
-      <p>Lit, glowing spheres are viewpoint characters; squares are groups. In The Cast, a group's members share a dotted territory, each pair shares one line, spheres grow with how often the book has named someone, and more names appear as you zoom in. Arrows mark command, dots support, bars hostility; faint gold lines are family ties that follow from the others. Pick anyone, or find them by name, to see all their ties.</p>
-      <p>Lenses light some names and fade the rest, and nobody moves: this chapter's cast, everyone on stage in the chapters told through one viewpoint's eyes, a family or crew, or whoever Wade's open questions and predictions are about. Picking anyone still shows all their ties; under This chapter, the ones the chapter doesn’t show fade, and those they’re on the page with are labelled with what passed between them. From a name's card, trace the chain of ties to anyone else.</p>
+      <div class="uf-fpane" id="fp-key" role="tabpanel" aria-labelledby="ft-key">
+        <h2 class="visually-hidden">Reading the web</h2>
+        <ul class="uf-mkey" id="fkey"></ul>
+        <details class="uf-more">
+          <summary>More about reading the web</summary>
+          <p>Lit, glowing spheres are viewpoint characters; squares are groups. In The Cast, a group's members share a dotted territory, each pair shares one line, spheres grow with how often the book has named someone, and more names appear as you zoom in. Arrows mark command, dots support, bars hostility; faint gold lines are family ties that follow from the others. Pick anyone, or find them by name, to see all their ties.</p>
+          <p>Lenses light some names and fade the rest, and nobody moves: this chapter's cast, everyone on stage in the chapters told through one viewpoint's eyes, a family or crew, or whoever Wade's open questions and predictions are about. Picking anyone still shows all their ties; under This chapter, the ones the chapter doesn’t show fade, and those they’re on the page with are labelled with what passed between them. From a name's card, trace the chain of ties to anyone else.</p>
+        </details>
+      </div>
+      </div>
     </div>
     <div class="uf-kin" id="kin" role="dialog" aria-label="Kin &amp; crews" hidden></div>
     <div class="uf-kin" id="threads" role="dialog" aria-label="Threads" hidden></div>
@@ -103,10 +117,10 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js?v=pair"></script>
+<script src="assets/palanaeum.js?v=room"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
-<script src="assets/web.js?v=pair"></script>
+<script src="assets/web.js?v=room"></script>
 <script src="assets/lines.js"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
@@ -185,13 +199,20 @@ function drawUnfolding() {
   // A pick asks for the box before the page is laid out again, so the stage's size is kept as it
   // changes, and the card's peek bar and width are measured once per card written (a card
   // written again has a new head, so it's measured again).
-  let stageWH = null, cardRoom = null;
+  // The tabs' bottom edge, from the stage's top, is kept with it: on a phone a ring starts 8 px
+  // under the tabs (Room on a phone, R.4).
+  let stageWH = null, cardRoom = null, tabsFloor = null;
+  const measureStage = () => {
+    const st = stage.getBoundingClientRect(), tb = $("tabs").getBoundingClientRect();
+    stageWH = [st.width, st.height];
+    tabsFloor = tb.height ? tb.bottom - st.top : 0;
+  };
   const stageBox = () => {
-    if (!stageWH) { const st = stage.getBoundingClientRect(); stageWH = [st.width, st.height]; }
+    if (!stageWH) measureStage();
     return stageWH;
   };
   // read here, where the page has just been laid out (this observer is made before the map's)
-  if (window.ResizeObserver) new ResizeObserver(() => { const st = stage.getBoundingClientRect(); stageWH = [st.width, st.height]; cardRoom = null; }).observe(stage);
+  if (window.ResizeObserver) new ResizeObserver(() => { measureStage(); cardRoom = null; }).observe(stage);
   else addEventListener("resize", () => { stageWH = null; cardRoom = null; });
   function focusBox(o = {}) {
     const [sw, sh] = stageBox();
@@ -204,8 +225,9 @@ function drawUnfolding() {
       cardRoom = room.w ? room : null;   // a card not laid out yet (its panel hidden) is asked again
     }
     if (narrow()) {
-      const peek = card.hidden ? 0 : room.peek;
-      return { x: 6, y: 18, w: sw - 12, h: sh - peek - 30 - pill };
+      // 8 px under the tabs; y0 and h0 are the box a ring that fits is still laid out in
+      const peek = card.hidden ? 0 : room.peek, y = Math.max(18, tabsFloor + 8);
+      return { x: 6, y, w: sw - 12, h: sh - peek - 12 - pill - y, y0: 18, h0: sh - peek - 30 - pill };
     }
     const right = card.hidden ? 80 : room.w + 100;
     return { x: 30, y: 96, w: sw - right - 30, h: sh - 120 - pill };
@@ -226,6 +248,14 @@ function drawUnfolding() {
       // names keep clear of the tool column, the readout and tabs (on a phone the readout and the
       // tools fade while someone is picked; the tabs stay) and the one-more-step pill
       avoid: () => [...stage.querySelectorAll(narrow() && stage.classList.contains("focusing") ? ".uf-tabs, .uf-step:not([hidden])" : ".uf-tools, .uf-readout, .uf-tabs, .uf-step:not([hidden])")].map((el) => el.getBoundingClientRect()),
+      // on a phone, a ring keeps its names off the band above the tabs' foot, and one laid out
+      // anew (The Cast's, or Everything's when it would run off) off the card's peek bar too
+      avoidRing: () => {
+        if (!narrow()) return [];
+        const st = stage.getBoundingClientRect(), tb = $("tabs").getBoundingClientRect();
+        const band = { left: st.left - 50, right: st.right + 50, top: st.top - 200, bottom: tb.height ? tb.bottom : st.top };
+        return card.hidden ? [band] : [band, card.getBoundingClientRect()];
+      },
       pad: narrow() ? { top: 92 + shift, right: 12, bottom: 16, left: 12 } : { top: 110 + shift, right: 80, bottom: 30, left: 40 },
       // on a phone, open close enough to read, on whoever the chapter shown follows
       initial: narrow() ? { k: 0.72, cy: 0.56, focus: (P.units[current] || { pov: [] }).pov } : null,
@@ -274,6 +304,8 @@ function drawUnfolding() {
   // On a phone it opens as a short peek bar, so the ring stays in view above it; tap or swipe
   // up for the details, swipe down (or ×) to let go. On a desktop it sits beside the ring.
   let cardState = "peek";
+  const TIE_CLAMP = 8;
+  let tieView = { id: null, kind: "all", all: false, mAll: false };
   const TIE_ORDER = ["family", "hostile", "command", "support", "other"];   // web.js merges a pair's ties in this order
   const BACK_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"/></svg>';
   const CHEVRON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>';
@@ -286,9 +318,10 @@ function drawUnfolding() {
   function setCardState(st) {
     cardState = st;
     sheetState(card, st);
+    if (st === "open") clampRest();
   }
   function renderCard(n) {
-    if (!n) { cardState = "peek"; renderIdle(); return; }
+    if (!n) { cardState = "peek"; tieView.id = null; renderIdle(); return; }
     const e = n.e;
     const ties = P.tiesOf(e.id, current, { implied: true });
     const drawn = P.stated(ties), more = ties.length - drawn;
@@ -296,11 +329,18 @@ function drawUnfolding() {
     // people and groups first; then everything else, "also tied to"
     const otherOf = (r) => (r.from === e.id ? r.to : r.from);
     const castSide = (r) => ["cast", "groups"].includes(P.layerOf(P.entityById[otherOf(r)]));
-    const near = ties.filter(castSide), also = ties.filter((r) => !castSide(r));
+    // on a group's card, the member marks sit under Members, one line per wording (R.2)
+    const isMark = (r) => r.member && r.to === e.id;
+    const marks = ties.filter(isMark), listed = ties.filter((r) => !isMark(r));
+    const near = listed.filter(castSide), also = listed.filter((r) => !castSide(r));
+    if (tieView.id !== e.id) tieView = { id: e.id, kind: "all", all: false, mAll: false };
+    const kinds = Object.keys(P.TYPES).map((k) => [k, listed.filter((r) => r.type === k).length]).filter(([, c]) => c);
+    if (tieView.kind !== "all" && !kinds.some(([k]) => k === tieView.kind)) tieView.kind = "all";
+    const chipRow = kinds.length > 1 && listed.length > TIE_CLAMP;
     const tieRows = (list) => list.map((r) => {
       const other = otherOf(r);
       const how = P.basisNote(r);
-      return `<li class="c-row"${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>${pairBtn(e.id, other, `: ${P.esc(r.label)}${how ? ` <span class="c-how">· ${how}</span>` : ""}`)}</span></li>`;
+      return `<li class="c-row" data-k="${r.type}"${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>${pairBtn(e.id, other, `: ${P.esc(r.label)}${how ? ` <span class="c-how">· ${how}</span>` : ""}`)}</span></li>`;
     }).join("");
     // a chip for each group or people the page shows them belonging to
     const groups = [...new Set(ties.filter((r) => r.member && r.from === e.id).map((r) => r.to))];
@@ -334,9 +374,12 @@ function drawUnfolding() {
         ${mind.length ? `<p class="c-also">On Wade’s mind</p>${mindRows(mind)}` : ""}
         ${meets ? `<p class="c-also">In this chapter</p>${meetRows ? `<ul class="c-meets">${meetRows}</ul>` : `<p class="c-none">Not on the page with anyone in this chapter.</p>`}` : ""}
         ${P.summaryOf(e, current) ? `<p class="c-sum">${P.summaryOf(e, current)}</p>` : ""}
-        ${meets && ties.length ? `<p class="c-also">All ties</p>` : ""}
-        ${near.length ? `<ul>${tieRows(near)}</ul>` : ""}
-        ${also.length ? `<p class="c-also">Also tied to</p><ul>${tieRows(also)}</ul>` : ""}
+        ${marks.length ? memberLines(e.id, marks) : ""}
+        ${meets && listed.length ? `<p class="c-also">All ties</p>` : ""}
+        ${listed.length ? `<div class="c-ties">${chipRow ? `<p class="c-kinds" role="group" aria-label="Ties by kind">${[["all", listed.length], ...kinds].map(([k, c]) => `<button type="button" class="c-kind" data-k="${k}" aria-pressed="false"${k === "all" ? "" : ` style="--c:${P.TYPES[k].hex}"`}>${k === "all" ? "All" : P.TYPES[k].label} <b>${c}</b></button>`).join("")}</p>` : ""}
+          ${near.length ? `<ul class="c-near">${tieRows(near)}</ul>` : ""}
+          ${also.length ? `<p class="c-also">Also tied to</p><ul class="c-far">${tieRows(also)}</ul>` : ""}
+          <button type="button" class="c-pmore c-all" hidden></button></div>` : ""}
         <div class="c-acts"><button type="button" class="cta" id="expand">${P.icon("expand")}Full profile</button>
           <button type="button" class="cta ghost" id="trace">${PATH_ICON}Trace a path to…</button>
           <a class="cta ghost" href="codex.html#${e.id}">Codex entry</a></div></div>`;
@@ -351,6 +394,8 @@ function drawUnfolding() {
     card.querySelectorAll("li button[data-id], .c-chip[data-id]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
     wirePairs(card);
     wireMind(card);
+    wireTies(card);
+    if (web.focused() === n) renderRest(web.ring().rest);
     const cs = card.querySelector(".c-step");
     if (cs) cs.addEventListener("click", (ev) => { ev.stopPropagation(); web.setStep(!web.step()); });
     card.querySelector("#trace").addEventListener("click", (ev) => { ev.stopPropagation(); setFind(true, e.id); });
@@ -359,6 +404,70 @@ function drawUnfolding() {
       link: (id) => `codex.html#${id}`,
       onPick: (id) => (web.has(id) ? web.select(id) : (location.href = `codex.html#${id}`)),
     }));
+  }
+  // A card's ties (Room on a phone, R.2): kind chips, in the legend's order, over the rows, eight
+  // at a time with All N; on a group's card, its members as lines of names, one per wording. The
+  // chip on, and what's opened, last while that name's card is open; the chips don't touch the map.
+  // one line per wording, in the order each first appears in the book, then the names that carry
+  // it; a line with one name opens the pair from its words, as that name's row did
+  function memberLines(id, marks) {
+    const lines = new Map();
+    marks.map((r, i) => [r, i]).sort((a, b) => a[0].h - b[0].h || a[1] - b[1]).forEach(([r]) => {
+      if (!lines.has(r.label)) lines.set(r.label, []);
+      if (!lines.get(r.label).includes(r.from)) lines.get(r.label).push(r.from);
+    });
+    const chip = (m) => `<button type="button" class="c-chip" data-id="${m}">${P.esc(P.entName(m).replace(/^The /, ""))}</button>`;
+    return `<div class="c-members"><p class="c-also">Members (${marks.length})</p><ul>${[...lines].map(([w, ms]) =>
+      `<li class="c-mline">${ms.length === 1 ? pairBtn(id, ms[0], P.esc(w)) : `<span class="c-mw">${P.esc(w)}</span>`} ${ms.map(chip).join("")}</li>`).join("")}</ul>
+      <button type="button" class="c-pmore c-mall" hidden></button></div>`;
+  }
+  function clampTies(box) {
+    const t = box.querySelector(".c-ties");
+    if (t) {
+      const k = tieView.kind;
+      const rows = [...t.querySelectorAll("li.c-row")], match = rows.filter((li) => k === "all" || li.dataset.k === k);
+      rows.forEach((li) => { li.hidden = true; });
+      match.forEach((li, i) => { li.hidden = !tieView.all && i >= TIE_CLAMP; });
+      t.querySelectorAll("ul").forEach((ul) => { ul.hidden = ![...ul.children].some((li) => !li.hidden); });
+      const far = t.querySelector(".c-far");
+      if (far) far.previousElementSibling.hidden = far.hidden;
+      const more = t.querySelector(".c-all");
+      more.hidden = tieView.all || match.length <= TIE_CLAMP;
+      more.textContent = `All ${match.length}`;
+      t.querySelectorAll(".c-kind").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === k)));
+    }
+    const m = box.querySelector(".c-members");
+    if (m) {
+      const lines = [...m.querySelectorAll("li.c-mline")];
+      lines.forEach((li, i) => { li.hidden = !tieView.mAll && i >= TIE_CLAMP; });
+      const more = m.querySelector(".c-mall");
+      more.hidden = tieView.mAll || lines.length <= TIE_CLAMP;
+      more.textContent = `All ${lines.length}`;
+    }
+  }
+  function wireTies(box) {
+    clampTies(box);
+    box.querySelectorAll(".c-kind").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      tieView.kind = b.dataset.k;
+      tieView.all = false;
+      clampTies(box);
+    }));
+    const more = (sel, key) => {
+      const b = box.querySelector(sel);
+      if (!b) return;
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        tieView[key] = true;
+        // the keyboard's place moves to the first row it opened
+        const hidden = [...b.parentElement.querySelectorAll("li")].filter((li) => li.hidden && (key === "mAll" || tieView.kind === "all" || li.dataset.k === tieView.kind));
+        clampTies(box);
+        const next = hidden[0] && hidden[0].querySelector("button");
+        if (next) next.focus({ preventScroll: true });
+      });
+    };
+    more(".c-all", "all");
+    more(".c-mall", "mAll");
   }
   // a mind entry's button lights it on the map, and keeps the keyboard's place
   function wireMind(box) {
@@ -434,8 +543,9 @@ function drawUnfolding() {
     const [x, y] = sel && sel.id === b ? [b, a] : sel && sel.id === a ? [a, b] : [a, b].sort(byName);
     const nm = (id) => `<button type="button" class="c-pname" data-id="${id}">${P.esc(P.entName(id))}</button>`;
     const n = p.ties.length, m = p.implied.length, k = p.meets.length;
-    const line = [n ? `<span><b>${n}</b> tie${n === 1 ? "" : "s"}</span>` : "", m ? `<span><b>${m}</b> implied</span>` : "",
-      k ? `<span>on the page together in <b>${k}</b> chapter${k === 1 ? "" : "s"}</span>` : ""].filter(Boolean).join(" · ");
+    // each part after the first carries its own dot, so a line that wraps never leaves one hanging
+    const line = [n ? `<b>${n}</b> tie${n === 1 ? "" : "s"}` : "", m ? `<b>${m}</b> implied` : "",
+      k ? `on the page together in <b>${k}</b> chapter${k === 1 ? "" : "s"}` : ""].filter(Boolean).map((t, i) => `<span>${i ? "· " : ""}${t}</span>`).join(" ");
     const tieRow = (r) => {
       const how = P.basisNote(r), u = P.unitById[r.cite];
       return `<li${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span>${P.esc(P.entName(r.from))} → ${P.esc(P.entName(r.to))}: ${P.esc(r.label)}${how ? ` <span class="c-how">· ${how}</span>` : ""}${u ? ` <span class="c-how">· ${P.esc(P.unitLabel(u, { short: true }))}</span>` : ""}</span></li>`;
@@ -625,6 +735,45 @@ function drawUnfolding() {
     filters.hidden = !filters.hidden;
     fBtn.setAttribute("aria-expanded", String(!filters.hidden));
   });
+  // The sheet's three tabs, Show · Ties · Key (Room on a phone, R.1). The panes share one cell,
+  // so the sheet is as tall as its tallest tab and doesn't jump; it opens on Show, and for the
+  // rest of the visit on the tab last used. Arrow keys move between the tabs; Escape closes it.
+  const ftabs = [...$("ftabs").querySelectorAll("[role=tab]")];
+  const setFTab = (k) => ftabs.forEach((b) => {
+    const on = b.dataset.ft === k;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+    $(`fp-${b.dataset.ft}`).classList.toggle("off", !on);
+  });
+  setFTab("show");
+  ftabs.forEach((b, i) => {
+    b.addEventListener("click", () => setFTab(b.dataset.ft));
+    b.addEventListener("keydown", (ev) => {
+      const n = ftabs.length, k = ev.key;
+      const j = k === "ArrowRight" ? (i + 1) % n : k === "ArrowLeft" ? (i - 1 + n) % n : k === "Home" ? 0 : k === "End" ? n - 1 : -1;
+      if (j < 0) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ftabs[j].focus();
+      setFTab(ftabs[j].dataset.ft);
+    });
+  });
+  const closeFilters = (refocus) => { filters.hidden = true; fBtn.setAttribute("aria-expanded", "false"); if (refocus) fBtn.focus(); };
+  filters.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); closeFilters(true); } });
+  // the key: one short row per mark, drawn as the map draws it, in How we know's own words
+  const KEY_LINE = (d, c, extra = "") => `<path d="${d}" stroke="${c}" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"${extra}/>`;
+  const KEY = [
+    ["sphere", '<circle cx="16" cy="8" r="5.5" fill="var(--sphere)"/>', "Viewpoint character"],
+    ["arrow", KEY_LINE("M3 8H28M23 3.5l5 4.5-5 4.5", P.TYPES.command.hex), P.TYPES.command.label],
+    ["square", `<rect x="10.5" y="2.5" width="11" height="11" rx="1.5" fill="${P.FOLDER_COLOR.peoples}"/>`, "Group"],
+    ["dots", `${KEY_LINE("M3 8H25", P.TYPES.support.hex)}<circle cx="27" cy="8" r="3" fill="${P.TYPES.support.hex}"/>`, P.TYPES.support.label],
+    ["territory", `<ellipse cx="16" cy="8" rx="13.5" ry="6.5" fill="rgba(216,236,255,0.1)" stroke="var(--mist)" stroke-width="1.2" stroke-dasharray="1.5 2.5"/><circle cx="11" cy="8" r="2" fill="var(--mist)"/><circle cx="20" cy="7" r="2" fill="var(--mist)"/>`, "A group's members, in The Cast"],
+    ["bars", KEY_LINE("M3 8H27M27 3v10", P.TYPES.hostile.hex), P.TYPES.hostile.label],
+    ["follows wide", KEY_LINE("M3 8H29", P.TYPES.family.hex, ' stroke-opacity="0.7" stroke-width="1.6"'), P.STYLES.follows],
+    ["said wide", KEY_LINE("M3 8H29", "var(--dusk)", ' stroke-dasharray="7 5" stroke-linecap="butt"'), P.STYLES.said],
+    ["reading wide", KEY_LINE("M3 8H29", "var(--dusk)", ' stroke-dasharray="0.1 5"'), P.STYLES.reading],
+  ];
+  $("fkey").innerHTML = KEY.map(([k, mark, words]) => `<li class="k-${k.replace(" wide", "")}${k.endsWith(" wide") ? " wide" : ""}"><svg viewBox="0 0 32 16" aria-hidden="true">${mark}</svg><span>${P.esc(words)}</span></li>`).join("");
   document.addEventListener("click", (ev) => {
     if (!filters.hidden && !filters.contains(ev.target) && !fBtn.contains(ev.target)) { filters.hidden = true; fBtn.setAttribute("aria-expanded", "false"); }
     if (!find.hidden && !find.contains(ev.target) && !findBtn.contains(ev.target)) setFind(false);
@@ -874,6 +1023,7 @@ function drawUnfolding() {
   const RING_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8.4" stroke-dasharray="2.6 2.4"/></svg>';
   function updateStep() {
     const r = web.ring();
+    if (sel && web.focused() === sel) renderRest(r.rest);
     stepBtn.hidden = !(r.ripples && r.second > 0) || !!tracing || !!pair;
     stepBtn.setAttribute("aria-pressed", String(r.on));
     stepBtn.innerHTML = `${RING_ICON}<span>One more step</span><small>${r.second}</small>`;
@@ -885,6 +1035,45 @@ function drawUnfolding() {
     if (cs) cs.setAttribute("aria-pressed", String(r.on));
   }
   stepBtn.addEventListener("click", (ev) => { ev.stopPropagation(); web.setStep(!web.step()); });
+  // On a phone, one more step's names that its ring had no room for (Room on a phone, R.4): in the
+  // card, A–Z, as chips that pick the name, two rows of them and then All N
+  let restOpen = false;
+  function renderRest(ids) {
+    const more = card.querySelector(".c-more");
+    let sec = more && more.querySelector(".c-rest");
+    const key = ids.join(",");
+    if (sec && sec.dataset.ids === key) return;
+    if (sec) sec.remove();
+    restOpen = false;
+    if (!more || !ids.length || !sel || pair || tracing) return;
+    sec = document.createElement("div");
+    sec.className = "c-rest";
+    sec.dataset.ids = key;
+    sec.innerHTML = `<p class="c-also">One more step</p><p class="c-chips">${ids.slice().sort(byName).map((id) => `<button type="button" class="c-chip" data-id="${id}">${P.esc(plainName(id))}</button>`).join("")}</p>
+      <button type="button" class="c-pmore" hidden>All ${ids.length}</button>`;
+    more.insertBefore(sec, more.querySelector(".c-acts"));
+    sec.querySelectorAll(".c-chip").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
+    sec.querySelector(".c-pmore").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      restOpen = true;
+      const first = sec.querySelector(".c-chip[hidden]");
+      clampRest();
+      if (first) first.focus({ preventScroll: true });
+    });
+    clampRest();
+  }
+  // two rows of chips, measured where the card shows them (a phone's card measures once it opens)
+  function clampRest() {
+    const sec = card.querySelector(".c-rest");
+    if (!sec) return;
+    const chips = [...sec.querySelectorAll(".c-chip")], more = sec.querySelector(".c-pmore");
+    chips.forEach((b) => { b.hidden = false; });
+    if (restOpen || !sec.offsetParent) { more.hidden = true; return; }
+    const tops = [...new Set(chips.map((b) => b.offsetTop))].sort((a, b) => a - b);
+    if (tops.length <= 2) { more.hidden = true; return; }
+    chips.forEach((b) => { b.hidden = b.offsetTop > tops[1]; });
+    more.hidden = false;
+  }
 
   // ------------------------------------------------------------ trace a path
   // From a name's card, through Find, to anyone. The card shows the chain; × or Escape goes back
@@ -981,8 +1170,9 @@ function drawUnfolding() {
     const c = web.visibleCounts(), lit = web.litCount();
     $("counts").innerHTML = lens && !tracing && !pair && lit !== null ? `<b>${lit}</b> lit of <b>${c.nodes}</b> names` : `<b>${c.nodes}</b> names · <b>${c.links}</b> ties`;
     $("caption").innerHTML = describe(u);
-    legend.querySelectorAll(".count").forEach((el, i) => { el.textContent = web.count(Object.keys(P.TYPES)[i]); });
-    styles.querySelectorAll(".count").forEach((el, i) => { el.textContent = web.countStyle(Object.keys(P.STYLES)[i]); });
+    const kc = web.keyCounts();
+    legend.querySelectorAll(".count").forEach((el, i) => { el.textContent = kc.types[Object.keys(P.TYPES)[i]]; });
+    styles.querySelectorAll(".count").forEach((el, i) => { el.textContent = kc.styles[Object.keys(P.STYLES)[i]]; });
     const lc = web.layerCounts();
     layers.querySelectorAll(".count").forEach((el, i) => { el.textContent = lc[LAYERS[i][0]] || 0; });
   }
@@ -1273,7 +1463,8 @@ function drawUnfolding() {
     // on POV Lines, Escape closes its own card and / does nothing; neither reaches the map
     if (tab === "lines") { if (ev.key === "Escape") closeLCard(); return; }
     if (ev.key === "Escape") {
-      if (!kin.hidden) { setKin(false); kinBtn.focus(); }
+      if (!filters.hidden) closeFilters(true);
+      else if (!kin.hidden) { setKin(false); kinBtn.focus(); }
       else if (!threads.hidden) { setThreads(false); thrBtn.focus(); }
       else if (pair) closePair(false);
       else if (tracing) exitTrace(true);

@@ -115,6 +115,7 @@ button { font: inherit; color: inherit; }
   transition: border-color .2s, background .2s;
 }
 .bookmark-btn:hover, .menu-btn:hover, .icon-btn:hover { border-color: var(--dusk); background: rgba(255, 255, 255, 0.06); }
+.bookmark-btn { white-space: nowrap; flex-shrink: 0; }
 .bookmark-btn .ico { width: 1rem; height: 1rem; color: var(--ink); }
 .bm-you { font-size: var(--step--2); color: var(--storm); background: var(--ink); border-radius: 999px; padding: 0 0.4rem; font-weight: 700; }
 .icon-btn { padding: 0.45rem; }
@@ -735,6 +736,33 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-find-hint { margin: 0.5rem 0.7rem 0.2rem; font-size: var(--step--1); color: var(--dusk); }
 .uf-filters p { color: var(--dusk); margin: 0; }
 .uf-filters p + p { margin-top: 0.6rem; }
+/* the sheet's tabs, Show · Ties · Key (Room on a phone): its panes share one cell, so the sheet is
+   as tall as the tallest and never jumps when the tab changes */
+.uf-ftabs { display: flex; gap: 1.2rem; margin: -0.2rem 0 0.6rem; border-bottom: 1px solid var(--rule); }
+.uf-ftabs [role="tab"] {
+  all: unset; box-sizing: border-box; position: relative; cursor: pointer; padding: 0.3rem 0 0.45rem; margin-bottom: -1px; border-bottom: 2px solid transparent;
+  font: 700 var(--step--2) var(--text); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dusk);
+}
+.uf-ftabs [role="tab"]::after { content: ""; position: absolute; inset: -8px -0.6rem -2px; }   /* a 44 px hit area */
+.uf-ftabs [role="tab"]:hover { color: var(--parchment); }
+.uf-ftabs [role="tab"][aria-selected="true"] { color: var(--parchment); border-bottom-color: var(--sphere); }
+.uf-ftabs [role="tab"]:focus-visible { outline: 2px solid var(--sphere); outline-offset: 3px; border-radius: 3px; }
+.uf-fpanes { display: grid; }
+.uf-fpane { grid-area: 1 / 1; min-width: 0; }
+.uf-fpane.off { visibility: hidden; }
+.uf-fpane > :last-child { margin-bottom: 0; }
+.uf-types.uf-two { grid-template-columns: 1fr 1fr; column-gap: 0.3rem; }
+.uf-two label { grid-template-columns: 1.4rem 1fr auto; gap: 0.45rem; padding: 0.25rem 0.4rem; line-height: 1.18; }
+.uf-fpane h2 { margin-bottom: 0.45rem; }
+.uf-fpane h2 + * { margin-bottom: 0.7rem; }
+.uf-mkey { list-style: none; margin: 0 0 0.8rem; padding: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.45rem 0.6rem; }
+.uf-mkey li { display: grid; grid-template-columns: 2rem 1fr; align-items: center; gap: 0.5rem; color: var(--parchment); line-height: 1.25; }
+.uf-mkey li.wide { grid-column: 1 / -1; }
+.uf-mkey svg { width: 2rem; height: 1rem; overflow: visible; }
+.uf-mkey .k-sphere circle { filter: drop-shadow(0 0 3px rgba(216, 236, 255, 0.8)); }
+.uf-more summary { cursor: pointer; color: var(--mist); font-size: var(--step--2); padding: 0.25rem 0; }
+.uf-more summary:hover { color: var(--parchment); }
+.uf-more[open] summary { margin-bottom: 0.5rem; }
 
 /* the highstorm that sweeps a chapter in */
 .uf-storm { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; visibility: hidden; }
@@ -974,9 +1002,33 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-card .c-pch .c-meets { margin: 0.2rem 0 0.3rem; }
 .uf-card .c-pmore { all: unset; cursor: pointer; display: inline-block; margin: 0.45rem 0 0.1rem; padding: 0.2rem 0.65rem; border: 1px solid var(--rule); border-radius: 999px; font-size: var(--step--2); font-weight: 700; color: var(--dusk); }
 .uf-card .c-pmore:hover, .uf-card .c-pmore:focus-visible { color: var(--parchment); border-color: var(--dusk); }
+/* a card's ties (Room on a phone): kind chips over the rows, eight at a time; a group's members as lines */
+.uf-card li[hidden], .uf-card ul[hidden], .uf-card .c-also[hidden], .uf-card .c-pmore[hidden] { display: none; }
+.uf-card .c-kinds { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.7rem 0 0.1rem; }
+.uf-card .c-kind {
+  all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--step--2); font-weight: 700; color: var(--dusk);
+  padding: 0.15rem 0.6rem; border-radius: 999px; border: 1px solid var(--rule);
+}
+.uf-card .c-kind[style]::before { content: ""; width: 0.55rem; height: 3px; border-radius: 2px; background: var(--c); }
+.uf-card .c-kind b { color: var(--mist); font-weight: 700; }
+.uf-card .c-kind:hover, .uf-card .c-kind:focus-visible { color: var(--parchment); border-color: var(--dusk); }
+.uf-card .c-kind:focus-visible { outline: 2px solid var(--sphere); outline-offset: 1px; }
+.uf-card .c-kind[aria-pressed="true"] { color: var(--parchment); background: rgba(216, 236, 255, 0.12); border-color: rgba(216, 236, 255, 0.35); }
+.uf-card .c-kind[aria-pressed="true"] b { color: var(--parchment); }
+.uf-card .c-ties .c-pmore { margin: 0 0 0.9rem; }
+.uf-card .c-members ul { margin-bottom: 0.4rem; }
+.uf-card .c-members .c-pmore { margin: 0 0 0.6rem; }
+.uf-card .c-rest .c-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.5rem 0 0.6rem; }
+.uf-card .c-rest .c-chip[hidden] { display: none; }
+.uf-card .c-rest .c-pmore { margin: 0 0 0.9rem; }
+.uf-card li.c-mline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; position: relative; padding: 0.3rem 0; }
+.uf-card .c-mline .c-mw, .uf-card .c-mline .c-pair { color: var(--dusk); margin-right: 0.15rem; }
+.uf-card .c-mline .c-chip { position: relative; z-index: 1; }
 @media (pointer: coarse) {
   .uf-card li.c-row { min-height: 44px; align-content: center; box-sizing: border-box; }
   .uf-card .c-pmore { padding: 0.65rem 0.9rem; }
+  .uf-card .c-kind { padding: 0.4rem 0.7rem; }
+  .uf-card .c-mline .c-chip { padding: 0.35rem 0.65rem; }
 }
 /* a traced path's card: the chain, step by step */
 .uf-card .c-path-ico { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--rule); color: var(--pc); }
@@ -1147,7 +1199,7 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
   .uf-kin { left: 0.75rem; right: 0.75rem; bottom: 0.75rem; width: auto; max-height: 55%; }
   .uf-tools { top: 0.75rem; right: 0.75rem; }
   .uf-tools button { width: 2.4rem; height: 2.4rem; border-radius: 12px; }
-  .uf-filters { right: 0.75rem; left: 0.75rem; width: auto; top: auto; bottom: 0.75rem; max-height: 40%; }
+  .uf-filters { right: 0.75rem; left: 0.75rem; width: auto; top: auto; bottom: 0.75rem; max-height: calc(100% - 1.5rem); padding: 0.85rem 1rem; }
   .uf-find { top: 0.75rem; left: 0.75rem; right: 3.75rem; width: auto; }
   /* the phone card: a peek bar that leaves the ring in view; details on tap or swipe */
   .uf-card {

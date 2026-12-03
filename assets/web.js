@@ -65,7 +65,11 @@
   const FADE = { node: 0.28, out: 0.3, none: 0.05, terr: 0.15 };
   const TOUCH_REACH = 12;   // px: how near a finger must come to a line for a tap to open its pair
   // Ripples: everyone off the rings, and the second ring's spheres, names and ties
-  const RIPPLE = { rest: 0.06, node2: 0.6, name2: 0.7, tie2: 0.32, gap2: 70 };
+  // room: on a phone (Room on a phone, R.4), how far out every second name of a crowded ring in
+  // Everything steps, and the rim each name of the second ring gets
+  const RIPPLE = { rest: 0.06, node2: 0.6, name2: 0.7, tie2: 0.32, gap2: 70, room: 34 };
+  // an ellipse's perimeter (Ramanujan's)
+  const rim = (a, b) => Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
   // lighter tints of the tie colours, for text on the dark sky
   const TINT = { family: "#e3ad4c", command: "#74afff", support: "#4fd1a0", hostile: "#f58e9b", other: "#b3bccb" };
   // which tie colours a pair's single line in The Cast
@@ -329,6 +333,14 @@
       if (!p.ties.some((l) => !faint(l) && l.on <= state.h) && on.length) return on[0];      // implied, and nothing stated
       return null;
     }
+    // the tie a pair's line stands for at rest, with `on` saying which ties are on show: its top
+    // stated tie that isn't a membership, else an implied one when nothing stated joins them
+    function lineTie(p, on) {
+      const ls = p.ties.filter(on), stated = ls.filter((l) => !faint(l) && !l.member);
+      if (stated.length) return stated.slice().sort((x, y) => PRIORITY.indexOf(x.type) - PRIORITY.indexOf(y.type))[0];
+      if (!p.ties.some((l) => !faint(l) && l.on <= state.h) && ls.length) return ls[0];
+      return null;
+    }
     // A pair's line hangs on what's shown and on who is picked, and only a picked member's own
     // pairs hang on the pick: so when only the pick changes, only the old and new pick's pairs
     // are worked out again.
@@ -578,10 +590,12 @@
       return Math.max(8, Math.round(((cw * ch) / 17000) * Math.pow(T.k / kFit, 2)));
     }
     // the page's own buttons and readout, as boxes in the map's screen space: names keep off them
-    function avoidBoxes() {
+    // (ring: also what a phone's ring keeps off, the band above the tabs' foot and the card)
+    function avoidBoxes(ring) {
       if (!opts.avoid) return [];
       const b = canvas.getBoundingClientRect();
-      return opts.avoid().map((r) => [r.left - b.left - 2, r.top - b.top - 2, r.right - b.left + 2, r.bottom - b.top + 2]);
+      const rs = ring ? (opts.avoidRing ? opts.avoidRing() : []) : opts.avoid();
+      return rs.map((r) => [r.left - b.left - 2, r.top - b.top - 2, r.right - b.left + 2, r.bottom - b.top + 2]);
     }
     let placedAt = 0, needPlace = false;   // when names were last placed; whether they're due again
     // The frame that opens a ring places the ring's names (and one more step's) only; everyone
@@ -605,6 +619,13 @@
       });
       const gap = 4, placed = boxes();
       avoidBoxes().forEach((b) => placed.add(b));
+      // a ring laid out anew on a phone keeps its names off the band above the tabs and the card;
+      // a ring that fits keeps today's places, but no forced name of it lands there (R.4)
+      const ringOff = focus && cw < 560 ? avoidBoxes(true) : [];
+      if (focus && (cast() || phoneRinged)) ringOff.forEach((b) => placed.add(b));
+      // (a ring that fits only keeps off the band, the first of them: under the card it's as today)
+      const anew = focus && (cast() || phoneRinged), keepOff = anew ? ringOff.concat(avoidBoxes()) : ringOff.slice(0, 1);
+      const offLimits = (c, w, hh) => c.x0 < 2 || c.x0 + w > cw - 2 || keepOff.some((b) => c.x0 < b[2] && b[0] < c.x0 + w && c.y0 < b[3] && b[1] < c.y0 + hh);
       const sphereCost = (b, self) => {
         let hits = 0;
         const pov = spheres.near(b, (s) => {
@@ -654,8 +675,9 @@
           };
           const base = n.flip ? ["l", "r", "tl", "tr", "b", "t", "bl", "br"] : ["r", "l", "tr", "tl", "b", "t", "br", "bl"];
           const ord = n.pref ? [n.pref, ...base.filter((x) => x !== n.pref)] : base;
-          // in The Cast a ring name may also stand a little further out, its own side first
-          if (castNow && forced) {
+          // in The Cast (and a phone's crowded ring) a ring name may also stand a little further
+          // out, its own side first; on a phone, so may one more step's
+          if ((castNow || phoneRinged) && (forced || (soft.has(n.id) && cw < 560))) {
             const far = { r: [16, 0], l: [-16, 0], t: [0, -14], b: [0, 14] };
             const sides = n.pref && far[n.pref] ? [n.pref, ...Object.keys(far).filter((x) => x !== n.pref)] : Object.keys(far);
             sides.forEach((x) => { cands[`${x}2`] = { k: x, x0: cands[x].x0 + far[x][0], y0: cands[x].y0 + far[x][1] }; ord.push(`${x}2`); });
@@ -664,7 +686,7 @@
           const cost = (c) => {
             const b = [c.x0 - 1, c.y0, c.x0 + w + 1, c.y0 + hh];
             if (b[0] < 2 || b[2] > cw - 2 || placed.hits(b)) return Infinity;
-            if (castNow && (b[1] < 2 || b[3] > ch - 2)) return Infinity;
+            if ((castNow || phoneRinged) && (b[1] < 2 || b[3] > ch - 2)) return Infinity;
             return sphereCost(b, n);
           };
           if (only) ord.splice(0, ord.length, ...ord.filter((o) => only.includes(o)));
@@ -678,12 +700,14 @@
         // beneath, else on its own side without the tie (the card lists it), else anywhere with
         // the tie, else anywhere without; failing all that, the bare name takes the spot that's
         // least in the way: on screen first, then over the fewest names, then spheres. Everything
-        // keeps its first choice.
-        const own = castNow && forced && n.pref ? [n.pref, `${n.pref}2`] : null;
+        // keeps its first choice, except in a phone's crowded ring (R.4), whose names are placed
+        // as The Cast's are.
+        const ringLike = castNow || phoneRinged;
+        const own = ringLike && forced && n.pref ? [n.pref, `${n.pref}2`] : null;
         let s = own ? spots(full, own) : spots(full);
         if (own && !s.pick && full) s = spots(null, own);
         if (own && !s.pick) s = spots(full);
-        if (!s.pick && forced && castNow) {
+        if (!s.pick && forced && ringLike) {
           const bare = full ? spots(null) : null;
           if (bare) s = bare;
           if (!s.pick) {
@@ -696,13 +720,17 @@
             s.pick = s.cands[s.ord[ws.indexOf(Math.min(...ws))]];
           }
         }
+        if (forced && ringOff.length && (!s.pick || offLimits(s.pick, s.w, s.hh))) {
+          const o = s.ord.find((x) => !offLimits(s.cands[x], s.w, s.hh));
+          if (o || !s.pick) s.pick = s.cands[o || s.ord[0]];
+        }
         if (!s.pick && forced) s.pick = s.cands[s.ord[0]];
         if (!s.pick) continue;
         const { pick, w, hh } = s;
         const a = /r$/.test(pick.k) ? "start" : /l$/.test(pick.k) ? "end" : "middle";
         const xs = a === "start" ? pick.x0 : a === "end" ? pick.x0 + w : pick.x0 + w / 2;
         // kept as offsets from the sphere on screen, so the name rides along while the map moves
-        n.lab = { a, dx: xs - sx, dy: pick.y0 + LABEL_PX * 0.86 - sy, st: s.st };
+        n.lab = { a, dx: xs - sx, dy: pick.y0 + LABEL_PX * 0.86 - sy, st: s.st, box: [pick.x0 - sx, pick.y0 - sy, w, hh] };
         placed.add([pick.x0 - 2, pick.y0, pick.x0 + w + 2, pick.y0 + hh]);
         count += 1;
       }
@@ -858,13 +886,16 @@
 
     // ------------------------------------------------------------ focus: a ring around whoever is picked
     let focus = null, before = null;
+    let phoneRinged = false;   // the focus is Everything's ring as a phone lays it out (R.4)
     const box = () => {
       const [bw, bh] = stageSize();
       const f = opts.focusBox ? opts.focusBox() : null;
       return f || { x: pad.left, y: pad.top, w: bw - pad.left - pad.right, h: bh - pad.top - pad.bottom };
     };
     function focusLayout(n) {
-      const fb = box();
+      // a phone's box starts under the tabs; a ring that fits is laid out in today's box (y0, h0),
+      // so it's drawn as it was
+      const now = box(), fb = now.y0 === undefined ? now : { ...now, y: now.y0, h: now.h0 };
       const k = Math.max(0.75, Math.min(1.35, T.k));
       const near = [...neighbours(n)].filter((id) => id !== n.id).map((id) => byId[id]);
       const N = near.length;
@@ -873,6 +904,7 @@
       let rx = Math.max(80, Math.min(300, fb.w / 2 - (narrow ? 72 : 140)));
       let ry = Math.max(80, Math.min(260, fb.h / 2 - 46));
       const need = (N * 46) / (2 * Math.PI);   // enough perimeter that neighbours never crowd
+      if (Math.min(rx, ry) < need && stageSize()[0] < 560) return phoneRing(n, near, now, k);
       if (Math.min(rx, ry) < need) { rx = Math.max(rx, need); ry = Math.max(ry, need); }
       const RX = rx / k, RY = ry / k;
       // keep everyone's rough bearing: sort by the angle they sat at, then space evenly,
@@ -904,9 +936,66 @@
       const cam = d3.zoomIdentity.translate(fb.x + fb.w / 2 - n.bx * k, fb.y + fb.h / 2 - n.by * k).scale(k);
       return { target, cam };
     }
+    // Everything's ring on a phone, when today's would run off the stage (Room on a phone, R.4): an
+    // ellipse as wide as the box allows with room for names and as tall as it allows; names spaced
+    // evenly along its rim, in the order today's ring gives them; when the rim can't give each
+    // name 46 px, every second one steps out by RIPPLE.room (and the ellipse grows, if it must,
+    // until two tracks give each name its 46 px); the camera then fits the whole ring inside the box.
+    function phoneRing(n, near, fb, k) {
+      phoneRinged = true;
+      const N = near.length;
+      const rx0 = fb.w / 2 - 72, ry0 = fb.h / 2 - 46;
+      // staggered, the outer names keep to that ellipse and the inner ones sit RIPPLE.room inside it
+      const stagger = rim(rx0, ry0) / N < 46, out = stagger ? RIPPLE.room : 0;
+      let rx = rx0 - out, ry = ry0 - out;
+      if (stagger) { const g = Math.max(1, (46 * N) / (2 * rim(rx, ry))); rx *= g; ry *= g; }
+      const f = Math.min(1, rx0 / (rx + out), ry0 / (ry + out));
+      const kk = k * f, RX = rx / k, RY = ry / k, OUT = out / k;
+      // the order round the ring, and its turn, as today's ring works them out
+      const ang = near.map((m) => Math.atan2(m.by - n.by, m.bx - n.bx));
+      const order = near.map((m, i) => i).sort((a, b) => ang[a] - ang[b]);
+      const step = (Math.PI * 2) / Math.max(1, N);
+      let sx = 0, sy = 0;
+      order.forEach((i, j) => { sx += Math.cos(ang[i] - j * step); sy += Math.sin(ang[i] - j * step); });
+      const t0 = N ? Math.atan2(sy, sx) : 0;
+      // equal steps of rim from t0: the rim's length at each of M angles, then read back
+      const M = 720, len = new Float64Array(M + 1);
+      for (let i = 1; i <= M; i++) {
+        const a = t0 + ((i - 0.5) / M) * Math.PI * 2;
+        len[i] = len[i - 1] + Math.hypot(rx * Math.sin(a), ry * Math.cos(a)) * ((Math.PI * 2) / M);
+      }
+      const at = (d) => {
+        let lo = 0, hi = M;
+        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (len[mid] <= d) lo = mid; else hi = mid; }
+        return t0 + ((lo + (d - len[lo]) / Math.max(1e-9, len[lo + 1] - len[lo])) / M) * Math.PI * 2;
+      };
+      const target = new Map();
+      target.set(n.id, [n.bx, n.by]);
+      nodes.forEach((m) => { m.pref = null; });
+      order.forEach((i, j) => {
+        const m = near[i], th = at((j * len[M]) / N), c = Math.cos(th), s = Math.sin(th);
+        const o = stagger && j % 2 ? OUT : 0;
+        target.set(m.id, [n.bx + c * (RX + o), n.by + s * (RY + o)]);
+        m.pref = Math.abs(c) > 0.5 ? (c > 0 ? "r" : "l") : s > 0 ? "b" : "t";
+      });
+      n.pref = "t";
+      // everyone else inside (or just outside) the ring drifts outward, keeping their bearing
+      const ox = RX + OUT, oy = RY + OUT;
+      nodes.forEach((m) => {
+        if (target.has(m.id)) return;
+        const dx = m.bx - n.bx, dy = m.by - n.by;
+        const e = Math.hypot(dx / ox, dy / oy);
+        if (e >= 1.5 || e === 0) return;
+        const g = (1.5 + e * 0.35) / e;
+        target.set(m.id, [n.bx + dx * g, n.by + dy * g]);
+      });
+      const cam = d3.zoomIdentity.translate(fb.x + fb.w / 2 - n.bx * kk, fb.y + fb.h / 2 - n.by * kk).scale(kk);
+      return { target, cam };
+    }
     // ---- Ripples (The Cast): people and groups in a ring grouped by kind of tie, and one more step
     let ring2 = new Map();   // second-ring id -> the first-ring people who connect them
     let ring2Count = 0;      // how many one more step would add, on or off
+    let ring2Rest = [];      // on a phone, those one more step adds that its ring has no room for
     const stepOn = () => state.step ?? (stageSize()[0] >= 900);
     // the pair's top tie on show, as a place in the merge priority (stated before implied)
     function topTie(n, m) {
@@ -947,12 +1036,25 @@
       const all = secondRing(n, new Set(near.map((m) => m.id)));
       ring2Count = all.size;
       ring2 = stepOn() ? all : new Map();
+      ring2Rest = [];
       const N = near.length, need = Math.max(100, (N * 40) / (2 * Math.PI));
       // a tall stage keeps 120 px above and below for the second ring and its names; with no
       // second ring out, 56 px is room enough for a name and its tie
       let rx, ry;
       if (fb.h >= fb.w) { rx = Math.min(fb.w / 2 - 92, need); ry = Math.max(rx * 1.35, Math.min(fb.h / 2 - (ring2.size ? 120 : 56), 230)); }
       else { ry = Math.min(fb.h / 2 - 92, need); rx = Math.max(ry * 1.35, Math.min(fb.w / 2 - 120, 230)); }
+      // On a phone the second ring holds as many as its rim gives RIPPLE.room each: the highest
+      // by the Rank by rule on (counted at the chapter shown), ties broken by name. The rest stay
+      // where they are, at rest, and the card lists them (Room on a phone, R.4).
+      if (ring2.size && stageSize()[0] < 560) {
+        const cap = Math.floor(rim(rx + RIPPLE.gap2, ry + RIPPLE.gap2) / RIPPLE.room);
+        if (ring2.size > cap) {
+          const ranked = [...ring2.keys()].map((id) => byId[id]).sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || plain(a).localeCompare(plain(b)) || (a.id < b.id ? -1 : 1));
+          ring2Rest = ranked.slice(cap).map((m) => m.id);
+          const keep = new Set(ranked.slice(0, cap).map((m) => m.id));
+          ring2 = new Map([...ring2].filter(([id]) => keep.has(id)));
+        }
+      }
       const target = new Map([[n.id, [n.bx, n.by]]]);
       nodes.forEach((m) => { m.pref = null; m.half = false; });
       n.pref = "t";
@@ -1030,8 +1132,9 @@
       if (!focus) before = T;   // the view to come back to
       focus = n;
       tieSubs(n);
-      ring2 = new Map(); soft = new Set();
+      ring2 = new Map(); soft = new Set(); ring2Rest = [];
       nodes.forEach((m) => { m.half = false; });
+      phoneRinged = false;
       const { target, cam } = cast() ? rippleLayout(n) : focusLayout(n);
       ringFirst = true;
       traceAfter = cast();
@@ -1044,8 +1147,9 @@
     function leaveFocus() {
       if (!focus) return;
       focus = null;
+      phoneRinged = false;
       subs.clear();
-      ring2 = new Map(); soft = new Set();
+      ring2 = new Map(); soft = new Set(); ring2Rest = [];
       nodes.forEach((m) => { m.pref = null; m.half = false; });
       refresh();
       paintHalf();
@@ -1813,7 +1917,7 @@
         return secondRing(n, new Set(r1.map((m) => m.id))).size;
       },
       view: () => state.view,
-      ring: () => ({ ripples: !!focus && cast(), second: focus && cast() ? ring2Count : 0, on: stepOn() }),
+      ring: () => ({ ripples: !!focus && cast(), second: focus && cast() ? ring2Count : 0, on: stepOn(), rest: focus && cast() && stepOn() ? ring2Rest.slice() : [] }),
       select(id) {
         const n = id ? byId[id] : null;
         if (n && state.path) showPath(null);
@@ -1829,15 +1933,45 @@
       focusName(id) { const b = buttons.get(id); if (b && !b.hidden) b.focus({ preventScroll: true }); },
       focused: () => focus,
       neighbours: (id) => (byId[id] ? [...neighbours(byId[id])].filter((x) => x !== id) : []),
-      // stated ties only: the faint ones are counted on their own
+      // the home teaser's chips: stated ties of a kind in the whole web
       count: (type) => links.filter((l) => !faint(l) && l.type === type && l.on <= state.h).length,
-      countStyle: (style) => links.filter((l) => styleOf(l) === style && l.on <= state.h).length,
-      // what's drawn in the current view: names, and stated ties that aren't memberships
+      // The key's counts (Room on a phone, R.3): the lines of each kind, and of each way of
+      // knowing, on the map now, between names on the map; memberships aren't counted, as in the
+      // readout. The Cast counts a pair once, under the tie its one line stands for; Everything
+      // counts every tie. Each is counted as if every kind and every way of knowing were on, so
+      // switching one off changes no count: it says what switching it back on would draw. With
+      // everything on, the kinds add up to the readout's ties.
+      keyCounts: () => {
+        const types = {}, styles = {};
+        Object.keys(P.TYPES).forEach((k) => { types[k] = 0; });
+        Object.keys(P.STYLES).forEach((k) => { styles[k] = 0; });
+        const both = (l) => drawn.has(l.source.id) && drawn.has(l.target.id);
+        const met = (l) => l.on <= state.h;
+        if (cast()) {
+          castPairs.forEach((p) => {
+            const t = both(p) && lineTie(p, met);
+            if (!t) return;
+            if (!faint(t)) types[t.type] += 1;
+            styles[styleOf(t)] += 1;
+          });
+        } else {
+          links.forEach((l) => {
+            if (l.member || !both(l) || !met(l)) return;
+            if (!faint(l)) types[l.type] += 1;
+            styles[styleOf(l)] += 1;
+          });
+        }
+        return { types, styles };
+      },
+      // what's drawn in the current view: names, and stated ties that aren't memberships (in
+      // The Cast, the lines that stand for them, one per pair)
       visibleCounts: () => {
         if (!page) return { nodes: nodes.filter((n) => n.h <= state.h).length, links: links.filter((l) => !faint(l) && shown(l)).length };
+        const both = (l) => drawn.has(l.source.id) && drawn.has(l.target.id);
         return {
           nodes: nodes.filter((n) => drawn.has(n.id) && n.h <= state.h).length,
-          links: links.filter((l) => !faint(l) && !l.member && shown(l) && drawn.has(l.source.id) && drawn.has(l.target.id)).length,
+          links: cast() ? castPairs.filter((p) => { if (!both(p)) return false; const t = lineTie(p, shown); return !!t && !faint(t); }).length
+            : links.filter((l) => !faint(l) && !l.member && shown(l) && both(l)).length,
         };
       },
       // how many names each layer would add to The Cast at the chapter shown
@@ -1856,7 +1990,10 @@
       debug: () => ({
         T, S, calls: { ...calls }, ahead: !!ahead && Object.keys(layouts).every((k) => ahead[k] && nodes.every((n) => ahead[k][n.id])),
         nodes: nodes.filter((n) => drawn.has(n.id) && n.h <= state.h).map((n) => ({ id: n.id, x: n.x, y: n.y, bx: n.bx, by: n.by, r: n.r, label: !!n.lab,
-          alpha: n.alpha, name: n.lg, sub: subs.has(n.id) ? subs.get(n.id)[0] : null, score: n.score })),
+          alpha: n.alpha, name: n.lg, sub: subs.has(n.id) ? subs.get(n.id)[0] : null, score: n.score,
+          // on screen: the sphere's centre and radius, and the name's box [x, y, w, h] when it has one
+          sx: T.applyX(n.x), sy: T.applyY(n.y), sr: n.r * S * T.k * (n.half ? 0.5 : 1),
+          box: n.lab && n.lab.box ? [T.applyX(n.x) + n.lab.box[0], T.applyY(n.y) + n.lab.box[1], n.lab.box[2], n.lab.box[3]] : null })),
         // each line of the view shown, with the opacity it's heading for
         lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to })),
         pair: state.pair ? { ...state.pair } : null,
