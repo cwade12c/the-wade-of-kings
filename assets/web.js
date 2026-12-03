@@ -63,6 +63,7 @@
   const REPLACE_MS = 250;     // during a long gesture, names are placed afresh this often
   // how a lens or a path fades what it doesn't light
   const FADE = { node: 0.28, out: 0.3, none: 0.05, terr: 0.15 };
+  const TOUCH_REACH = 12;   // px: how near a finger must come to a line for a tap to open its pair
   // Ripples: everyone off the rings, and the second ring's spheres, names and ties
   const RIPPLE = { rest: 0.06, node2: 0.6, name2: 0.7, tie2: 0.32, gap2: 70 };
   // lighter tints of the tie colours, for text on the dark sky
@@ -123,6 +124,7 @@
       spacing: { cast: "spacious", everyone: "compact" },   // each view keeps its own, for the visit
       lens: null,   // { kind, ids, ring }: the names a lens lights, and who gets a belonging ring
       path: null,   // { ids, ties }: a traced chain of ties
+      pair: null,   // { a, b, ring }: an opened pair; ring while the picked name is one of the two
       step: null,   // one more step: null until the reader chooses; then on by stage width
     };
     if (opts.spacing === "spacious" || opts.spacing === "compact") state.spacing[state.view] = opts.spacing;
@@ -627,7 +629,8 @@
         if (ringFirst && !forced && !soft.has(n.id)) { placeMore = true; break; }
         if (!forced && !soft.has(n.id) && count >= B) break;
         if (lit && !forced && !lit.has(n.id)) continue;
-        if (castNow && terrOf.has(n.id) && state.selected !== n) continue;   // the territory carries the group's name
+        // the territory carries the group's name (not while it's picked, or one of an open pair)
+        if (castNow && terrOf.has(n.id) && state.selected !== n && !(state.pair && (state.pair.a === n.id || state.pair.b === n.id))) continue;
         const want = forced || castNow || (opts.labels === "pov" ? P.isPov(n.id, curH) : opts.labels === "major" ? major(n) : true);
         if (!want) continue;
         const sx = T.applyX(n.x), sy = T.applyY(n.y), r = n.r * S * k;
@@ -709,9 +712,8 @@
     }
     // A traced path's ties carry their labels at their midpoints; names keep clear of them.
     function placePathLabels(placed) {
-      pathTies.forEach((l) => {
-        const x = (l.source.x + l.target.x) / 2, y = (l.source.y + l.target.y) / 2;
-        const sx = T.applyX(x), sy = T.applyY(y), w = l.label.length * SUB_PX * 0.56, hh = SUB_PX * 1.3;
+      pathLabels().forEach(([l, sx, sy]) => {
+        const w = l.label.length * SUB_PX * 0.56, hh = SUB_PX * 1.3;
         placed.add([sx - w / 2 - 2, sy - hh / 2, sx + w / 2 + 2, sy + hh / 2]);
       });
     }
@@ -1093,7 +1095,9 @@
       const two = (d) => ripples && ring2.has(d.id);
       // This chapter at a swept chapter: the ring stays put, but only the people n interacts
       // with there stay at full strength; the rest of the ring fades, one tap away
-      const met = meets(n);
+      // an opened pair that includes n works the same way, with only the other name kept
+      const po = n && pairOther(n);
+      const met = po ? new Set([po]) : meets(n);
       const quiet = (id) => !!met && id !== n.id && !met.has(id);
       nodes.forEach((d) => {
         d.alpha = near ? (near.has(d.id) ? (quiet(d.id) ? FADE.node : 1) : two(d) ? RIPPLE.node2 : rest) : lit && !lit.has(d.id) ? FADE.node : 1;
@@ -1160,12 +1164,16 @@
       });
       return best;
     }
-    // a line, for the hover tip: within 7 px of it (at this zoom), the nearest
-    function lineAt(x, y) {
-      const lx = T.invertX(x), ly = T.invertY(y), reach = 7 * S;   // half the old 14 px hit line
+    // a line, for the hover tip: within 7 px of it (at this zoom), the nearest. { tap: true }
+    // asks which line answers a tap or click: only one drawn at full strength (a traced path's
+    // steps first, as they're drawn on top), within 7 px on screen for a mouse or 12 px for a
+    // finger, and never less than the hover tip's reach
+    function lineAt(x, y, o = {}) {
+      const lx = T.invertX(x), ly = T.invertY(y);
+      const reach = o.tap ? Math.max(7 * S, (o.touch ? TOUCH_REACH : 7) / T.k) : 7 * S;   // hover: half the old 14 px hit line
       let best = null, bestD = reach;
-      link.forEach((l) => {
-        if (!l.vis || l.op.to < 0.5) return;
+      (o.tap ? pathTies.concat(link) : link).forEach((l) => {
+        if (!l.vis || l.op.to < (o.tap ? 1 : 0.5)) return;
         const [sx, sy, cx, cy, tx, ty] = geom(l);
         if (lx < Math.min(sx, tx, cx ?? sx) - reach || lx > Math.max(sx, tx, cx ?? sx) + reach || ly < Math.min(sy, ty, cy ?? sy) - reach || ly > Math.max(sy, ty, cy ?? sy) + reach) return;
         let d;
@@ -1223,7 +1231,7 @@
               showTip(ev, `${P.esc(byId[l.a].e.name)} · ${P.esc(byId[l.b].e.name)}<br>${ties.map(tieLine).join("<br>")}`);
             } else showTip(ev, `${P.esc(l.source.e.name)} → ${P.esc(l.target.e.name)}<br>${tieLine(l)}`);
           }
-          canvas.style.cursor = n || terrAt(ev.offsetX, ev.offsetY) ? "pointer" : "";
+          canvas.style.cursor = n || (opts.onPair && lineAt(ev.offsetX, ev.offsetY, { tap: true })) || terrAt(ev.offsetX, ev.offsetY) ? "pointer" : "";
         });
         canvas.addEventListener("pointerleave", () => {
           if (hoverN && !focus) focusOn(state.selected);
@@ -1233,10 +1241,14 @@
       canvas.addEventListener("click", (ev) => {
         const n = nodeAt(ev.offsetX, ev.offsetY, touch);
         if (n) { api.select(n.id); return; }
+        // then a line drawn at full strength: the page opens the pair it joins (a faded one doesn't answer)
+        if (opts.onPair) {
+          const l = lineAt(ev.offsetX, ev.offsetY, { tap: true, touch });
+          if (l) { opts.onPair(l.source.id, l.target.id); return; }
+        } else if (lineAt(ev.offsetX, ev.offsetY)) return;
         // a tap inside a territory, off any sphere, picks the group
         const t = terrAt(ev.offsetX, ev.offsetY);
         if (t) { api.select(t.g.id); return; }
-        if (lineAt(ev.offsetX, ev.offsetY)) return;
         api.select(null);
       });
       // a button for each name drawn, A to Z, for keyboards and screen readers
@@ -1322,7 +1334,7 @@
       curH = state.h;
       rankAll();
       nodes.forEach((n) => { n.lit = P.isPov(n.id, state.h); });
-      if (state.selected && state.selected.h > state.h) { state.selected = null; if (opts.onSelect) opts.onSelect(null); if (focus) leaveFocus(); }
+      if (state.selected && state.selected.h > state.h) { state.selected = null; if (state.pair && state.pair.ring) state.pair = null; if (opts.onSelect) opts.onSelect(null); if (focus) leaveFocus(); }
       refresh();
       if (prevH !== undefined) resize(prevH === state.h ? 0 : GROW_MS);
       if (prevH !== undefined && prevH < state.h && !P.reducedMotion) {
@@ -1382,14 +1394,48 @@
       if (!byId[a] || !byId[b] || a === b) return null;
       return run(false) || (opts.implied ? run(true) : null);
     }
-    function showPath(p) {
+    // { curves: true } keeps each tie's own curve (an opened pair in Everything)
+    function showPath(p, o = {}) {
       if (!page) return;
+      state.pair = null;
       state.path = p ? { ids: new Set(p.ids), ties: p.ties, keys: new Set(p.ties.map((l) => l.key)) } : null;
-      pathTies = p ? p.ties.map((l) => ({ ...l, idx: 0, total: 1, drawT: undefined })) : [];
+      pathTies = p ? p.ties.map((l) => ({ ...l, idx: o.curves ? l.idx : 0, total: o.curves ? l.total : 1, drawT: undefined })) : [];
       pathTies.forEach((l) => { tieLooks(l); l.hot = true; l.vis = true; l.fl.jump(1); });
       refresh();
       focusOn(null);
     }
+    // ------------------------------------------------------------ an opened pair (Between two names)
+    // the other name of the open pair, when n is one of the two and their ring stays out behind it
+    const pairOther = (n) => {
+      const p = state.pair;
+      return p && p.ring && (p.a === n.id || p.b === n.id) ? (p.a === n.id ? p.b : p.a) : null;
+    };
+    // what a pair shows as a path of one step: The Cast, its one line (the top tie on show, member
+    // marks included, implied only when nothing stated is on show); Everything, every tie on show
+    function pairTies(a, b) {
+      const key = [a, b].sort().join("|");
+      const on = links.filter((l) => l.key === key && shown(l));
+      if (!cast()) return on;
+      const top = on.slice().sort((x, y) => (faint(x) - faint(y)) || PRIORITY.indexOf(x.type) - PRIORITY.indexOf(y.type))[0];
+      return top ? [top] : [];
+    }
+    // off the stage: outside the room the page leaves the map (beside or above the card)
+    const offStage = (n) => {
+      const fb = box(), x = T.applyX(n.x), y = T.applyY(n.y);
+      return x < fb.x || x > fb.x + fb.w || y < fb.y || y > fb.y + fb.h;
+    };
+    // the labels of a traced path's ties, at the middle of each step; a pair's several ties
+    // (Everything) stack there, one row each
+    function pathLabels() {
+      const n = new Map(), j = new Map();
+      pathTies.forEach((l) => n.set(l.key, (n.get(l.key) || 0) + 1));
+      return pathTies.map((l) => {
+        const i = j.get(l.key) || 0;
+        j.set(l.key, i + 1);
+        return [l, T.applyX((l.source.x + l.target.x) / 2), T.applyY((l.source.y + l.target.y) / 2) + (i - (n.get(l.key) - 1) / 2) * SUB_PX * 1.3];
+      });
+    }
+
     // a new view or spacing: everyone glides to their place on the map it uses
     function reshape(o = {}) {
       const name = layoutName();
@@ -1684,8 +1730,8 @@
       c.textAlign = "center";
       c.font = font(SUB_PX, 700);
       c.lineWidth = 3.5;
-      pathTies.forEach((l) => {
-        const x = T.applyX((l.source.x + l.target.x) / 2), y = T.applyY((l.source.y + l.target.y) / 2) + SUB_PX * 0.36;
+      pathLabels().forEach(([l, x, y0]) => {
+        const y = y0 + SUB_PX * 0.36;
         c.fillStyle = TINT[l.type];
         c.strokeText(l.label, x, y);
         c.fillText(l.label, x, y);
@@ -1733,6 +1779,29 @@
         showPath(p);
         if (p) fitLit(LENS_MS);
       },
+      // open the pair a and b, or showPair(null) to let it go (the page draws its card first, so
+      // the camera knows the room). With someone picked who is one of the two, their ring stays
+      // out: their spoke to the other and the other name keep full strength, the rest of the ring
+      // fades in place. Otherwise the pick goes, and the pair shows as a traced path of one step:
+      // both names lit, everyone else faded, nobody moved; the camera glides only if either
+      // name is off the stage.
+      showPair(a, b) {
+        if (!page) return;
+        if (!a || !b) {
+          const p = state.pair;
+          if (!p) return;
+          if (p.ring) { state.pair = null; focusOn(state.selected); } else showPath(null);
+          return;
+        }
+        if (!byId[a] || !byId[b]) return;
+        const sel = state.selected;
+        if (sel && sel.id !== a && sel.id !== b) api.select(null);
+        if (state.selected) { state.pair = { a, b, ring: true }; focusOn(state.selected); return; }
+        showPath({ ids: [a, b], ties: pairTies(a, b) }, { curves: !cast() });
+        state.pair = { a, b, ring: false };
+        if (zoom && [a, b].some((id) => offStage(byId[id]))) fitLit(LENS_MS);
+      },
+      pair: () => (state.pair ? { ...state.pair } : null),
       // one more step (Ripples' second ring): the reader's choice lasts for the visit
       setStep(on) { state.step = !!on; if (focus && cast()) { enterFocus(focus, 450); focusOn(state.selected); } },
       step: () => stepOn(),
@@ -1748,6 +1817,7 @@
       select(id) {
         const n = id ? byId[id] : null;
         if (n && state.path) showPath(null);
+        if (state.pair) { if (state.pair.ring) state.pair = null; else showPath(null); }   // a pick, or letting go, closes a pair
         state.selected = n && n.h <= state.h ? n : null;
         // a ring that opens or closes refreshes the map itself, once
         if (!(opts.focusMode && zoom && (state.selected || focus))) refresh();
@@ -1789,6 +1859,17 @@
           alpha: n.alpha, name: n.lg, sub: subs.has(n.id) ? subs.get(n.id)[0] : null, score: n.score })),
         // each line of the view shown, with the opacity it's heading for
         lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to })),
+        pair: state.pair ? { ...state.pair } : null,
+        // what a tap at (x, y) on the canvas would do, in the click's order: a sphere, a line that
+        // answers (its pair), a territory, or nothing (let go)
+        hit: (x, y, touch) => {
+          const n = nodeAt(x, y, touch);
+          if (n) return { node: n.id };
+          const l = opts.onPair ? lineAt(x, y, { tap: true, touch }) : null;
+          if (l) return { pair: [l.source.id, l.target.id] };
+          const t = terrAt(x, y);
+          return t ? { terr: t.g.id } : null;
+        },
         terrs: terrs.filter((t) => t.path).map((t) => ({ id: t.g.id, path: t.path, members: [t.g.id, ...t.rows.filter((l) => l.on <= state.h).map((l) => l.source.id)] })),
       }),
     };

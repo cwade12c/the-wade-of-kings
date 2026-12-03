@@ -954,6 +954,30 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-card .c-entry + .c-more .c-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.8rem 0 0.9rem; }
 .uf-card a.c-chip { text-decoration: none; }
 .uf-card .c-acts .ico { width: 1rem; height: 1rem; }
+/* Between two names: a row's words after the name open the pair; the whole row is the target, the name stays its own */
+.uf-card li.c-row { position: relative; }
+.uf-card li.c-row button[data-id] { position: relative; z-index: 1; }
+.uf-card li .c-pair { color: var(--dusk); font-weight: 400; }
+.uf-card li .c-pair::after { content: ""; position: absolute; inset: 0; }
+.uf-card li .c-pair:hover, .uf-card li .c-pair:focus-visible { color: var(--parchment); }
+.uf-card li .c-pair:focus-visible { outline: none; }
+.uf-card li .c-pair:focus-visible::after { outline: 2px solid var(--sphere); outline-offset: -1px; border-radius: 6px; }
+.uf-card .c-chain .c-pair { font-weight: 400; color: inherit; }
+.uf-card .c-chain .c-pair i { text-decoration: underline dotted color-mix(in srgb, var(--c) 45%, transparent); text-underline-offset: 3px; }
+.uf-card .c-chain .c-pair:hover i, .uf-card .c-chain .c-pair:focus-visible i { color: var(--parchment); }
+.uf-card .c-psig { display: flex; align-items: center; }
+.uf-card .c-psig > * + * { margin-left: -12px; }
+.uf-card .c-id h2 .c-pname { all: unset; cursor: pointer; }
+.uf-card .c-id h2 .c-pname:hover, .uf-card .c-id h2 .c-pname:focus-visible { color: var(--sphere); }
+.uf-card .c-id h2 .c-pname:focus-visible { outline: 2px solid var(--sphere); outline-offset: 2px; border-radius: 4px; }
+.uf-card .c-pch-h { margin: 0.55rem 0 0; font-size: var(--step--2); font-weight: 700; color: var(--dusk); }
+.uf-card .c-pch .c-meets { margin: 0.2rem 0 0.3rem; }
+.uf-card .c-pmore { all: unset; cursor: pointer; display: inline-block; margin: 0.45rem 0 0.1rem; padding: 0.2rem 0.65rem; border: 1px solid var(--rule); border-radius: 999px; font-size: var(--step--2); font-weight: 700; color: var(--dusk); }
+.uf-card .c-pmore:hover, .uf-card .c-pmore:focus-visible { color: var(--parchment); border-color: var(--dusk); }
+@media (pointer: coarse) {
+  .uf-card li.c-row { min-height: 44px; align-content: center; box-sizing: border-box; }
+  .uf-card .c-pmore { padding: 0.65rem 0.9rem; }
+}
 /* a traced path's card: the chain, step by step */
 .uf-card .c-path-ico { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--rule); color: var(--pc); }
 .uf-card .c-path-ico .ico { width: 1.4rem; height: 1.4rem; }

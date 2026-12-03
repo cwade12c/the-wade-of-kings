@@ -529,6 +529,32 @@
   // who interacts with whom on the page in unit h, in file order (codex/interactions.toml);
   // only units whose sweep is done have any
   const interactionsAt = (h) => (DATA.interactions || []).filter((x) => x.h === h && entityById[x.from] && entityById[x.to]);
+  // Between two names at h (never past limit()): null if either isn't met by then; else
+  // { ties }, every stated row between them, member marks included, in the order web.js merges a
+  // pair's ties (family, hostile, command, support, other), then file order; { implied }, the
+  // family ties that follow from those, only where no stated family tie joins them; and
+  // { meets }, what has passed between them on the page: [{ h, rows }] by unit in book order,
+  // each unit's rows in file order. Worked out on the page, so a friend's comes from their own h.
+  const PAIR_ORDER = ["family", "hostile", "command", "support", "other"];
+  function pairOf(a, b, h) {
+    h = Math.min(h, limit());
+    const ea = entityById[a], eb = entityById[b];
+    if (!ea || !eb || a === b || ea.h > h || eb.h > h) return null;
+    const between = (r) => (r.from === a && r.to === b) || (r.from === b && r.to === a);
+    const ties = DATA.relations.filter((r) => r.h <= h && between(r))
+      .map((r, i) => [r, i]).sort((x, y) => PAIR_ORDER.indexOf(x[0].type) - PAIR_ORDER.indexOf(y[0].type) || x[1] - y[1]).map((x) => x[0]);
+    const implied = ties.some((r) => r.type === "family") ? [] : (DATA.implied || []).filter((r) => r.h <= h && between(r));
+    const meets = [];
+    (DATA.interactions || []).filter((x) => x.h <= h && between(x)).forEach((x) => {
+      let m = meets.find((y) => y.h === x.h);
+      if (!m) meets.push(m = { h: x.h, rows: [] });
+      m.rows.push(x);
+    });
+    meets.sort((x, y) => x.h - y.h);
+    return { a, b, ties, implied, meets };
+  }
+  // whether anything joins a pair: a tie, stated or implied, or a meeting on the page
+  const joined = (p) => !!p && (p.ties.length + p.implied.length + p.meets.length) > 0;
 
   // The few words on how a tie is known: "says Adolin", "Wade's reading", "through Gavilar".
   // { long: true } spells out the lines a derived tie follows from, with their chapters.
@@ -708,7 +734,7 @@
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
-    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf,
+    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined,
   };
 
   if (!DATA) {
