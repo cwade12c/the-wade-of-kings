@@ -556,6 +556,21 @@
   // whether anything joins a pair: a tie, stated or implied, or a meeting on the page
   const joined = (p) => !!p && (p.ties.length + p.implied.length + p.meets.length) > 0;
 
+  // According to whom (playbooks/unfolding/according-to-whom.md, W.2). A said tie's said_by is a
+  // codex id or a voice (playbooks/conventions.md → Voices). speakersAt(h): everyone with a said
+  // tie cited at or before h (never past limit()), as { id, name, voice }: codex names first,
+  // by name, then voices, by name; never ranked or counted. wordOf(s, h): that speaker's said
+  // ties up to h, in the order cited (file order within a unit).
+  const said = (h) => DATA.relations.filter((r) => r.basis === "said" && r.said_by && r.h <= Math.min(h, limit()));
+  function speakersAt(h) {
+    const ids = [...new Set(said(h).map((r) => r.said_by))];
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    const all = ids.map((s) => ({ id: s, name: entName(s), voice: !entityById[s] }));
+    return all.filter((s) => !s.voice).sort(byName).concat(all.filter((s) => s.voice).sort(byName));
+  }
+  const wordOf = (s, h) => said(h).map((r, i) => [r, i]).filter((x) => x[0].said_by === s)
+    .sort((x, y) => x[0].h - y[0].h || x[1] - y[1]).map((x) => x[0]);
+
   // A name's story so far (playbooks/unfolding/story-so-far.md, H.1): one row per unit, up to h
   // (never past limit()), in book order, for every unit the record holds anything about them in:
   // the unit they're first met in, the units the text names them in (the presence list), told
@@ -597,7 +612,8 @@
   // The few words on how a tie is known: "says Adolin", "Wade's reading", "through Gavilar".
   // { long: true } spells out the lines a derived tie follows from, with their chapters.
   function basisNote(r, opts = {}) {
-    if (r.basis === "said") return r.said_by ? `says ${esc(r.said_by)}` : "";
+    // said_by is a codex id, shown by its name, or a voice from the conventions, shown as it is
+    if (r.basis === "said") return r.said_by ? `says ${esc(entName(r.said_by))}` : "";
     if (r.basis !== "follows") return esc((BASES[r.basis] || {}).note || "");
     if (opts.long) {
       return `follows from ${r.via.map((v) => `${esc(entName(v.from))} &amp; ${esc(entName(v.to))}, ${esc(v.label)} (${esc(unitLabel(unitById[v.cite], { short: true }))})`).join("; ")}`;
@@ -772,7 +788,7 @@
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
-    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf,
+    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf,
   };
 
   if (!DATA) {

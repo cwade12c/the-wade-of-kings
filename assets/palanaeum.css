@@ -924,6 +924,14 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-kin .uf-off button:hover { color: var(--parchment); }
 /* the Threads list: each viewpoint with their colour, alphabetical */
 .uf-kin .dot { flex: none; width: 0.6rem; height: 0.6rem; margin-right: 0.6rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 50%, transparent); }
+/* the Who says list: everyone's word, then each speaker by name, two columns, never counted */
+.uf-says ul.cols { grid-template-columns: 1fr 1fr; column-gap: 0.15rem; }
+.uf-says button { min-height: 2.25rem; padding: 0.25rem 0.55rem; line-height: 1.2; }
+.uf-says h2 { margin-top: 0.1rem; }
+.uf-says ul { margin-bottom: 0.35rem; }
+/* said ties switched off under Who says: the readout offers them back */
+.uf-said-on { all: unset; pointer-events: auto; cursor: pointer; color: var(--parchment); text-decoration: underline; text-underline-offset: 0.2em; }
+.uf-said-on:focus-visible { outline: 2px solid var(--sphere); outline-offset: 2px; }
 /* one more step: a pill under the ring */
 .uf-step[hidden] { display: none; }
 .uf-step {
@@ -990,6 +998,10 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-card li .c-pair:hover, .uf-card li .c-pair:focus-visible { color: var(--parchment); }
 .uf-card li .c-pair:focus-visible { outline: none; }
 .uf-card li .c-pair:focus-visible::after { outline: 2px solid var(--sphere); outline-offset: -1px; border-radius: 6px; }
+/* According to whom: "says <name>" on a said tie lights what rests on their word; it sits above the row's pair target */
+.uf-card li .c-says { position: relative; z-index: 1; padding: 0.4rem 0; color: var(--mist); font-weight: 400; text-decoration: underline dotted color-mix(in srgb, var(--mist) 55%, transparent); text-underline-offset: 3px; }
+.uf-card li .c-says[aria-pressed="true"] { color: #d9b77e; }
+.uf-card li .c-sayw { white-space: nowrap; }
 .uf-card .c-chain .c-pair { font-weight: 400; color: inherit; }
 .uf-card .c-chain .c-pair i { text-decoration: underline dotted color-mix(in srgb, var(--c) 45%, transparent); text-underline-offset: 3px; }
 .uf-card .c-chain .c-pair:hover i, .uf-card .c-chain .c-pair:focus-visible i { color: var(--parchment); }
@@ -1268,6 +1280,8 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
   .uf-counts { display: none; }
   .uf-stage.lensing .uf-counts { display: block; margin-top: 0.3rem; font-size: 0.78rem; }
   .uf-kin { left: 0.75rem; right: 0.75rem; bottom: 0.75rem; width: auto; max-height: 55%; }
+  /* Who says lists every speaker on record, so it may take the stage's height, as the filter sheet does */
+  .uf-kin.uf-says { max-height: calc(100% - 1.5rem); }
   .uf-tools { top: 0.75rem; right: 0.75rem; }
   .uf-tools button { width: 2.4rem; height: 2.4rem; border-radius: 12px; }
   .uf-filters { right: 0.75rem; left: 0.75rem; width: auto; top: auto; bottom: 0.75rem; max-height: calc(100% - 1.5rem); padding: 0.85rem 1rem; }

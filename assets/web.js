@@ -567,8 +567,16 @@
       if (state.selected) return null;
       if (state.path) return new Set([...state.path.ids].filter((id) => byId[id].h <= state.h));
       if (!state.lens) return null;
-      return new Set([...state.lens.ids].filter((id) => drawn.has(id) && byId[id].h <= state.h));
+      const s = new Set([...state.lens.ids].filter((id) => drawn.has(id) && byId[id].h <= state.h));
+      if (state.lens.word) links.forEach((l) => { if (wordTie(l)) { s.add(l.source.id); s.add(l.target.id); } });
+      return s;
     }
+    // According to whom: a tie the word lens lights is said, on the chosen speaker's word (or
+    // anyone's, "*"), on show, with both ends drawn in this view. The Cast's line for a pair is lit
+    // when any of its ties is.
+    const wordTie = (l) => l.basis === "said" && (state.lens.word === "*" || l.said_by === state.lens.word)
+      && shown(l) && drawn.has(l.source.id) && drawn.has(l.target.id) && l.source.h <= state.h && l.target.h <= state.h;
+    const wordLine = (l) => (l.ties ? l.ties.some(wordTie) : wordTie(l));
     // Greedy, in rank order. Everything: whoever is picked and everyone tied to them, then
     // tonight's viewpoints, then other viewpoints, then the best-tied. The Cast: whoever is picked
     // and their ring, then viewpoints, then whoever is on the page in the chapter shown, then score.
@@ -1253,6 +1261,8 @@
       const other = (l) => (l.source.id === n.id ? l.target.id : l.source.id);
       // nobody picked: a line between two lit names is at full strength only if they interact
       const pairs = !n && state.lens && state.lens.pairs;
+      // Who says: the ties on someone's word at full strength (The Cast draws their pair's line dashed)
+      const word = !n && lit && state.lens && state.lens.word;
       // a second-ring name's ties to the first-ring people who connect them
       const chords = n && n === focus ? chordsOf(n) : null;
       const reach2 = (l) => ripples && ((ring2.has(l.source.id) && ring2.get(l.source.id).has(l.target)) || (ring2.has(l.target.id) && ring2.get(l.target.id).has(l.source)));
@@ -1263,7 +1273,8 @@
         if (n) o = touches(l) ? (quiet(other(l)) ? FADE.out : 1) : l.chord ? RIPPLE.chord : reach2(l) ? RIPPLE.tie2 : 0.05;
         else if (onPath(l)) o = 0;   // drawn by the path's own lines
         else if (!lit) o = 1;
-        else { const ends = lit.has(l.source.id) + lit.has(l.target.id); o = ends === 2 ? (!pairs || pairs.has(l.key) ? 1 : FADE.out) : ends === 1 ? FADE.out : FADE.none; }
+        else { const ends = lit.has(l.source.id) + lit.has(l.target.id); o = ends === 2 ? ((word ? wordLine(l) : !pairs || pairs.has(l.key)) ? 1 : FADE.out) : ends === 1 ? FADE.out : FADE.none; }
+        l.wd = !!word && cast() && o === 1;
         l.op.set(o);
         l.hot = touches(l) && !quiet(other(l));
         l.fl.set(l.hot ? 1 : 0);
@@ -1642,7 +1653,8 @@
     function clear(c) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, canvas.width, canvas.height); }
     const inLayout = (c) => c.setTransform(dpr * T.k, 0, 0, dpr * T.k, dpr * T.x, dpr * T.y);
     const onScreenPx = (c) => c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const dashOf = (l) => { const d = (P.BASES[l.basis] || {}).dash; return d ? d.split(" ").map(Number) : []; };
+    const basisOf = (l) => (l.wd ? "said" : l.basis);   // a Cast line the word lens lights is drawn as said
+    const dashOf = (l) => { const d = (P.BASES[basisOf(l)] || {}).dash; return d ? d.split(" ").map(Number) : []; };
     // a tie's own fade-in, when it first goes on the map
     function drawIn(l) {
       if (l.drawT === undefined) return 1;
@@ -1679,7 +1691,7 @@
         const a = Math.round(l.op.now() * drawIn(l) * 50) / 50;
         if (a <= 0) continue;
         const bow = l.chord && cast() ? 1 : 0;   // a Cast chord: no end marker
-        const key = `${l.type}|${l.basis}|${a}|${l.hot ? 1 : 0}|${bow}`;
+        const key = `${l.type}|${basisOf(l)}|${a}|${l.hot ? 1 : 0}|${bow}`;
         let b = batches.get(key);
         if (!b) batches.set(key, b = { l, a, items: [], geoms: [] });
         b.items.push(l);
@@ -1911,12 +1923,13 @@
       setRankBy(by) { state.rankBy = by; apply(); },
       setSpacing(sp) { state.spacing[state.view] = sp; reshape({ refit: true }); },
       spacing: () => state.spacing[state.view],
-      // A lens: { kind, ids, ring } or null. It changes opacity only. Turning one on fits its lit
+      // A lens: { kind, ids, ring, pairs, with, word } or null; word ("*" or a speaker) also lights
+      // the ends of the said ties on that word (wordTie). It changes opacity only. Turning one on fits its lit
       // names; { auto: true } (a new chapter under the same lens) re-fits only if the reader
       // hasn't panned or zoomed since the last fit.
       setLens(l, o = {}) {
         state.lens = l ? { kind: l.kind, ids: new Set(l.ids), ring: l.ring ? new Set(l.ring) : null,
-          pairs: l.pairs ? new Set(l.pairs) : null, with: l.with || null } : null;
+          pairs: l.pairs ? new Set(l.pairs) : null, with: l.with || null, word: l.word || null } : null;
         if (focus) tieSubs(focus);   // the ring's labels follow the lens; nobody moves
         focusOn(state.selected);
         if (state.lens && !focus && !state.path && (!o.auto || !userMoved)) fitLit(LENS_MS);
@@ -2044,7 +2057,7 @@
           sx: T.applyX(n.x), sy: T.applyY(n.y), sr: n.r * S * T.k * (n.half ? 0.5 : 1),
           box: n.lab && n.lab.box ? [T.applyX(n.x) + n.lab.box[0], T.applyY(n.y) + n.lab.box[1], n.lab.box[2], n.lab.box[3]] : null })),
         // each line of the view shown, with the opacity it's heading for
-        lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null })),
+        lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null, basis: basisOf(l), said_by: l.said_by || null })),
         pair: state.pair ? { ...state.pair } : null,
         // what a tap at (x, y) on the canvas would do, in the click's order: a sphere, a line that
         // answers (its pair), a territory, or nothing (let go)

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=story">
+<link rel="stylesheet" href="assets/palanaeum.css?v=word">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -75,6 +75,7 @@
     </div>
     <div class="uf-kin" id="kin" role="dialog" aria-label="Kin &amp; crews" hidden></div>
     <div class="uf-kin" id="threads" role="dialog" aria-label="Threads" hidden></div>
+    <div class="uf-kin uf-says" id="says" role="dialog" aria-label="Who says" hidden></div>
     <button type="button" class="uf-step" id="step" aria-pressed="false" hidden></button>
     <aside class="uf-card" id="card" hidden aria-live="polite"></aside>
     <div class="uf-storm" id="storm" aria-hidden="true">
@@ -98,6 +99,7 @@
         <button type="button" class="uf-lens" data-lens="thread" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false" aria-controls="threads"><span class="t">Threads</span><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>
         <button type="button" class="uf-lens" data-lens="kin" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false" aria-controls="kin"><span class="t">Kin &amp; crews</span><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>
         <button type="button" class="uf-lens" data-lens="mind" aria-pressed="false">On Wade’s mind</button>
+        <button type="button" class="uf-lens" data-lens="word" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false" aria-controls="says"><span class="t">Who says</span><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>
       </div>
     </div>
     <ul class="uf-key" id="lkey" aria-label="Reading POV Lines">
@@ -117,10 +119,10 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js?v=story"></script>
+<script src="assets/palanaeum.js?v=word"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
-<script src="assets/web.js?v=chord"></script>
+<script src="assets/web.js?v=word"></script>
 <script src="assets/lines.js?v=story"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
@@ -147,7 +149,7 @@ function drawUnfolding() {
   const shownUnits = P.units.filter((u) => P.visible(u.h));
   const LIM = P.limit();
   let current = LIM, sel = null;
-  let lens = null;      // { kind: "chapter" | "thread" | "kin" | "mind", id } while a lens is on (mind's id: one entry)
+  let lens = null;      // { kind: "chapter" | "thread" | "kin" | "mind" | "word", id } while a lens is on (mind's id: one entry; word's: a speaker)
   let tracing = null;   // { a, b, res, i, back } while a path is traced
   // { a, b, back } while a pair is open (Between two names); back is { id } when it was opened
   // from that name's card (whose ring stays out behind it), { path } from the path card, else null
@@ -314,6 +316,9 @@ function drawUnfolding() {
   let cardState = "peek";
   const TIE_CLAMP = 8;
   let tieView = { id: null, kind: "all", all: false, mAll: false };
+  // On their word: the name whose card it is, and whether All N was opened
+  const WORD_CLAMP = 3;
+  let wordView = { id: null, all: false };
   const TIE_ORDER = ["family", "hostile", "command", "support", "other"];   // web.js merges a pair's ties in this order
   const BACK_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"/></svg>';
   const CHEVRON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>';
@@ -347,8 +352,8 @@ function drawUnfolding() {
     const chipRow = kinds.length > 1 && listed.length > TIE_CLAMP;
     const tieRows = (list) => list.map((r) => {
       const other = otherOf(r);
-      const how = P.basisNote(r);
-      return `<li class="c-row" data-k="${r.type}"${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>${pairBtn(e.id, other, `: ${P.esc(r.label)}${how ? ` <span class="c-how">· ${how}</span>` : ""}`)}</span></li>`;
+      const said = r.basis === "said" && r.said_by;
+      return `<li class="c-row" data-k="${r.type}"${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>${pairBtn(e.id, other, `: ${P.esc(r.label)}${said ? "" : howOf(r)}`)}${said ? howOf(r) : ""}</span></li>`;
     }).join("");
     // a chip for each group or people the page shows them belonging to
     const groups = [...new Set(ties.filter((r) => r.member && r.from === e.id).map((r) => r.to))];
@@ -369,6 +374,12 @@ function drawUnfolding() {
     }).join("");
     // Between them (Ties among a ring, C.1): the chords the map draws under them, one row per pair,
     // in file order: what passed between two names on their ring who both meet them here
+    // On their word (According to whom, W.4): while the lens is on for them, the said ties on
+    // their word up to the chapter shown, in the order cited: both names, the wording, the cite;
+    // three, then All N
+    if (wordView.id !== e.id) wordView = { id: e.id, all: false };
+    const word = lens && lens.kind === "word" && lens.id === e.id ? P.wordOf(e.id, current) : null;
+    const wordRows = (word || []).map((r, i) => `<li class="c-row"${!wordView.all && i >= WORD_CLAMP ? " hidden" : ""}><span class="tie-swatch said" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${r.from}">${P.esc(P.entName(r.from))}</button> → <button type="button" data-id="${r.to}">${P.esc(P.entName(r.to))}</button>${pairBtn(r.from, r.to, `: ${P.esc(r.label)} <span class="c-how">· ${P.esc(P.unitLabel(P.unitById[r.cite], { short: true }))}</span>`)}</span></li>`).join("");
     const chordRows = meets ? web.chords(e.id).map((x) => `<li class="c-row"><span class="tie-swatch seen" style="--c:${P.TYPES[x.type].hex}"></span><span><button type="button" data-id="${x.from}">${P.esc(P.entName(x.from))}</button> → <button type="button" data-id="${x.to}">${P.esc(P.entName(x.to))}</button>${pairBtn(x.from, x.to, `: ${P.esc(x.label)}`)}</span></li>`).join("") : "";
     const steps = web.stepCount(e.id);
     const back = trail.length ? trail[trail.length - 1] : null;
@@ -391,6 +402,7 @@ function drawUnfolding() {
           `<button type="button" role="tab" id="c-tab-${t}" data-ct="${t}" aria-controls="c-pane-${t}" aria-selected="${storyView.tab === t}"${storyView.tab === t ? "" : ' tabindex="-1"'}>${t === "ties" ? "Ties" : "Story"}</button>`).join("")}</div>${followBtn(e.id)}</div>
         <div class="c-pane" id="c-pane-ties" role="tabpanel" aria-labelledby="c-tab-ties"${storyView.tab === "ties" ? "" : " hidden"}>` : ""}
         ${mind.length ? `<p class="c-also">On Wade’s mind</p>${mindRows(mind)}` : ""}
+        ${word && word.length ? `<p class="c-also">On their word</p><ul class="c-meets c-word">${wordRows}</ul>${!wordView.all && word.length > WORD_CLAMP ? `<button type="button" class="c-pmore c-wall">All ${word.length}</button>` : ""}` : ""}
         ${meets ? `<p class="c-also">In this chapter</p>${meetRows ? `<ul class="c-meets">${meetRows}</ul>` : `<p class="c-none">Not on the page with anyone in this chapter.</p>`}` : ""}
         ${chordRows ? `<p class="c-also">Between them</p><ul class="c-meets c-chords">${chordRows}</ul>` : ""}
         ${story ? "" : sum}
@@ -414,8 +426,11 @@ function drawUnfolding() {
     card.querySelector(".c-id").addEventListener("click", () => { if (narrow()) toggle(); });
     card.querySelectorAll("li button[data-id], .c-chip[data-id]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
     wirePairs(card);
+    wireSays(card);
     wireMind(card);
     wireTies(card);
+    const wall = card.querySelector(".c-wall");
+    if (wall) wall.addEventListener("click", (ev) => { ev.stopPropagation(); wordView.all = true; card.querySelectorAll(".c-word li[hidden]").forEach((li) => { li.hidden = false; }); wall.remove(); });
     if (story) { wireStory(card, e); if (storyView.tab === "story" && cardState === "open") storyInView(); }
     if (web.focused() === n) renderRest(web.ring().rest);
     const cs = card.querySelector(".c-step");
@@ -703,6 +718,19 @@ function drawUnfolding() {
   const PAIR_LATEST = 3;   // chapters shown before Earlier chapters (N)
   // the words after a name in a card's row: a button that opens the pair
   const pairBtn = (a, b, words) => `<button type="button" class="c-pair" data-pair="${a}+${b}" aria-label="${P.esc(`${P.entName(a)} and ${P.entName(b)}`)}: ${P.esc(words.replace(/<[^>]+>/g, "").replace(/^: /, ""))}">${words}</button>`;
+  // a tie's "says <name>" (According to whom, W.4): a button that lights what rests on that
+  // speaker's word, the picked name staying picked; any other way of knowing stays words
+  const howOf = (r) => {
+    if (r.basis === "said" && r.said_by) return ` <span class="c-sayw"><span class="c-how">· </span><button type="button" class="c-says" data-says="${P.esc(r.said_by)}" aria-pressed="${!!lens && lens.kind === "word" && lens.id === r.said_by}" aria-label="${P.esc(`Light what rests on ${whose(r.said_by)}`)}">${P.basisNote(r)}</button></span>`;
+    const how = P.basisNote(r);
+    return how ? ` <span class="c-how">· ${how}</span>` : "";
+  };
+  function wireSays(box) {
+    box.querySelectorAll("button[data-says]").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (!(lens && lens.kind === "word" && lens.id === b.dataset.says)) setLens({ kind: "word", id: b.dataset.says });
+    }));
+  }
   function wirePairs(box) {
     box.querySelectorAll("button[data-pair]").forEach((b) => b.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -761,8 +789,8 @@ function drawUnfolding() {
     const line = [n ? `<b>${n}</b> tie${n === 1 ? "" : "s"}` : "", m ? `<b>${m}</b> implied` : "",
       k ? `on the page together in <b>${k}</b> chapter${k === 1 ? "" : "s"}` : ""].filter(Boolean).map((t, i) => `<span>${i ? "· " : ""}${t}</span>`).join(" ");
     const tieRow = (r) => {
-      const how = P.basisNote(r), u = P.unitById[r.cite];
-      return `<li${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span>${P.esc(P.entName(r.from))} → ${P.esc(P.entName(r.to))}: ${P.esc(r.label)}${how ? ` <span class="c-how">· ${how}</span>` : ""}${u ? ` <span class="c-how">· ${P.esc(P.unitLabel(u, { short: true }))}</span>` : ""}</span></li>`;
+      const u = P.unitById[r.cite];
+      return `<li${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span>${P.esc(P.entName(r.from))} → ${P.esc(P.entName(r.to))}: ${P.esc(r.label)}${howOf(r)}${u ? ` <span class="c-how">· ${P.esc(P.unitLabel(u, { short: true }))}</span>` : ""}</span></li>`;
     };
     const meetBlock = (mt) => `<div class="c-pch"><p class="c-pch-h">${P.esc(P.unitLabel(P.units[mt.h], { short: true }))}</p><ul class="c-meets">${mt.rows.map((r) =>
       `<li><span class="tie-swatch seen" style="--c:${P.TYPES[r.type].hex}"></span><span>${P.esc(P.entName(r.from))} → ${P.esc(P.entName(r.to))}: ${P.esc(r.label)}</span></li>`).join("")}</ul></div>`;
@@ -803,6 +831,7 @@ function drawUnfolding() {
       if (first) { first.tabIndex = -1; first.focus({ preventScroll: true }); }
     });
     wireMind(card);
+    wireSays(card);
   }
   // #a+b opens that pair; an id the page doesn't know, or a pair nothing joins at the chapter
   // shown, picks the first name the page knows, as #id does
@@ -993,6 +1022,7 @@ function drawUnfolding() {
     if (!find.hidden && !find.contains(ev.target) && !findBtn.contains(ev.target)) setFind(false);
     if (!kin.hidden && !kin.contains(ev.target) && !kinBtn.contains(ev.target)) setKin(false);
     if (!threads.hidden && !threads.contains(ev.target) && !thrBtn.contains(ev.target)) setThreads(false);
+    if (!says.hidden && !says.contains(ev.target) && !saysBtn.contains(ev.target)) setSays(false);
   });
 
   // ------------------------------------------------------------ find a name
@@ -1133,6 +1163,9 @@ function drawUnfolding() {
       return { ids, pairs, with: meets };
     }
     if (lens.kind === "thread") return threadAt(lens.id, h);
+    // Who says (According to whom): the speaker lights; the map lights both ends of the said ties
+    // on their word, or on anyone's (word "*"), itself, among the names it draws
+    if (lens.kind === "word") return { ids: lens.id && P.entityById[lens.id] ? [lens.id] : [], word: lens.id || "*", name: lens.id ? P.entName(lens.id) : "" };
     if (lens.kind === "mind") {
       const x = mindEntry(lens.id, h);
       return x ? { ids: x.about, entry: x } : { ids: mindAt(h).flatMap((y) => y.about) };
@@ -1144,10 +1177,16 @@ function drawUnfolding() {
   const kinBtn = lensBtns.find((b) => b.dataset.lens === "kin"), kin = $("kin");
   const thrBtn = lensBtns.find((b) => b.dataset.lens === "thread"), threads = $("threads");
   const mindBtn = lensBtns.find((b) => b.dataset.lens === "mind");
-  const forWeb = (l) => (l ? { kind: lens.kind, ids: l.ids, ring: l.ring, pairs: l.pairs, with: l.with } : null);
+  const saysBtn = lensBtns.find((b) => b.dataset.lens === "word"), says = $("says");
+  const forWeb = (l) => (l ? { kind: lens.kind, ids: l.ids, ring: l.ring, pairs: l.pairs, with: l.with, word: l.word } : null);
+  // a speaker on record at h: a codex id or a voice (P.speakersAt); "Dalinar Kholin’s word", "the warcamps’ word"
+  const speakerAt = (id, h) => (id ? P.speakersAt(h).some((s) => s.id === id) : false);
+  const whose = (s) => { const n = P.entName(s); return `${n}’${/s$/.test(n) ? "" : "s"} word`; };
   function applyLens(o = {}) {
     // one entry that isn't on his mind at the chapter shown opens the plain lens
     if (lens && lens.kind === "mind" && lens.id && !mindEntry(lens.id, current)) { lens = { kind: "mind" }; setURL(); }
+    // and a speaker with nothing on their word yet at the chapter shown, everyone's word
+    if (lens && lens.kind === "word" && lens.id && !speakerAt(lens.id, current)) { lens = { kind: "word" }; setURL(); }
     const l = lensAt(current);
     // the entry card first, so the lens's fit leaves room for it
     if (!sel && !tracing) renderIdle();
@@ -1156,6 +1195,7 @@ function drawUnfolding() {
     kinBtn.querySelector(".t").textContent = lens && lens.kind === "kin" && l.name ? `Kin & crews: ${l.name.replace(/^The /, "")}` : "Kin & crews";
     thrBtn.querySelector(".t").textContent = lens && lens.kind === "thread" && l.name ? `Threads: ${l.name.replace(/^The /, "")}` : "Threads";
     mindBtn.textContent = lens && lens.kind === "mind" && l.entry ? `On Wade’s mind: ${l.entry.id}` : "On Wade’s mind";
+    saysBtn.querySelector(".t").textContent = lens && lens.kind === "word" ? (lens.id ? whose(lens.id) : "Everyone’s word") : "Who says";
     stage.classList.toggle("lensing", !!lens);
     // on a phone the row scrolls sideways: keep the chip that's on in view
     const on = lensBtns.find((b) => b.getAttribute("aria-pressed") === "true");
@@ -1170,7 +1210,7 @@ function drawUnfolding() {
     setURL();
     applyLens();
   }
-  function closeSheets() { setKin(false); setThreads(false); }
+  function closeSheets() { setKin(false); setThreads(false); setSays(false); }
   // a ▾ sheet opened while its own lens is on starts with a row that turns the lens off
   const offRow = (kind, label) => (lens && lens.kind === kind ? `<ul class="uf-off"><li><button type="button" data-off="1">${P.esc(`Turn ${label} off`)}</button></li></ul>` : "");
   function setKin(on) {
@@ -1178,6 +1218,7 @@ function drawUnfolding() {
     kinBtn.setAttribute("aria-expanded", String(on));
     if (!on) return;
     setThreads(false);
+    setSays(false);
     filters.hidden = true;
     fBtn.setAttribute("aria-expanded", "false");
     const lists = kinAt(current).filter(([, xs]) => xs.length);
@@ -1200,6 +1241,7 @@ function drawUnfolding() {
     thrBtn.setAttribute("aria-expanded", String(on));
     if (!on) return;
     setKin(false);
+    setSays(false);
     filters.hidden = true;
     fBtn.setAttribute("aria-expanded", "false");
     const ids = threadsAt(current);
@@ -1216,12 +1258,37 @@ function drawUnfolding() {
     const first = threads.querySelector("button[aria-pressed='true']") || threads.querySelector("button");
     if (first) first.focus({ preventScroll: true });
   }
+  // the Who says sheet: everyone's word, then each speaker on record at the chapter shown, codex
+  // names by name, then voices by name; never counted or ranked
+  function setSays(on) {
+    says.hidden = !on;
+    saysBtn.setAttribute("aria-expanded", String(on));
+    if (!on) return;
+    setKin(false);
+    setThreads(false);
+    filters.hidden = true;
+    fBtn.setAttribute("aria-expanded", "false");
+    const ss = P.speakersAt(current);
+    const picked = lens && lens.kind === "word" ? lens.id || "*" : null;
+    const btn = (k, words) => `<li><button type="button" data-k="${P.esc(k)}" aria-pressed="${k === picked}">${P.esc(words)}</button></li>`;
+    says.innerHTML = offRow("word", "Who says") + (ss.length ? `<ul>${btn("*", "Everyone’s word")}</ul><h2>On whose word</h2><ul class="cols">${ss.map((s) => btn(s.id, s.name)).join("")}</ul>`
+      : `<p>Nobody has said anything the page hasn't shown yet.</p>`);
+    says.querySelectorAll("button").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setSays(false);
+      setLens(b.dataset.off ? null : { kind: "word", id: b.dataset.k === "*" ? undefined : b.dataset.k });
+      saysBtn.focus();
+    }));
+    const first = says.querySelector("button[aria-pressed='true']") || says.querySelector("button");
+    if (first) first.focus({ preventScroll: true });
+  }
   lensBtns.forEach((b) => b.addEventListener("click", (ev) => {
     ev.stopPropagation();
     const k = b.dataset.lens;
     // a ▾ chip opens (or closes) its sheet, on or off; the sheet's first row turns the lens off
     if (k === "kin") { setKin(kin.hidden); return; }
     if (k === "thread") { setThreads(threads.hidden); return; }
+    if (k === "word") { setSays(says.hidden); return; }
     if (lens && lens.kind === k) { closeSheets(); setLens(null); return; }   // This chapter and On Wade's mind toggle
     closeSheets();
     setLens({ kind: k });
@@ -1231,6 +1298,8 @@ function drawUnfolding() {
   else if (lensQ.startsWith("mind:") && lensQ.length > 5) lens = { kind: "mind", id: lensQ.slice(5).toUpperCase() };
   else if (lensQ.startsWith("kin:") && lensQ.length > 4) lens = { kind: "kin", id: lensQ.slice(4) };
   else if (lensQ.startsWith("thread:") && lensQ.length > 7) lens = { kind: "thread", id: lensQ.slice(7) };
+  else if (lensQ === "word") lens = { kind: "word" };
+  else if (lensQ.startsWith("word:") && lensQ.length > 5) lens = { kind: "word", id: lensQ.slice(5) };
 
   // ------------------------------------------------------------ one more step (Ripples' second ring)
   const stepBtn = $("step");
@@ -1385,7 +1454,12 @@ function drawUnfolding() {
       return;
     }
     const c = web.visibleCounts(), lit = web.litCount();
-    $("counts").innerHTML = lens && !tracing && !pair && lit !== null ? `<b>${lit}</b> lit of <b>${c.nodes}</b> names` : `<b>${c.nodes}</b> names · <b>${c.links}</b> ties`;
+    // Who says names whose word is lit, and says so when said ties are switched off in the sheet
+    const saidOff = lens && lens.kind === "word" && !styles.querySelector('input[value="said"]').checked;
+    const onWord = lens && lens.kind === "word" ? (saidOff ? ` · said ties are hidden <button type="button" class="uf-said-on">Show them</button>` : ` · on ${P.esc(lens.id ? whose(lens.id) : "everyone’s word")}`) : "";
+    $("counts").innerHTML = lens && !tracing && !pair && lit !== null ? `<b>${lit}</b> lit of <b>${c.nodes}</b> names${onWord}` : `<b>${c.nodes}</b> names · <b>${c.links}</b> ties`;
+    const on = $("counts").querySelector(".uf-said-on");
+    if (on) on.addEventListener("click", (ev) => { ev.stopPropagation(); const i = styles.querySelector('input[value="said"]'); i.checked = true; i.dispatchEvent(new Event("change")); });
     $("caption").innerHTML = followChip() + describe(u);
     const kc = web.keyCounts();
     legend.querySelectorAll(".count").forEach((el, i) => { el.textContent = kc.types[Object.keys(P.TYPES)[i]]; });
@@ -1703,6 +1777,7 @@ function drawUnfolding() {
       if (!filters.hidden) closeFilters(true);
       else if (!kin.hidden) { setKin(false); kinBtn.focus(); }
       else if (!threads.hidden) { setThreads(false); thrBtn.focus(); }
+      else if (!says.hidden) { setSays(false); saysBtn.focus(); }
       else if (pair) closePair(false);
       else if (tracing) exitTrace(true);
       else web.select(null);
