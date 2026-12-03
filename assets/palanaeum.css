@@ -136,7 +136,38 @@ button { font: inherit; color: inherit; }
 .friend-banner { background: linear-gradient(90deg, rgba(240, 195, 106, 0.12), rgba(240, 195, 106, 0.04)); border-bottom: 1px solid rgba(240, 195, 106, 0.25); font-size: var(--step--1); }
 .friend-banner .wrap { padding-block: 0.55rem; display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .friend-banner b { font-weight: 700; color: var(--ink); }
-.friend-banner button { color: var(--sphere); background: none; border: 0; cursor: pointer; text-decoration: underline; padding: 0; }
+.friend-banner button { color: var(--sphere); background: none; border: 0; cursor: pointer; text-decoration: underline; padding: 0; font: inherit; }
+.friend-banner .wrap + .wrap { padding-top: 0; }
+.fb-btns { display: inline-flex; gap: 1rem; flex-wrap: wrap; }
+/* Copy a link at this bookmark, under the bookmark's select */
+.bp-copy {
+  display: block; width: 100%; margin-top: 0.6rem; padding: 0.55rem 0.7rem; border-radius: 10px; cursor: pointer; font: inherit; font-size: var(--step--1);
+  color: var(--sphere); background: rgba(216, 236, 255, 0.05); border: 1px solid rgba(216, 236, 255, 0.18); text-align: center;
+}
+.bp-copy:hover { background: rgba(216, 236, 255, 0.09); }
+.bp-link { display: block; width: 100%; margin-top: 0.5rem; font: inherit; font-size: var(--step--2); color: var(--parchment); background: var(--deep); border: 1px solid var(--rule); border-radius: 8px; padding: 0.45rem 0.6rem; }
+.bp-link[hidden] { display: none; }
+
+/* the question, "How far have you read?": asked once per browser, before a page that asks draws */
+.ask { position: fixed; inset: 0; z-index: 95; background: rgba(6, 9, 14, 0.5); animation: ask-in .3s var(--ease-out); }
+/* centred on the page's stage (or the window) */
+.ask-box {
+  position: absolute; left: 0; right: 0; top: var(--ask-top, 0px); height: var(--ask-h, 100%); box-sizing: border-box; padding: 1rem;
+  display: flex; align-items: center; justify-content: center;
+}
+@keyframes ask-in { from { opacity: 0; } }
+.ask-panel {
+  width: min(26rem, 100%); max-height: 100%; overflow: auto; box-sizing: border-box; padding: 1.35rem 1.35rem 1.25rem;
+  background: radial-gradient(90% 60% at 50% 0%, #1f2e44, #121a25 70%); border: 1px solid var(--rule); border-radius: 22px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6); animation: pop-in .3s var(--ease-out);
+}
+.ask-panel h2 { font-family: var(--display); font-weight: 400; font-size: 1.6rem; margin: 0 0 0.5rem; color: var(--parchment); }
+.ask-panel p { color: var(--dusk); font-size: var(--step--1); margin: 0 0 1rem; line-height: 1.5; }
+.ask-panel .friend-select.want { border-color: var(--sphere); box-shadow: 0 0 0 2px rgba(216, 236, 255, 0.25); }
+.ask-btns { display: grid; gap: 0.6rem; margin-top: 1rem; }
+.ask-btns .cta { justify-content: center; }
+/* until it's answered, a page that asks shows its header and its tabs and nothing else */
+.asking .uf-dock, .asking .uf-panel, .asking .uf-at, .asking .uf-counts { visibility: hidden; }
 
 /* the phone menu */
 .menu-sheet {

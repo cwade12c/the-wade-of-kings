@@ -67,6 +67,14 @@
   };
   const FRIEND_KEY = "palanaeum.friend";
   const SEEN_KEY = "palanaeum.seen";
+  // Your chapter (playbooks/unfolding/your-chapter.md): the question is asked once per browser
+  // (ASKED_KEY, kept once answered); the bookmark a reader had before moving it forward
+  // (PREV_KEY, New since's "my last bookmark"); and, in the tab's session storage, a link's
+  // earlier chapter held for this visit (HOLD_KEY) and a later link's chapter, offered (OFFER_KEY).
+  const ASKED_KEY = "palanaeum.asked";
+  const PREV_KEY = "palanaeum.friend.prev";
+  const HOLD_KEY = "palanaeum.hold";
+  const OFFER_KEY = "palanaeum.offer";
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const units = DATA ? DATA.units : [];
@@ -78,22 +86,78 @@
   const povFirst = {};
   units.forEach((u) => u.pov.forEach((id) => { if (!(id in povFirst)) povFirst[id] = u.h; }));
 
-  // A shareable link like ?upto=wok:8 puts a friend's bookmark in place.
+  const store = {
+    get: (k, s = localStorage) => { try { return s.getItem(k); } catch (e) { return null; } },
+    set: (k, v, s = localStorage) => { try { s.setItem(k, v); } catch (e) { /* storage off: the visit still works */ } },
+    del: (k, s = localStorage) => { try { s.removeItem(k); } catch (e) { /* as above */ } },
+  };
+  const ses = (() => { try { return sessionStorage; } catch (e) { return localStorage; } })();
+  // a unit's place from a stored string: a whole number from 0; for a bookmark, below Wade's
+  const asH = (v, below = Infinity) => { if (v === null) return null; const n = Number(v); return Number.isInteger(n) && n >= 0 && n < below ? n : null; };
+  // what's stored as the reader's own bookmark (a unit at or past Wade's is "everything")
+  const storedH = () => asH(store.get(FRIEND_KEY));
+  const ownH = () => asH(store.get(FRIEND_KEY), H);
+  const holdH = () => asH(store.get(HOLD_KEY, ses), H);
+  const offerH = () => asH(store.get(OFFER_KEY, ses), H + 1);
+
+  // A link like ?upto=wok:8 never moves a bookmark forward: the page shows the earlier of the
+  // link's unit and the reader's own bookmark, and storage changes only when the reader chooses.
+  // A browser with nothing stored that hasn't been asked takes the link's unit as its bookmark
+  // (a link at Wade's bookmark stores that unit, so the reader stays there once he reads on). A
+  // link before the reader's bookmark is held for this visit (the tab's session storage); one
+  // after it is offered. A unit the data doesn't hold is ignored.
   (function fromLink() {
     const upto = new URLSearchParams(location.search).get("upto");
     if (!upto || !DATA) return;
     const u = DATA.units.find((x) => x.id === upto.toLowerCase());
-    if (u && u.h < DATA.meta.horizon.h) localStorage.setItem("palanaeum.friend", String(u.h));
-    else if (u) localStorage.removeItem("palanaeum.friend");
+    if (!u) return;
+    store.del(HOLD_KEY, ses);
+    store.del(OFFER_KEY, ses);
+    const own = storedH();
+    if (own === null && store.get(ASKED_KEY) === null) { store.set(FRIEND_KEY, String(u.h)); return; }
+    const mine = own === null ? H : Math.min(own, H);
+    if (u.h < mine) store.set(HOLD_KEY, String(u.h), ses);
+    else if (u.h > mine) store.set(OFFER_KEY, String(u.h), ses);
   })();
 
+  // The bookmark the page shows: the reader's own, or a link's earlier one held for this visit,
+  // whichever is earlier; null is everything up to Wade's.
   function friendH() {
-    const v = localStorage.getItem(FRIEND_KEY);
-    if (v === null) return null;
-    const n = Number(v);
-    return Number.isInteger(n) && n >= 0 && n < H ? n : null;
+    const own = ownH(), hold = holdH();
+    return hold === null ? own : own === null ? hold : Math.min(own, hold);
   }
   const limit = () => (friendH() ?? H);
+  // The one way a reader's choice is stored (h null: everything up to Wade's). A bookmark that
+  // moves forward leaves the one it had as PREV_KEY. Any choice answers the question for good,
+  // and ends what a link held or offered this visit.
+  function setBookmark(h) {
+    const was = ownH(), to = h === null ? H : h;
+    if (was !== null && to > was) store.set(PREV_KEY, String(was));
+    if (h === null) store.del(FRIEND_KEY); else store.set(FRIEND_KEY, String(h));
+    store.set(ASKED_KEY, "1");
+    store.del(HOLD_KEY, ses);
+    store.del(OFFER_KEY, ses);
+  }
+  // the address without its upto, so a reload doesn't bring the link's choice back
+  function dropUpto() {
+    const q = new URLSearchParams(location.search);
+    if (!q.has("upto")) return;
+    q.delete("upto");
+    const s = q.toString().replace(/%3A/gi, ":");
+    history.replaceState(history.state, "", `${location.pathname}${s ? `?${s}` : ""}${location.hash}`);
+  }
+  // This page's address at the bookmark shown (everything: Wade's current unit, so the link
+  // holds its place after he reads on), with everything else in it kept.
+  function linkHere() {
+    const q = new URLSearchParams(location.search);
+    q.delete("upto");
+    q.append("upto", units[limit()].id);
+    return `${location.origin === "null" ? location.protocol + "//" : location.origin}${location.pathname}?${q.toString().replace(/%3A/gi, ":")}${location.hash}`;
+  }
+  // a page asks once per browser: never after an answer, never with a bookmark stored (one set
+  // before the question existed included), and never when a link has just set one
+  let asking = false;
+  const needsAsk = () => !!DATA && store.get(ASKED_KEY) === null && store.get(FRIEND_KEY) === null;
   const isPov = (id, h = limit()) => povFirst[id] !== undefined && povFirst[id] <= h;
   const summaryOf = (e, h = limit()) => (e.sh === undefined || e.sh <= h ? e.summary : "");
   const visible = (h) => h === null || h === undefined || h <= limit();
@@ -193,26 +257,80 @@
   const sectionCount = (s, h = limit()) => (s ? s.items.filter((it) => visibleAt(it.h, h)).length : 0);
 
   // ------------------------------------------------------------ chrome
+  // While the question is up nobody has said how far they've read, so the chrome names units
+  // without their titles.
+  const plainLabel = (u) => (asking ? u.label : unitLabel(u));
   function bookmarkLine() {
     const hz = DATA.meta.horizon, u = unitById[hz.id], f = friendH();
     if (f !== null) return `You're at <b>${esc(unitLabel(units[f]))}</b>. Wade is at ${esc(u.label)}.`;
-    return `Wade is at <b>${esc(unitLabel(u))}</b>${hz.reading ? `, ${hz.reading.pct}% into the next` : ""}.`;
+    return `Wade is at <b>${esc(plainLabel(u))}</b>${hz.reading ? `, ${hz.reading.pct}% into the next` : ""}.`;
   }
 
   function friendSelect(id) {
     // a friend sees titles only up to their own bookmark; past it, just the chapter label
     const f = friendH();
     const options = units.slice(0, -1).map((u) =>
-      `<option value="${u.h}"${f === u.h ? " selected" : ""}>${esc(f === null || u.h <= f ? unitLabel(u) : u.label)}</option>`).join("");
+      `<option value="${u.h}"${f === u.h ? " selected" : ""}>${esc((f === null && !asking) || (f !== null && u.h <= f) ? unitLabel(u) : u.label)}</option>`).join("");
     return `<select id="${id}" class="friend-select" aria-label="Your bookmark">
       <option value="">Caught up with Wade</option>${options}</select>`;
   }
   function wireFriend(sel) {
     sel.addEventListener("change", (e) => {
-      if (e.target.value === "") localStorage.removeItem(FRIEND_KEY);
-      else localStorage.setItem(FRIEND_KEY, e.target.value);
+      setBookmark(e.target.value === "" ? null : Number(e.target.value));
+      dropUpto();
       location.reload();
     });
+  }
+  // Copy a link at this bookmark: "Copied" for two seconds, or, where the browser won't copy,
+  // the link in a field, selected.
+  const copyBtn = () => `<button type="button" class="bp-copy">Copy a link at this bookmark</button><input class="bp-link" type="text" readonly hidden aria-label="A link at this bookmark">`;
+  function wireCopy(box) {
+    const b = box.querySelector(".bp-copy"), field = box.querySelector(".bp-link");
+    const show = (url) => { field.value = url; field.hidden = false; field.focus(); field.select(); };
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const url = linkHere();
+      const done = () => { b.textContent = "Copied"; clearTimeout(b.t); b.t = setTimeout(() => { b.textContent = "Copy a link at this bookmark"; }, 2000); };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(done, () => show(url));
+      else show(url);
+    });
+  }
+
+  // the banner: the reader's own bookmark, a link's earlier chapter held for this visit, or a
+  // later link's chapter offered. Units are named by number, not title.
+  function banner() {
+    const f = friendH(), own = ownH(), hold = holdH(), offer = offerH();
+    const rows = [];
+    if (hold !== null && hold === f) {
+      rows.push(`<div class="wrap"><span>Showing this link's chapter, <b>${esc(units[hold].label)}</b>.${own !== null ? ` Your bookmark is ${esc(units[own].label)}.` : ""}</span>
+        <span class="fb-btns"><button type="button" data-act="back">${own !== null ? "Back to mine" : "Back to everything"}</button></span></div>`);
+    } else if (f !== null) {
+      rows.push(`<div class="wrap"><span>Friend mode: showing only what's established by <b>${esc(unitLabel(units[f]))}</b>, your bookmark.</span>
+        <span class="fb-btns"><button type="button" data-act="all">Show everything up to Wade's bookmark</button></span></div>`);
+    }
+    if (offer !== null && own !== null && offer > own) {
+      rows.push(`<div class="wrap fb-offer"><span>This link was made at ${esc(units[offer].label)}. Your bookmark is ${esc(units[own].label)}.</span>
+        <span class="fb-btns"><button type="button" data-act="keep">Keep mine</button><button type="button" data-act="move">Move to ${esc(units[offer].label)}</button></span></div>`);
+    }
+    if (!rows.length) return null;
+    const b = document.createElement("div");
+    b.className = "friend-banner";
+    b.innerHTML = rows.join("");
+    b.addEventListener("click", (ev) => {
+      const act = ev.target.closest("[data-act]");
+      if (!act) return;
+      const a = act.dataset.act;
+      if (a === "all") { setBookmark(null); dropUpto(); location.reload(); }
+      if (a === "back") { store.del(HOLD_KEY, ses); dropUpto(); location.reload(); }
+      if (a === "move") { setBookmark(offer); dropUpto(); location.reload(); }
+      if (a === "keep") {
+        store.del(OFFER_KEY, ses);
+        dropUpto();
+        act.closest(".fb-offer").remove();
+        if (!b.children.length) b.remove();
+      }
+    });
+    return b;
   }
 
   function header() {
@@ -236,10 +354,11 @@
       <div class="bookmark-pop" role="dialog" aria-label="Your bookmark" hidden>
         <p class="bp-line">${bookmarkLine()}</p>
         <label class="bp-label" for="friend-select">Reading along? Set your own bookmark and everything past it stays hidden.</label>
-        ${friendSelect("friend-select")}
+        ${friendSelect("friend-select")}${copyBtn()}
       </div>`;
     document.body.prepend(el);
     wireFriend(el.querySelector("#friend-select"));
+    wireCopy(el.querySelector(".bookmark-pop"));
 
     const pop = el.querySelector(".bookmark-pop"), bmb = el.querySelector(".bookmark-btn");
     const closePop = () => { pop.hidden = true; bmb.setAttribute("aria-expanded", "false"); };
@@ -266,10 +385,11 @@
         `<a href="${root}${href}"${href === here ? ' aria-current="page"' : ""} style="--i:${i}">
           <span class="menu-ico">${icon(ic)}</span><span class="menu-txt"><b>${label}</b><span>${desc}</span></span></a>`).join("")}</nav>
       <div class="menu-bookmark"><p class="bp-line">${bookmarkLine()}</p>
-        <label class="bp-label" for="friend-select-m">Reading along? Set your bookmark:</label>${friendSelect("friend-select-m")}</div>
+        <label class="bp-label" for="friend-select-m">Reading along? Set your bookmark:</label>${friendSelect("friend-select-m")}${copyBtn()}</div>
     </div>`;
     document.body.append(menu);
     wireFriend(menu.querySelector("#friend-select-m"));
+    wireCopy(menu.querySelector(".menu-bookmark"));
     const mb = el.querySelector(".menu-btn");
     const openMenu = () => {
       menu.hidden = false; document.documentElement.classList.add("locked");
@@ -285,16 +405,10 @@
     mb.addEventListener("click", openMenu);
     menu.querySelector(".menu-close").addEventListener("click", closeMenu);
     menu.addEventListener("click", (ev) => { if (ev.target === menu) closeMenu(); });
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !menu.hidden) closeMenu(); });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !menu.hidden && menu.isConnected) closeMenu(); });
 
-    if (f !== null) {
-      const b = document.createElement("div");
-      b.className = "friend-banner";
-      b.innerHTML = `<div class="wrap"><span>Friend mode: showing only what's established by <b>${esc(unitLabel(units[f]))}</b>, your bookmark.</span>
-        <button type="button">Show everything up to Wade's bookmark</button></div>`;
-      b.querySelector("button").addEventListener("click", () => { localStorage.removeItem(FRIEND_KEY); location.reload(); });
-      el.after(b);
-    }
+    const b = banner();
+    if (b) el.after(b);
   }
 
   function footer() {
@@ -303,9 +417,84 @@
     el.className = "site-foot";
     el.innerHTML = `<div class="wrap">
       <div class="meta"><nav class="foot-nav" aria-label="Pages">${NAV.map(([href, label]) => `<a href="${root}${href}">${label}</a>`).join("")}</nav>
-        Spoilers through ${esc(hz.book)}, ${esc(friendH() === null ? unitLabel(unitById[hz.id]) : unitById[hz.id].label)}.<br>
+        Spoilers through ${esc(hz.book)}, ${esc(friendH() === null && !asking ? unitLabel(unitById[hz.id]) : unitById[hz.id].label)}.<br>
         Kept by Wade's ardent in the Palanaeum. <a href="${root}feed.xml">Follow the feed</a></div></div>`;
     document.body.append(el);
+  }
+  // the header, the menu, the banner and the footer, drawn again for a new answer
+  function chrome() {
+    document.querySelectorAll("body > .site-head, body > .friend-banner, body > .menu-sheet, body > .site-foot").forEach((n) => n.remove());
+    header();
+    footer();
+  }
+
+  // ------------------------------------------------------------ the question
+  // P.askFirst(draw): a page that turns the question on calls this before it draws anything.
+  // When the browser hasn't been asked (and holds no bookmark), the page shows its header and a
+  // dialog, "How far have you read?", and draws only once it's answered, with no reload. It
+  // closes only on one of its two answers; focus stays inside it. opts.host: the element it's
+  // centred on (the page's stage), else the window. The call is all a page needs to turn the
+  // question on; data-ask on its body also keeps titles out of the chrome before the call.
+  function askFirst(draw, opts = {}) {
+    if (!needsAsk()) { draw(); return; }
+    if (!asking) { asking = true; document.body.classList.add("asking"); chrome(); }
+    const hz = unitById[DATA.meta.horizon.id];
+    const el = document.createElement("div");
+    el.className = "ask";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    el.setAttribute("aria-labelledby", "ask-h");
+    el.setAttribute("aria-describedby", "ask-p");
+    el.innerHTML = `<div class="ask-box"><div class="ask-panel">
+      <h2 id="ask-h">How far have you read?</h2>
+      <p id="ask-p">This map follows one first read of ${esc(DATA.meta.horizon.book)}, and it has reached ${esc(hz.label)}. Set your own bookmark and nothing past it shows, here or on any page.</p>
+      <label class="bp-label" for="ask-sel">Your bookmark</label>
+      <select id="ask-sel" class="friend-select"><option value="" selected disabled>Choose a chapter</option>${units.slice(0, -1).map((u) => `<option value="${u.h}">${esc(u.label)}</option>`).join("")}</select>
+      <div class="ask-btns"><button type="button" class="cta ghost" id="ask-set">Set my bookmark</button>
+        <button type="button" class="cta" id="ask-all">Show everything up to ${esc(hz.label)}</button></div>
+    </div></div>`;
+    const place = () => {
+      if (!opts.host) return;
+      const r = opts.host.getBoundingClientRect();
+      el.style.setProperty("--ask-top", `${Math.max(0, r.top)}px`);
+      el.style.setProperty("--ask-h", `${Math.min(innerHeight, r.bottom) - Math.max(0, r.top)}px`);
+    };
+    const others = [...document.body.children];
+    others.forEach((n) => { n.inert = true; });
+    document.body.append(el);
+    place();
+    addEventListener("resize", place);
+    const sel = el.querySelector("#ask-sel"), set = el.querySelector("#ask-set"), all = el.querySelector("#ask-all");
+    const stops = [sel, set, all];
+    const onKey = (ev) => {
+      if (ev.key === "Escape") { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      if (ev.key !== "Tab") return;
+      const i = stops.indexOf(document.activeElement);
+      ev.preventDefault();
+      stops[(i + (ev.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+    };
+    const hold = (ev) => { if (!el.contains(ev.target)) all.focus(); };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("focusin", hold);
+    sel.addEventListener("change", () => sel.classList.remove("want"));
+    const answer = (h) => {
+      setBookmark(h);
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("focusin", hold);
+      removeEventListener("resize", place);
+      el.remove();
+      others.forEach((n) => { n.inert = false; });
+      asking = false;
+      document.body.classList.remove("asking");
+      chrome();
+      draw();
+    };
+    set.addEventListener("click", () => {
+      if (sel.value === "") { sel.classList.add("want"); sel.focus(); return; }
+      answer(Number(sel.value));
+    });
+    all.addEventListener("click", () => answer(null));
+    all.focus({ preventScroll: true });
   }
 
   function markNew() {
@@ -516,7 +705,7 @@
 
   window.P = {
     data: DATA, esc, units, unitById, entities, entityById, H, TYPES, FOLDERS, FOLDER_COLOR, NAV, icon,
-    friendH, limit, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
+    friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
     BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf,
@@ -526,6 +715,9 @@
     document.body.insertAdjacentHTML("afterbegin", "<p class='wrap'>The site's data is missing; run <code>./ardent build</code>.</p>");
     return;
   }
+  // a page that asks (data-ask on its body, and P.askFirst before it draws) has its chrome drawn
+  // without titles from the start, so nothing flashes before the question
+  if (document.body.dataset.ask !== undefined && needsAsk()) { asking = true; document.body.classList.add("asking"); }
   header();
   footer();
   document.addEventListener("DOMContentLoaded", markNew);

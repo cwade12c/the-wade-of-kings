@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css">
+<link rel="stylesheet" href="assets/palanaeum.css?v=ask">
 </head>
-<body data-page="unfolding">
+<body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
   <div class="uf-stage" id="stage">
     <div class="uf-motes" id="motes" aria-hidden="true"></div>
@@ -103,13 +103,30 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js"></script>
+<script src="assets/palanaeum.js?v=ask"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
-<script src="assets/web.js"></script>
+<script src="assets/web.js?v=ask"></script>
 <script src="assets/lines.js"></script>
 <script>
+// Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
+// is asked first, and the page draws once it's answered. A friend's map was drawn ahead too, one
+// file per unit (data/layouts/<unit>.js); it's fetched before the first draw, and if it's missing
+// or fails, the map is worked out here, as before.
 (function () {
+  if (new URLSearchParams(location.search).get("tab") === "lines") {   // the tab asked for shows behind the question
+    document.querySelectorAll(".uf-tabs [role='tab']").forEach((b) => { const yes = b.dataset.tab === "lines"; b.setAttribute("aria-selected", String(yes)); b.tabIndex = yes ? 0 : -1; });
+  }
+  P.askFirst(() => {
+    const f = P.friendH();
+    if (f === null) { drawUnfolding(); return; }
+    const s = document.createElement("script");
+    s.src = `data/layouts/${P.unitAnchor(P.units[f].id)}.js`;
+    s.onload = s.onerror = () => drawUnfolding();
+    document.head.append(s);
+  }, { host: document.getElementById("stage") });
+})();
+function drawUnfolding() {
   "use strict";
   const $ = (id) => document.getElementById(id);
   const card = $("card"), storm = $("storm"), plate = $("plate");
@@ -137,8 +154,10 @@
   const narrow = () => matchMedia("(max-width: 760px)").matches;
   const stage = $("stage");
   // a friend's banner takes room too: the map and dock still fit the screen
+  // (Keep mine can take a row away from it)
   const banner = document.querySelector(".friend-banner");
-  if (banner) stage.style.setProperty("--banner-h", `${banner.offsetHeight}px`);
+  const bannerH = () => stage.style.setProperty("--banner-h", `${banner.isConnected ? banner.offsetHeight : 0}px`);
+  if (banner) { bannerH(); if (window.ResizeObserver) new ResizeObserver(bannerH).observe(banner); }
   // The Cast opens by default; ?view=everyone opens Everything. ?spacing=spacious|compact sets the
   // spacing of the view it opens on (the renderer ignores anything else). Nothing is remembered
   // between visits.
@@ -1134,7 +1153,7 @@
     if (tab === "web" && web) { if (web.has(h)) web.select(h); } else pendingPick = h;
   });
   if (new URLSearchParams(location.search).has("play")) setTimeout(start, 500);
-})();
+}
 </script>
 </body>
 </html>

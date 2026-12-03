@@ -54,6 +54,7 @@
   const SUB_PX = 10.5;        // on-screen size of a tie's label under a name, in focus
   const TERR_PX = 9.5;        // on-screen size of a territory's name
   const AREA = 760000;        // layout room, the density that reads well on a desktop
+  const SHAPES = { tall: 0.6, wide: 1.9 };   // the page's two map shapes (tools/layout/layout.mjs draws the same)
   const BOOST_AT = 0.9;       // zoomed out past this, spheres and lines stop shrinking…
   const BOOST_MAX = 1.8;      // …until they're this much larger than drawn
   const CAP = 1.4;            // zoomed in past this, they stop growing: zoom only spreads
@@ -136,11 +137,15 @@
     // ------------------------------------------------------------ layouts, shaped to the box
     // Every screen gets the same room per name, shaped to the box: tall on a phone, wide on a
     // monitor. The maps drawn ahead of time come in those two shapes; they're used only on the
-    // page, for Wade's own bookmark, and only if they place everyone drawn.
+    // page, and only if they place everyone drawn: Wade's (data/layout.js) for his bookmark, and
+    // for a friend the one worked out from their own unit's data alone (data/layouts/<unit>.js,
+    // which the page fetches first), never Wade's cut down. On the page a map worked out live
+    // takes the same two shapes, so it's the same map with the file or without it.
     const box0 = el.getBoundingClientRect();
-    const ahead = page && P.friendH() === null && window.PALANAEUM_LAYOUT && window.PALANAEUM_LAYOUT.horizon === lim
-      ? window.PALANAEUM_LAYOUT[(box0.height || 680) > (box0.width || 1000) ? "tall" : "wide"] : null;
-    const aspect = ahead ? ahead.aspect : Math.max(0.6, Math.min(1.9, (box0.width || 1000) / (box0.height || 680)));
+    const shape = (box0.height || 680) > (box0.width || 1000) ? "tall" : "wide";
+    const src = !page ? null : P.friendH() === null ? window.PALANAEUM_LAYOUT : window.PALANAEUM_FRIEND_LAYOUT;
+    const ahead = src && src.horizon === lim ? src[shape] : null;
+    const aspect = ahead ? ahead.aspect : page ? SHAPES[shape] : Math.max(0.6, Math.min(1.9, (box0.width || 1000) / (box0.height || 680)));
     const W = Math.sqrt(AREA * aspect), HGT = Math.sqrt(AREA / aspect);
     const layouts = {};
     function layout(name) {   // read from the drawn-ahead map, else worked out the first time it's needed
