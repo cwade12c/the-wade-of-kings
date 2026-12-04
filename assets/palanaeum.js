@@ -574,6 +574,27 @@
       <text y="${ini.length > 1 ? 9 : 10}" text-anchor="middle" font-size="${ini.length > 1 ? 27 : 32}">${esc(ini)}</text></svg>`;
   }
 
+  // ------------------------------------------------------------ faces from the page (V.4)
+  // A person's portrait at chapter h: their latest painted one due at or before the earlier of h
+  // and the reader's bookmark, or null before their first. `painted` (the due units with a file
+  // in assets/faces/) is in the data only while site.toml's `portraits` is on, so with it off
+  // this is always null and no page ever asks for a portrait.
+  function faceAt(id, h) {
+    const e = entityById[id], hs = DATA.meta.portraits && e && e.painted;
+    if (!hs) return null;
+    const lim = Math.min(h, limit());
+    let at = null;
+    for (const x of hs) if (x <= lim) at = x;
+    return at === null ? null : { h: at, src: `${root}assets/faces/${id}-${units[at].id.replace(/:/g, "-")}.webp` };
+  }
+  // a round portrait (a card's head), or "" when there's none, so the caller keeps its sigil
+  function portrait(e, opts = {}) {
+    const h = opts.h ?? limit(), f = faceAt(e.id, h);
+    if (!f) return "";
+    const size = opts.size || 64;
+    return `<img class="face${isPov(e.id, h) ? " lit" : ""}" src="${esc(f.src)}" width="${size}" height="${size}" alt="" decoding="async" style="--c:${entColor(e, h)}">`;
+  }
+
   // ------------------------------------------------------------ the profile of a codex entry
   // Stated ties first; with { implied: true }, then the family ties that follow from them.
   const tiesOf = (id, h, opts = {}) => DATA.relations.concat(opts.implied ? DATA.implied || [] : [])
@@ -928,7 +949,7 @@
     data: DATA, esc, units, unitById, entities, entityById, H, TYPES, FOLDERS, FOLDER_COLOR, NAV, icon,
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
-    povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
+    povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, faceAt, portrait, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
     BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt, mindAt, mindMarks, mindPins, pinOf,
   };
 

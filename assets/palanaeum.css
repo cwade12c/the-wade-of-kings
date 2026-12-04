@@ -1824,3 +1824,37 @@ blockquote.wade.hide { display: none; }
 .ln-arrow svg { width: 13px; height: 13px; }
 .ln-arrow:hover i { transform: scale(1.12); }
 .ln-arrow:focus-visible i { outline: 2px solid var(--sphere); outline-offset: 2px; }
+
+/* Faces from the page (V.4): a portrait in a card's head, round, rimmed in the name's colour */
+.face { display: block; border-radius: 50%; object-fit: cover; background: #0b1017; border: 1.5px solid color-mix(in srgb, var(--c) 75%, transparent); }
+.face.lit { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
+/* the column stays the portrait's width; its two short lines may reach a few px into the gaps */
+.uf-card .c-face { margin: 0; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 0.25rem; align-self: start; }
+.uf-card .c-face figcaption { font-size: 0.58rem; line-height: 1.2; color: var(--dusk); text-align: center; white-space: nowrap; }
+.uf-card .c-pface { width: auto; }
+.uf-card .c-pface .c-psig > * + * { margin-left: -10px; }
+.uf-credit { font-size: var(--step--1); color: var(--dusk); }
+/* A head with a portrait keeps the name beside it and lets the chips and counts run the card's
+   width beneath, so the portrait costs a little height rather than the name's room. */
+.uf-card .c-top:has(> .c-face) { row-gap: 0.1rem; align-items: start; }
+.uf-card .c-top:has(> .c-face) > .c-id { display: contents; }
+.uf-card .c-top:has(> .c-face) > .c-face { grid-column: -4 / -3; grid-row: 1 / span 2; }
+.uf-card .c-top:has(> .c-face) > .c-id > p:first-child { grid-column: -3 / -2; grid-row: 1; align-self: end; }
+.uf-card .c-top:has(> .c-face) > .c-id > h2 { grid-column: -3 / -1; grid-row: 2; align-self: start; }
+.uf-card .c-top:has(> .c-face) > .c-id > .c-chips { grid-column: -4 / -1; grid-row: 3; margin-top: 0.4rem; }
+.uf-card .c-top:has(> .c-face) > .c-id > .c-line { grid-column: -4 / -1; grid-row: 4; margin: 0.2rem 0 0; }
+.uf-card .c-top:has(> .c-face) > .c-btns { grid-column: -2 / -1; grid-row: 1; }
+/* wider, Back runs across the head's first row, so the rest moves down one */
+@media (min-width: 761px) {
+  .uf-card .c-top.has-back:has(> .c-face) > .c-face { grid-row: 2 / span 2; }
+  .uf-card .c-top.has-back:has(> .c-face) > .c-id > p:first-child { grid-row: 2; }
+  .uf-card .c-top.has-back:has(> .c-face) > .c-id > h2 { grid-row: 3; }
+  .uf-card .c-top.has-back:has(> .c-face) > .c-id > .c-chips { grid-row: 4; }
+  .uf-card .c-top.has-back:has(> .c-face) > .c-id > .c-line { grid-row: 5; }
+  .uf-card .c-top.has-back:has(> .c-face) > .c-btns { grid-row: 2; }
+  .uf-card .c-top.has-back:has(> .c-face) > .c-back { margin-bottom: 0.25rem; }
+}
+/* on a phone, Back is the head's first column */
+@media (max-width: 760px) {
+  .uf-card .c-top:has(> .c-face) > .c-back { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+}

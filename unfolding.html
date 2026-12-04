@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=tree">
+<link rel="stylesheet" href="assets/palanaeum.css?v=faces">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -73,6 +73,7 @@
           <summary>More about reading the web</summary>
           <p>Lit, glowing spheres are viewpoint characters; squares are groups. In The Cast, a group's members share a dotted territory, each pair shares one line, spheres grow with how often the book has named someone, and more names appear as you zoom in. Arrows mark command, dots support, bars hostility; faint gold lines are family ties that follow from the others. Pick anyone, or find them by name, to see all their ties.</p>
           <p>Lenses light some names and fade the rest, and nobody moves: this chapter's cast, everyone on stage in the chapters told through one viewpoint's eyes, a family or crew, whoever Wade's open questions and predictions are about, or what's new since a chapter you choose. Picking anyone still shows all their ties; under This chapter, the ones the chapter doesn’t show fade, and those they’re on the page with are labelled with what passed between them. From a name's card, trace the chain of ties to anyone else.</p>
+          <p class="uf-credit" id="face-credit" hidden></p>
         </details>
       </div>
       </div>
@@ -130,7 +131,7 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js?v=mindmap"></script>
+<script src="assets/palanaeum.js?v=faces"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
 <script src="assets/web-tree.js"></script>
@@ -161,6 +162,8 @@ function drawUnfolding() {
   const shownUnits = P.units.filter((u) => P.visible(u.h));
   const LIM = P.limit();
   const partsSheet = $("parts");
+  // Faces: the portraits' credit, under More about reading the web, only while they're on
+  if (P.data.meta.portraits && P.data.meta.portraits.credit) { $("face-credit").textContent = P.data.meta.portraits.credit; $("face-credit").hidden = false; }
   let current = LIM, sel = null;
   let lens = null;      // { kind: "chapter" | "thread" | "kin" | "mind" | "word" | "since" | "place", id } while a lens is on (mind's id: one entry; word's: a speaker)
   let tracing = null;   // { a, b, res, i, back } while a path is traced
@@ -370,6 +373,21 @@ function drawUnfolding() {
     sheetState(card, st);
     if (st === "open") clampRest();
   }
+  // Faces, V.4: the head's portrait as of the chapter shown (never past the reader's bookmark), with
+  // its line; a person with none keeps today's sigil. With site.toml's `portraits` off there's none.
+  const faceLine = (f) => `from the pages, as of ${P.esc(P.units[f.h].short)}`;
+  function faceHead(e) {
+    const f = P.faceAt(e.id, current);
+    return f ? `<figure class="c-face" title="${faceLine(f)}">${P.portrait(e, { size: 64, h: current })}<figcaption>from the pages,<br>as of ${P.esc(P.units[f.h].short)}</figcaption></figure>`
+      : P.sigil(e, { size: 46, h: current });
+  }
+  // Between two names: both portraits at one size, only when both have one; else both sigils
+  function pairFaces(x, y) {
+    const fx = P.faceAt(x, current), fy = P.faceAt(y, current);
+    if (!fx || !fy) return `<span class="c-psig">${P.sigil(P.entityById[x], { size: 36, h: current })}${P.sigil(P.entityById[y], { size: 36, h: current })}</span>`;
+    const one = (id, f) => `<span title="${P.esc(P.entName(id))}: ${faceLine(f)}">${P.portrait(P.entityById[id], { size: 48, h: current })}</span>`;
+    return `<figure class="c-face c-pface"><span class="c-psig">${one(x, fx)}${one(y, fy)}</span><figcaption>from the pages</figcaption></figure>`;
+  }
   function renderCard(n) {
     if (!n) { cardState = "peek"; tieView.id = null; renderIdle(); return; }
     const e = n.e;
@@ -444,7 +462,7 @@ function drawUnfolding() {
     card.style.setProperty("--pc", P.entColor(e, current));
     card.hidden = false;
     card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
-      <div class="c-top${back ? " has-back" : ""}">${back ? `<button type="button" class="c-back" aria-label="Back to ${P.esc(P.entName(back))}">${BACK_ICON}<span aria-hidden="true">Back to ${P.esc(P.entName(back))}</span></button>` : ""}${P.sigil(e, { size: 46, h: current })}
+      <div class="c-top${back ? " has-back" : ""}">${back ? `<button type="button" class="c-back" aria-label="Back to ${P.esc(P.entName(back))}">${BACK_ICON}<span aria-hidden="true">Back to ${P.esc(P.entName(back))}</span></button>` : ""}${faceHead(e)}
         <div class="c-id"><p>${P.esc(P.FOLDERS[e.folder] || "")}${P.isPov(e.id, current) ? " · viewpoint" : ""}</p><h2>${P.esc(e.name)}</h2>
           ${groups.length || fam ? `<p class="c-chips">${groups.map((g) => `<button type="button" class="c-chip" data-id="${g}">${P.esc(P.entName(g).replace(/^The /, ""))}</button>`).join("")}${fam ? treeChip(fam) : ""}</p>` : ""}
           <p class="c-line"><span><b>${drawn}</b> tie${drawn === 1 ? "" : "s"}</span>${more ? ` · <span><b>${more}</b> implied</span>` : ""} · <span><b>${onstage}</b> chapter${onstage === 1 ? "" : "s"}</span> · <span>first met ${P.esc(first ? first.short : "")}</span></p></div>
@@ -869,7 +887,7 @@ function drawUnfolding() {
     card.style.setProperty("--pc", P.entColor(P.entityById[x], current));
     card.hidden = false;
     card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
-      <div class="c-top c-pairtop${back ? " has-back" : ""}">${back ? `<button type="button" class="c-back" aria-label="Back to ${P.esc(backName)}">${BACK_ICON}<span aria-hidden="true">Back to ${P.esc(backName)}</span></button>` : ""}<span class="c-psig">${P.sigil(P.entityById[x], { size: 36, h: current })}${P.sigil(P.entityById[y], { size: 36, h: current })}</span>
+      <div class="c-top c-pairtop${back ? " has-back" : ""}">${back ? `<button type="button" class="c-back" aria-label="Back to ${P.esc(backName)}">${BACK_ICON}<span aria-hidden="true">Back to ${P.esc(backName)}</span></button>` : ""}${pairFaces(x, y)}
         <div class="c-id"><p>Between two names</p><h2>${nm(x)} and ${nm(y)}</h2>${line ? `<p class="c-line">${line}</p>` : ""}</div>
         ${cardBtns("Close")}</div>
       <div class="c-more">
