@@ -603,6 +603,41 @@
   const wordOf = (s, h) => said(h).map((r, i) => [r, i]).filter((x) => x[0].said_by === s)
     .sort((x, y) => x[0].h - y[0].h || x[1] - y[1]).map((x) => x[0]);
 
+  // Places (playbooks/unfolding/places.md, P.1). A unit's setting is where its journal files it,
+  // not where everyone in it is; an interaction's place is its row's own, or its unit's one
+  // setting (the build fills it in). placesAt(h): the places with a unit set there at or before h
+  // (never past limit()), as { id, name, first } (first: the first unit set there), by name.
+  // onStageAt(id, h): the units set there up to h, their viewpoints, the interactions placed there,
+  // and names: everyone in those interactions, then the viewpoints, by name. Nothing here says
+  // where anyone is now.
+  const sortName = (n) => n.replace(/^the /i, "");
+  const byPlaceName = (a, b) => sortName(entName(a)).localeCompare(sortName(entName(b)));
+  function placesAt(h) {
+    h = Math.min(h, limit());
+    const first = new Map();
+    units.forEach((u) => {
+      if (u.h > h) return;
+      (u.setting || []).forEach((id) => {
+        const e = entityById[id];
+        if (e && e.h <= h && !first.has(id)) first.set(id, u);
+      });
+    });
+    return [...first.keys()].sort(byPlaceName).map((id) => ({ id, name: entName(id), first: first.get(id) }));
+  }
+  function onStageAt(id, h) {
+    h = Math.min(h, limit());
+    const e = entityById[id];
+    if (!e || e.h > h) return null;
+    const set = units.filter((u) => u.h <= h && (u.setting || []).includes(id));
+    if (!set.length) return null;
+    const ok = (x) => entityById[x] && entityById[x].h <= h;
+    const povs = [...new Set(set.flatMap((u) => u.pov || []))].filter(ok).sort(byPlaceName);
+    const meets = (DATA.interactions || []).filter((x) => x.place === id && x.h <= h && ok(x.from) && ok(x.to));
+    const met = [...new Set(meets.flatMap((x) => [x.from, x.to]))].sort(byPlaceName);
+    const names = met.concat(povs.filter((p) => !met.includes(p)));
+    return { id, units: set, povs, interactions: meets, names };
+  }
+
   // The parts reached by h (never past limit()), in book order, as { name, first, last }: the
   // units' own part, or "Before Part One" for the units before any part, as POV Lines words it;
   // first and last are the first and the last unit read in it (parts-on-the-dock.md, D.1).
@@ -872,7 +907,7 @@
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
-    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark,
+    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt,
   };
 
   if (!DATA) {

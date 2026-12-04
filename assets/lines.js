@@ -6,9 +6,16 @@
    is worked out at the reader's limit (Wade's bookmark, or a friend's), so nothing stands for a
    chapter not yet read, and every station and lane looks the same, whoever it belongs to.
 
-   P.lines(host, opts) → { setHorizon(h, o), scrollTo(h, o), revealLane(id), highlight(id | null), setStops(set | null), setReserve(r), lanes(), debug() }
+   Lanes by place (playbooks/unfolding/places.md, P.3): the same stations on one lane per place a
+   unit has been set in, in the order each first held one, then one dotted lane, "No place named";
+   a unit with two settings is an interchange; a station keeps its viewpoint's colour and a place
+   lane is drawn in one neutral ink.
+
+   P.lines(host, opts) → { setHorizon(h, o), setBy(by), by(), scrollTo(h, o), revealLane(id), highlight(id | null), setStops(set | null), setReserve(r), lanes(), debug() }
+     opts.by          "pov" (the default) or "place": what the lanes are
      opts.onPick(h)   a station was chosen
-     opts.onLane(id)  a lane's name was tapped ("interludes" for the Interludes lane)
+     opts.onLane(id)  a lane's name was tapped ("interludes" for the Interludes lane, a place's id
+                      or "noplace" when the lanes are by place)
      opts.tip         an element for the desktop hover tip (.web-tip)
      opts.narrow()    whether the stage is a phone's */
 (function () {
@@ -21,6 +28,7 @@
   const TITLE_RUN = 140;   // how far right of its column a title at −40° reaches
   const PEEK = 96;         // the room a phone keeps under the lanes for the station card's peek bar
   const LEFT = 14;         // the strip's left margin, clear of the fade at its edge
+  const PLACE_PITCH = 38;  // the least pitch of a lane by place, room for a name on two lines
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const numeral = (u) => (u.kind === "prelude" ? "Pre" : u.kind === "prologue" ? "Pro" : P.unitNumeral(u));
@@ -50,11 +58,40 @@
     });
     return { units, lanes, stations, laneOf };
   }
+  // Lanes by place: one per place a unit is set in by the limit (and on record by then), in the
+  // order each first holds one; then "No place named", shared by the units whose page names none.
+  // The stations are the viewpoint arrangement's, each with its viewpoint's colour (an interlude
+  // whose viewpoint has no lane, the Interludes lane's teal): the first viewpoint's on a single
+  // station, each viewpoint's on an interchange's dots, beside the place lanes it spans.
+  const INK = "#a9b3c1";   // a place lane's one neutral ink (--dusk)
+  function placeModel(lim) {
+    const V = model(lim), units = V.units;
+    const colorOf = (s, id) => { const i = V.laneOf[id]; return i !== undefined ? V.lanes[i].color : P.INTERLUDE; };
+    const lanes = [], laneOf = {};
+    const where = (u) => (u.setting || []).filter((id) => P.entityById[id] && P.entityById[id].h <= lim);
+    units.forEach((u) => where(u).forEach((id) => {
+      if (laneOf[id] !== undefined) return;
+      laneOf[id] = lanes.length;
+      lanes.push({ id, name: P.entName(id).replace(/^The /, ""), color: INK, i: lanes.length, stations: [], place: true });
+    }));
+    const none = V.stations.some((s) => !where(s.u).length);
+    const NP = none ? { id: "noplace", name: "No place named", color: INK, i: lanes.length, stations: [], dot: true, place: true } : null;
+    if (NP) lanes.push(NP);
+    const stations = V.stations.map((v) => {
+      const here = where(v.u);
+      const on = here.length ? [...new Set(here.map((id) => laneOf[id]))].sort((a, b) => a - b) : [NP.i];
+      const s = { ...v, lanes: on, color: colorOf(v, v.ids[0]), dots: on.map((_, k) => colorOf(v, v.ids[Math.min(k, v.ids.length - 1)])) };
+      on.forEach((i) => lanes[i].stations.push(s));
+      return s;
+    });
+    return { units, lanes, stations, laneOf, place: true };
+  }
 
   P.lines = function (host, opts = {}) {
     const lim = P.limit();
-    const M = model(lim);
-    const byH = new Map(M.stations.map((s) => [s.h, s]));
+    let by = opts.by === "place" ? "place" : "pov";
+    let M = by === "place" ? placeModel(lim) : model(lim);
+    let byH = new Map(M.stations.map((s) => [s.h, s]));
     const tip = opts.tip;
     const narrow = opts.narrow || (() => matchMedia("(max-width: 760px)").matches);
     let cur = lim, hi = null, stops = null, reserve = { right: 0 }, G = null, glowT = null;
@@ -75,15 +112,18 @@
     // ------------------------------------------------------------ geometry
     function geometry() {
       const W = host.clientWidth, Hh = host.clientHeight, phone = narrow(), wide = W >= WIDE;
-      const nameW = clamp(Math.round(W * 0.11), 84, 160);
+      // place names run longer than a viewpoint's ("Shattered Plains"): a wider column and a taller
+      // floor for a lane, so a name that wraps to two lines still clears its neighbours
+      const nameW = clamp(Math.round(W * 0.11), M.place ? 108 : 84, 160);
       const n = M.units.length;
       const tail = wide ? TITLE_RUN : UNREAD_W;   // after the last column: the unread mark, and room for the last titles
       const colW = clamp((W - nameW - tail - LEFT - 12) / Math.max(1, n), 56, 96);
       const headH = 20 + (wide ? 112 : 0) + 18 + 22;   // part bands, titles, the bookmark, numerals
       const below = M.lanes.some((l) => l.il) ? 30 : 12;   // names under the Interludes lane's stations
       const room = Hh - headH - (phone ? PEEK : 0) - below - 8;
-      const pitch = M.lanes.length ? clamp(room / M.lanes.length, 32, 52) : 44;
-      host.classList.toggle("vscroll", M.lanes.length > 0 && room / M.lanes.length < 32);
+      const floor = M.place ? PLACE_PITCH : 32;
+      const pitch = M.lanes.length ? clamp(room / M.lanes.length, floor, 52) : 44;
+      host.classList.toggle("vscroll", M.lanes.length > 0 && room / M.lanes.length < floor);
       const laneY = (i) => pitch * (i + 0.5) + 4;
       const bodyH = Math.max(laneY(M.lanes.length - 1) + pitch / 2 + below, 60);
       return { W, Hh, phone, wide, nameW, n, colW, headH, pitch, laneY, bodyH, x: (c) => colW * (c + 0.5), innerW: n * colW + tail };
@@ -156,7 +196,7 @@
         defs += `<linearGradient id="ln-fade-${l.i}" gradientUnits="userSpaceOnUse" x1="${lx}" y1="0" x2="${fx}" y2="0"><stop offset="0" stop-color="${l.color}" stop-opacity=".35"/><stop offset="1" stop-color="${l.color}" stop-opacity="0"/></linearGradient>`;
         const end = ly === y ? `M ${lx} ${y} L ${fx} ${y}` : `M ${lx} ${ly} C ${lx + FADE * colW / 2} ${ly}, ${lx + FADE * colW / 2} ${y}, ${fx} ${y}`;
         let g = `<g class="ln-lane" data-lane="${l.i}">`;
-        if (l.il) g += `<path d="${base}" stroke="${l.color}" stroke-width="3" stroke-dasharray="0.5 8" stroke-linecap="round" fill="none" opacity=".8"/>`;
+        if (l.il || l.dot) g += `<path d="${base}" stroke="${l.color}" stroke-width="3" stroke-dasharray="0.5 8" stroke-linecap="round" fill="none" opacity=".8"/>`;
         else {
           g += `<path d="${base}" stroke="${l.color}" stroke-width="2" fill="none" opacity=".35"/>`;
           // runs: the same eyes in neighbouring columns, with a glow of layered strokes
@@ -178,11 +218,11 @@
         const label = `${P.unitLabel(u)}, through ${names(s.ids)}'s eyes${when}${s.flash ? ", a flashback" : ""}${s.h === lim ? (fb ? ", your bookmark" : ", Wade's bookmark") : ""}`;
         if (s.lanes.length > 1) {
           const y0 = G.laneY(s.lanes[0]), y1 = G.laneY(s.lanes[s.lanes.length - 1]), dip = s.flash ? DIP * pitch : 0;
-          const dots = s.lanes.map((i) => `<i style="top:${G.laneY(i) - y0 + 11 - 4 - 2}px;--c:${M.lanes[i].color}"></i>`).join("");   // inside its 2 px border
+          const dots = s.lanes.map((i, k) => `<i style="top:${G.laneY(i) - y0 + 11 - 4 - 2}px;--c:${M.place ? s.dots[k] : M.lanes[i].color}"></i>`).join("");   // inside its 2 px border
           return `<button type="button" class="ln-st ix${s.flash ? " flash" : ""}" data-h="${s.h}" tabindex="-1" aria-label="${P.esc(label)}" style="left:${x - 11}px;top:${y0 - 11 + dip}px;height:${y1 - y0 + 22}px">${dots}</button>`;
         }
         const l = M.lanes[s.lanes[0]], [, y] = pt(s, l), r = s.il ? 7 : 9;
-        return `<button type="button" class="ln-st${s.il ? " il" : ""}${s.flash ? " flash" : ""}" data-h="${s.h}" tabindex="-1" aria-label="${P.esc(label)}" style="left:${x - r}px;top:${y - r}px;--r:${r}px;--c:${l.color}"></button>`;
+        return `<button type="button" class="ln-st${s.il ? " il" : ""}${s.flash ? " flash" : ""}" data-h="${s.h}" tabindex="-1" aria-label="${P.esc(label)}" style="left:${x - r}px;top:${y - r}px;--r:${r}px;--c:${M.place ? s.color : l.color}"></button>`;
       }).join("");
       stEls = new Map([...sts.querySelectorAll(".ln-st")].map((b) => [Number(b.dataset.h), b]));
       // under the Interludes lane, whose eyes each station uses
@@ -208,7 +248,7 @@
       });
 
       // lane names: a column that stays put, each name in its lane's colour
-      namesIn.innerHTML = M.lanes.map((l) => `<button type="button" class="ln-label ln-name${l.il ? " il" : ""}" data-lane="${l.i}" style="top:${G.laneY(l.i)}px;--c:${l.color};--p:${pitch}px" aria-pressed="false">${P.esc(l.name)}</button>`).join("");
+      namesIn.innerHTML = M.lanes.map((l) => `<button type="button" class="ln-label ln-name${l.il ? " il" : ""}${l.place ? " place" : ""}${l.dot ? " dot" : ""}" data-lane="${l.i}" style="top:${G.laneY(l.i)}px;--c:${l.color};--p:${pitch}px" aria-pressed="false">${P.esc(l.name)}</button>`).join("");
       nameEls = [...namesIn.querySelectorAll(".ln-name")];
       nameEls.forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); if (opts.onLane) opts.onLane(M.lanes[Number(b.dataset.lane)].id); }));
       wire();
@@ -309,6 +349,18 @@
 
     const api = {
       setHorizon(h, o = {}) { cur = h; if (G) paint(o); },
+      // Lanes by: "pov" or "place". The strip keeps its scroll; a lane highlighted in the other
+      // arrangement is let go.
+      setBy(b) {
+        b = b === "place" ? "place" : "pov";
+        if (b === by) return;
+        by = b;
+        M = by === "place" ? placeModel(lim) : model(lim);
+        byH = new Map(M.stations.map((s) => [s.h, s]));
+        if (hi !== null && !M.lanes.some((l) => l.id === hi)) hi = null;
+        if (G) { const l = scroller.scrollLeft, t = scroller.scrollTop; draw(); scroller.scrollLeft = l; scroller.scrollTop = t; }
+      },
+      by: () => by,
       scrollTo,
       revealLane,
       highlight(id) { highlight(id); },
@@ -316,10 +368,10 @@
       setStops(s) { stops = s; if (G) paint({}); },
       // room the station card takes on a desktop: the strip can scroll its last columns out from under it
       setReserve(r) { const right = Math.round(r.right || 0); if (right === reserve.right) return; reserve = { right }; if (G) { const l = scroller.scrollLeft; draw(); scroller.scrollLeft = l; } },
-      lanes: () => M.lanes.map((l) => ({ id: l.id, name: l.name, color: l.color, il: !!l.il, stations: l.stations.map((s) => s.h) })),
+      lanes: () => M.lanes.map((l) => ({ id: l.id, name: l.name, color: l.color, il: !!l.il, place: !!l.place, dot: !!l.dot, stations: l.stations.map((s) => s.h) })),
       // for the checks in playbooks/unfolding/pov-lines.md
       debug: () => ({
-        limit: lim, h: cur,
+        limit: lim, h: cur, by,
         units: M.units.map((u) => ({ h: u.h, id: u.id, pov: u.pov.slice() })),
         lanes: M.lanes.map((l) => ({ id: l.id, color: l.color, stations: l.stations.map((s) => s.h) })),
         stations: M.stations.map((s) => ({ h: s.h, ids: s.ids.slice(), lanes: s.lanes.map((i) => M.lanes[i].id), flash: s.flash })),

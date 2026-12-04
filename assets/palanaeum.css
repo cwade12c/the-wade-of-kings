@@ -1167,6 +1167,18 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-tabs [role="tab"][aria-selected="true"] { color: var(--parchment); border-bottom-color: var(--sphere); }
 .uf-tabs [role="tab"]:focus-visible { outline: 2px solid var(--sphere); outline-offset: 4px; border-radius: 3px; }
 .uf-readout.no-tabs .uf-tabs { display: none; }
+/* POV Lines' Lanes by: Viewpoint · Place (Places, P.3), beside the tabs on POV Lines only */
+.uf-tabrow { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.2rem; row-gap: 0.35rem; }
+.uf-lanesby { display: none; align-items: center; gap: 0.5rem; height: 0; margin-top: 0.3rem; pointer-events: auto; color: var(--dusk); font-size: var(--step--2); }   /* no height: the readout keeps its size */
+.uf[data-tab="lines"] .uf-lanesby { display: flex; }
+.uf-readout.no-tabs .uf-lanesby { display: none; }
+/* on a phone the switch shares the tabs' line: its label is read, not shown */
+@media (max-width: 760px) {
+  .uf-tabrow { column-gap: 0.9rem; flex-wrap: nowrap; }
+  .uf-lanesby { margin-top: -0.35rem; }
+  .uf-lanesby > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .uf-lanesby .uf-seg button { padding: 0.2rem 0.5rem; }
+}
 .uf-panel { position: absolute; inset: 0; }
 .uf-panel[hidden] { display: none; }
 .uf[data-tab="lines"] .uf-readout { max-width: calc(100% - 2.5rem); }
@@ -1182,6 +1194,11 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .ln-name::after { content: ""; position: absolute; left: -0.85rem; right: -0.5rem; top: 50%; height: var(--p); transform: translateY(-50%); }
 .ln-name.il { font: 700 0.66rem/1.1 var(--text); letter-spacing: 0.16em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .ln-name { left: 0.7rem; right: 0.35rem; } .ln-name.il { font-size: 0.56rem; letter-spacing: 0.06em; } }
+.ln-name.place { font-size: 0.9rem; color: var(--parchment); text-shadow: none; }
+.ln-name.place.dot { font: 700 0.66rem/1.1 var(--text); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dusk); }
+@media (max-width: 760px) { .ln-name.place { font-size: 0.82rem; } .ln-name.place.dot { font-size: 0.56rem; letter-spacing: 0.06em; } }
+.uf-key.place li.il { color: var(--dusk); }
+.uf-key.place .k-il { border-top-color: #a9b3c1; }
 .ln-name:hover, .ln-name[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .ln-name:focus-visible { outline: 2px solid var(--sphere); outline-offset: 3px; border-radius: 3px; }
 .ln-name.dim { opacity: 0.35; }
@@ -1750,3 +1767,5 @@ blockquote.wade.hide { display: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .hm-beads .orb { opacity: 1; }
 }
+/* a place lane's card: its stations after the chapter shown dim (Places, P.4) */
+.ln-card .c-meets li.dim { opacity: 0.45; }
