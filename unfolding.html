@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=place">
+<link rel="stylesheet" href="assets/palanaeum.css?v=parts">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -96,6 +96,7 @@
       <aside class="uf-card ln-card" id="lcard" hidden aria-live="polite"></aside>
       <div class="web-tip" id="ltip" role="status"></div>
     </div>
+    <div class="uf-kin uf-says uf-parts" id="parts" role="dialog" aria-label="Parts so far" hidden></div>
   </div>
   <div class="uf-dock">
     <div class="uf-row">
@@ -132,7 +133,7 @@
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
 <script src="assets/web.js?v=since"></script>
-<script src="assets/lines.js?v=place"></script>
+<script src="assets/lines.js?v=parts"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
 // is asked first, and the page draws once it's answered. A friend's map was drawn ahead too, one
@@ -157,6 +158,7 @@ function drawUnfolding() {
   const card = $("card"), storm = $("storm"), plate = $("plate");
   const shownUnits = P.units.filter((u) => P.visible(u.h));
   const LIM = P.limit();
+  const partsSheet = $("parts");
   let current = LIM, sel = null;
   let lens = null;      // { kind: "chapter" | "thread" | "kin" | "mind" | "word" | "since" | "place", id } while a lens is on (mind's id: one entry; word's: a speaker)
   let tracing = null;   // { a, b, res, i, back } while a path is traced
@@ -169,6 +171,15 @@ function drawUnfolding() {
   const TRAIL_MAX = 12;
   let trail = [], goingBack = false;
   const SWEEP = 1500, STEP = 2300;
+  // Play's pace (Parts on the dock, D.3): STEP a unit for a run of up to 26 units, as it always was;
+  // past that the step shortens so the run takes about a minute, never under 900 ms, and the storm's
+  // sweep keeps to 65% of a shortened step. The run is counted from where Play starts.
+  const PACE_RUN = 26, PACE_TOTAL = 60000, PACE_MIN = 900;
+  const pace = (n) => {
+    const step = n <= PACE_RUN ? STEP : Math.max(PACE_MIN, Math.round(PACE_TOTAL / n));
+    return { step, sweep: step === STEP ? SWEEP : Math.min(SWEEP, Math.floor(0.65 * step)) };
+  };
+  let sweepMs = SWEEP;   // the sweep in use: shortened only while a long run plays
   const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
   const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>';
 
@@ -1107,6 +1118,7 @@ function drawUnfolding() {
   fBtn.addEventListener("click", (ev) => {
     ev.stopPropagation();
     if (!find.hidden) setFind(false);
+    setParts(false);
     filters.hidden = !filters.hidden;
     fBtn.setAttribute("aria-expanded", String(!filters.hidden));
   });
@@ -1157,6 +1169,7 @@ function drawUnfolding() {
     if (!says.hidden && !says.contains(ev.target) && !saysBtn.contains(ev.target)) setSays(false);
     if (!whereSheet.hidden && !whereSheet.contains(ev.target) && !whereBtn.contains(ev.target)) setWhere(false);
     if (!sinceSheet.hidden && !sinceSheet.contains(ev.target) && !sinceBtn.contains(ev.target)) setSince(false);
+    if (!partsSheet.hidden && !partsSheet.contains(ev.target) && !ev.target.closest(".uf-part")) setParts(false);
   });
 
   // ------------------------------------------------------------ find a name
@@ -1367,13 +1380,61 @@ function drawUnfolding() {
     setURL();
     applyLens();
   }
-  function closeSheets() { setKin(false); setThreads(false); setSays(false); setSince(false); setWhere(false); }
+  function closeSheets() { setKin(false); setThreads(false); setSays(false); setSince(false); setWhere(false); setParts(false); }
+  // The parts so far (Parts on the dock, D.2): the caption's Part ▾ opens a sheet on either tab, one
+  // row per part read, from P.partsAt (never past the reader's limit), with the chapters read in it;
+  // the part of the chapter shown is marked. A row stops Play and goes to the part's first unit;
+  // Latest chapter shows when the chapter shown isn't the reader's latest. Nothing says whether a
+  // part is finished.
+  const partBtnEl = () => $("caption").querySelector(".uf-part");
+  const shortOf = (u) => (u.kind === "prelude" || u.kind === "prologue" ? u.label : u.short);
+  function setParts(on) {
+    partsSheet.hidden = !on;
+    const pb = partBtnEl();
+    if (pb) pb.setAttribute("aria-expanded", String(on));
+    if (!on) return;
+    setKin(false); setThreads(false); setSays(false); setSince(false); setWhere(false);
+    if (!find.hidden) setFind(false);
+    filters.hidden = true;
+    fBtn.setAttribute("aria-expanded", "false");
+    const here = current >= 0 ? partOf(P.units[current]) : null;
+    const rows = P.partsAt(LIM).map((p) => `<li><button type="button" data-h="${p.first.h}" aria-current="${p.name === here}"><span>${P.esc(p.name)}</span><small>${P.esc(p.first === p.last ? shortOf(p.first) : `${shortOf(p.first)} to ${shortOf(p.last)}`)}</small></button></li>`).join("");
+    partsSheet.innerHTML = `<h2>Parts so far</h2><ul>${rows}</ul>` + (current !== LIM ? `<ul class="pt-latest"><li><button type="button" data-h="${LIM}">Latest chapter</button></li></ul>` : "");
+    const btns = [...partsSheet.querySelectorAll("button")];
+    btns.forEach((b, i) => {
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        setParts(false);
+        stop();
+        const h = Number(b.dataset.h);
+        if (h !== current) goTo(h, true);
+        setPlay(false);   // "Play on" away from the latest chapter
+        const pb = partBtnEl();
+        if (pb) pb.focus({ preventScroll: true });
+      });
+      b.addEventListener("keydown", (ev) => {
+        const j = ev.key === "ArrowDown" ? Math.min(i + 1, btns.length - 1) : ev.key === "ArrowUp" ? Math.max(i - 1, 0) : ev.key === "Home" ? 0 : ev.key === "End" ? btns.length - 1 : -1;
+        if (j < 0) return;
+        ev.preventDefault();
+        btns[j].focus();
+      });
+    });
+    (partsSheet.querySelector("button[aria-current='true']") || btns[0]).focus({ preventScroll: true });
+  }
+  // Shift+← / Shift+→: the first unit of the part before or after the chapter shown's, if the
+  // reader has reached one
+  function partStep(d) {
+    const ps = P.partsAt(LIM), i = current < 0 ? -1 : ps.findIndex((p) => current >= p.first.h && current <= p.last.h);
+    const p = ps[i + d];
+    return p && i + d >= 0 ? p.first.h : null;
+  }
   // a ▾ sheet opened while its own lens is on starts with a row that turns the lens off
   const offRow = (kind, label) => (lens && lens.kind === kind ? `<ul class="uf-off"><li><button type="button" data-off="1">${P.esc(`Turn ${label} off`)}</button></li></ul>` : "");
   function setKin(on) {
     kin.hidden = !on;
     kinBtn.setAttribute("aria-expanded", String(on));
     if (!on) return;
+    setParts(false);
     setThreads(false);
     setSays(false);
     setSince(false);
@@ -1399,6 +1460,7 @@ function drawUnfolding() {
     threads.hidden = !on;
     thrBtn.setAttribute("aria-expanded", String(on));
     if (!on) return;
+    setParts(false);
     setKin(false);
     setSays(false);
     setSince(false);
@@ -1425,6 +1487,7 @@ function drawUnfolding() {
     says.hidden = !on;
     saysBtn.setAttribute("aria-expanded", String(on));
     if (!on) return;
+    setParts(false);
     setKin(false);
     setThreads(false);
     setSince(false);
@@ -1462,6 +1525,7 @@ function drawUnfolding() {
     sinceSheet.hidden = !on;
     sinceBtn.setAttribute("aria-expanded", String(on));
     if (!on) return;
+    setParts(false);
     setKin(false);
     setThreads(false);
     setSays(false);
@@ -1496,6 +1560,7 @@ function drawUnfolding() {
     whereSheet.hidden = !on;
     whereBtn.setAttribute("aria-expanded", String(on));
     if (!on) return;
+    setParts(false);
     setKin(false);
     setThreads(false);
     setSays(false);
@@ -1668,15 +1733,21 @@ function drawUnfolding() {
 
   // ------------------------------------------------------------ the timeline
   const orbs = $("orbs");
-  orbs.innerHTML = shownUnits.map((u) => `<button type="button" class="uf-tick" data-h="${u.h}" aria-label="${P.esc(P.unitLabel(u))}" aria-pressed="false">
+  // a thin rule and a small gap before the first tick of each part after the first (Parts on the dock, D.2)
+  const partStarts = new Set(P.partsAt(LIM).slice(1).map((p) => p.first.h));
+  orbs.innerHTML = shownUnits.map((u) => `<button type="button" class="uf-tick${partStarts.has(u.h) ? " part" : ""}" data-h="${u.h}" aria-label="${P.esc(P.unitLabel(u))}" aria-pressed="false">
     <span class="orb${u.kind === "interlude" ? " il" : ""}" style="--c:${P.unitColor(u)}"></span><small>${P.esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3))}</small></button>`).join("") +
     `<span class="uf-ahead" title="Not read yet"><span class="dun" style="--o:.6;--j:0"></span><span class="dun" style="--o:.38;--j:1"></span><span class="dun" style="--o:.2;--j:2"></span><small>unread</small></span>`;
   orbs.querySelectorAll(".uf-tick").forEach((b) => b.addEventListener("click", () => { stop(); goTo(Number(b.dataset.h), true); }));
 
   function describe(u) {
     const pov = u.pov.map(P.entName).join(" and ");
-    return `<strong>${P.esc(P.unitLabel(u))}</strong>${pov ? ` · through <i style="--c:${P.unitColor(u)}">${P.esc(pov)}</i>'s eyes` : ""}${u.part ? ` · <span>${P.esc(u.part.split(":")[0])}</span>` : ""}`;
+    return `<span class="cap-t"><strong>${P.esc(P.unitLabel(u))}</strong>${pov ? ` · through <i style="--c:${P.unitColor(u)}">${P.esc(pov)}</i>'s eyes` : ""}</span>${partBtn(u)}`;
   }
+  // the caption's last piece (Parts on the dock, D.2): the part of the chapter shown, a button that
+  // opens the sheet of parts so far; "Before Part One" at the Prelude and the Prologue
+  const partOf = (u) => (u && u.part) || "Before Part One";
+  const partBtn = (u) => `<span class="cap-sep" aria-hidden="true"> · </span><button type="button" class="uf-part" aria-haspopup="dialog" aria-controls="parts" aria-expanded="${!partsSheet.hidden}">${P.esc(partOf(u).split(":")[0])}<svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>`;
   // Following <name> ✕ (H.3): the caption's chip while the dock follows someone
   const followChip = () => (follow ? `<button type="button" class="uf-follow" aria-label="Stop following ${P.esc(P.entName(follow.id))}">Following ${P.esc(plainName(follow.id))}<span aria-hidden="true">✕</span></button>` : "");
   function readout() {
@@ -1715,14 +1786,14 @@ function drawUnfolding() {
   function sweep(u) {
     if (P.reducedMotion || !u) return;
     const word = u.kind === "prelude" || u.kind === "prologue";
-    storm.style.setProperty("--sweep", `${SWEEP}ms`);
+    storm.style.setProperty("--sweep", `${sweepMs}ms`);
     storm.style.setProperty("--c", P.unitColor(u));
     plate.innerHTML = `<small>${P.esc(word ? "The Way of Kings" : u.kind === "interlude" ? "Interlude" : "Chapter")}</small>
       <b class="${word ? "word" : ""}">${P.esc(word ? u.label : u.kind === "interlude" ? u.short : u.n)}</b><span>${P.esc(P.unitTitle(u) === u.label ? "" : P.unitTitle(u))}</span>
       ${u.pov.length ? `<i>${P.esc(u.pov.map(P.entName).join(" & "))}</i>` : ""}`;
     storm.classList.remove("go"); void storm.offsetWidth; storm.classList.add("go");
     clearTimeout(sweep.t);
-    sweep.t = setTimeout(() => storm.classList.remove("go"), SWEEP + 50);
+    sweep.t = setTimeout(() => storm.classList.remove("go"), sweepMs + 50);
   }
   // the page's one way to change chapter: the dock, a station, an orb or the arrow keys
   function goTo(h, withSweep) {
@@ -1757,7 +1828,7 @@ function drawUnfolding() {
     // the lens goes first, so a ring that follows the chapter lights the new chapter's
     // interactions on its first frame
     if (lens && !tracing && sel) web.setLens(forWeb(lensAt(h)), { auto: true });
-    web.setHorizon(h, { sweepMs: withSweep && !P.reducedMotion ? SWEEP : 0 });
+    web.setHorizon(h, { sweepMs: withSweep && !P.reducedMotion ? sweepMs : 0 });
     // an open pair closes if either name isn't met yet, or nothing joins them yet
     if (pair && !P.joined(P.pairOf(pair.a, pair.b, h))) closePair(false);
     // a lens re-lights for the chapter (and re-fits unless the reader has moved the map since)
@@ -2019,6 +2090,7 @@ function drawUnfolding() {
   function stop() {
     const was = !!timer;
     if (timer) { clearInterval(timer); timer = null; }
+    sweepMs = SWEEP;
     setPlay(false);
     if (was) setURL();
   }
@@ -2051,7 +2123,9 @@ function drawUnfolding() {
       h += 1;
       if (h > LIM) stop();
     };
-    timer = setInterval(step, STEP);
+    const pc = pace(LIM - h + 1);   // the units this run will play (Follow keeps STEP a stop)
+    sweepMs = pc.sweep;
+    timer = setInterval(step, pc.step);
     if (h === 0) goTo(-1, false);
     setPlay(true);
     step();
@@ -2059,10 +2133,21 @@ function drawUnfolding() {
   // while Follow plays, any tap elsewhere stops it where it is
   document.addEventListener("pointerdown", (ev) => { if (timer && follow && !ev.target.closest("#play")) stop(); }, true);
   play.addEventListener("click", () => (timer ? stop() : start()));
+  play.pace = pace;   // for the checks in playbooks/unfolding/parts-on-the-dock.md
   $("prev").addEventListener("click", () => { stop(); const h = prevStop(current); if (h !== null) goTo(h, false); });
   $("next").addEventListener("click", () => { stop(); const h = nextStop(current); if (h !== null) goTo(h, true); });
   document.addEventListener("keydown", (ev) => {
     if (ev.target.closest("input,select,textarea") || document.querySelector(".sheet")) return;
+    // the parts sheet keeps its own keys; Escape closes it, on either tab
+    if (!partsSheet.hidden) {
+      if (ev.key === "Escape") { setParts(false); const pb = partBtnEl(); if (pb) pb.focus(); }
+      if (ev.target.closest("#parts") || ev.key === "Escape") return;
+    }
+    if (ev.shiftKey && (ev.key === "ArrowRight" || ev.key === "ArrowLeft")) {
+      const h = partStep(ev.key === "ArrowRight" ? 1 : -1);
+      if (h !== null) { stop(); goTo(h, ev.key === "ArrowRight"); setPlay(false); }
+      return;
+    }
     if (ev.key === "ArrowRight" && nextStop(current) !== null) { stop(); goTo(nextStop(current), true); }
     if (ev.key === "ArrowLeft" && prevStop(current) !== null) { stop(); goTo(prevStop(current), false); }
     // on POV Lines, Escape closes its own card and / does nothing; neither reaches the map
@@ -2088,7 +2173,10 @@ function drawUnfolding() {
   if (TAB0 === "lines") panelWeb.hidden = true;
   if (TAB0 === "lines" && FOLLOW0 && P.entityById[FOLLOW0] && P.entityById[FOLLOW0].h <= LIM) startFollow(FOLLOW0);
   showTab(TAB0);
-  $("caption").addEventListener("click", (ev) => { if (ev.target.closest(".uf-follow")) { ev.stopPropagation(); endFollow(); } });
+  $("caption").addEventListener("click", (ev) => {
+    if (ev.target.closest(".uf-follow")) { ev.stopPropagation(); endFollow(); }
+    if (ev.target.closest(".uf-part")) { ev.stopPropagation(); setParts(partsSheet.hidden); }
+  });
   if (!query.has("play")) setURL();   // an `at` past the reader's latest, or one the page doesn't know, leaves the address
   offerSince();
   window.addEventListener("hashchange", () => {

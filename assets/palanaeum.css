@@ -859,6 +859,24 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-cap { grid-area: cap; margin: 0; font-size: var(--step--1); color: var(--dusk); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 0.25rem; }
 .uf-cap strong { color: var(--parchment); font-weight: 400; font-family: var(--display); font-size: 1.2em; }
 .uf-cap i { font-style: normal; color: var(--c); }
+/* Parts on the dock (D.2): the caption's part is a button, kept whole while the words before it give way */
+.uf-cap { display: flex; align-items: center; }
+.uf-cap .cap-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uf-cap .cap-sep, .uf-cap .uf-part, .uf-cap .uf-follow { flex: none; }
+.uf-cap .cap-sep { white-space: pre; }
+.uf-part {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 0.2rem; padding: 0 0.45rem 0 0.55rem; border-radius: 999px; line-height: 1.5;
+  border: 1px solid var(--rule); background: rgba(0, 0, 0, 0.25); color: var(--dusk); cursor: pointer; white-space: nowrap; transition: color .2s, border-color .2s;
+}
+.uf-part:hover, .uf-part[aria-expanded="true"] { color: var(--parchment); border-color: var(--dusk); }
+.uf-part:focus-visible { box-shadow: inset 0 0 0 2px var(--sphere); }
+.uf-part .caret { width: 0.75rem; height: 0.75rem; transition: transform .2s; }
+.uf-part[aria-expanded="true"] .caret { transform: rotate(180deg); }
+/* the chapter row: a thin rule and a 6 px gap before the first tick of each part after the first; no
+   label (the sheet has the names). The rule is the tick's ::before, in the gap, clear of New since's
+   bracket (::after, at the tick's right) and of anything above the orbs */
+.uf-tick.part { position: relative; margin-left: 6px; }
+.uf-tick.part::before { content: ""; position: absolute; left: calc(-0.15rem - 3.5px); top: 0; bottom: 0; width: 1px; background: var(--rule); pointer-events: none; }
 .uf-orbs {
   grid-area: orbs; display: flex; align-items: flex-end; gap: 0.3rem; overflow-x: auto; scrollbar-width: none; padding: 0.55rem 0.4rem 0.2rem; scroll-behavior: smooth;
   mask-image: linear-gradient(90deg, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 1rem, #000 calc(100% - 2.5rem), transparent);
@@ -944,6 +962,12 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-since .sn-grid button { justify-content: center; padding: 0.25rem 0.2rem; font-size: 0.92em; white-space: nowrap; }
 /* the dock: the chosen unit's tick carries a small bracket, opening the range after it */
 .uf-tick.since { position: relative; }
+/* the parts sheet: one row per part, its name and the chapters read in it; the chapter shown's part marked */
+.uf-parts { width: min(22rem, calc(100% - 2.5rem)); }
+.uf-parts button { flex-direction: column; align-items: flex-start; justify-content: center; }
+.uf-parts button small { color: var(--dusk); font-size: 0.85em; }
+.uf-parts button[aria-current="true"] { background: rgba(217, 183, 126, 0.1); color: #d9b77e; }
+.uf-parts .pt-latest { border-top: 1px solid var(--rule); padding-top: 0.35rem; }
 .uf-tick.since::after { content: ""; position: absolute; top: 1px; right: -3px; width: 4px; height: 20px; border: 1.5px solid #d9b77e; border-right: 0; border-radius: 2px 0 0 2px; pointer-events: none; }
 /* said ties switched off under Who says: the readout offers them back */
 .uf-said-on { all: unset; pointer-events: auto; cursor: pointer; color: var(--parchment); text-decoration: underline; text-underline-offset: 0.2em; }
@@ -1363,7 +1387,8 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
   .uf[data-tab="lines"] .uf-counts, .uf[data-tab="lines"] .uf-stage.lensing .uf-counts { display: none; }
   .uf[data-tab="lines"] .uf-stage, .uf[data-tab="lines"] .uf-dock { --dock-h: 6.9rem; }
   .uf[data-tab="lines"] .uf-dock { grid-template-areas: "view view" "btns cap"; row-gap: 0.4rem; }
-  .uf[data-tab="lines"] .uf-cap { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+  .uf[data-tab="lines"] .uf-cap { line-height: 1.3; }
+  .uf[data-tab="lines"] .uf-cap .cap-t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 }
 
 /* ------------------------------------------------------------ codex */
@@ -1769,3 +1794,15 @@ blockquote.wade.hide { display: none; }
 }
 /* a place lane's card: its stations after the chapter shown dim (Places, P.4) */
 .ln-card .c-meets li.dim { opacity: 0.45; }
+/* POV Lines: lanes that point off the screen (Parts on the dock, D.4). An arrow at the strip's edge, in the
+   lane's colour, 44 px wide to the touch; the strip's names column stays clear of it */
+.ln-arrows { position: absolute; left: var(--name-w); bottom: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.ln-arrows-in { position: relative; }
+.ln-arrow { all: unset; box-sizing: border-box; position: absolute; width: 44px; transform: translateY(-50%); display: grid; align-items: center; cursor: pointer; pointer-events: auto; }
+.ln-arrow[hidden] { display: none; }
+.ln-arrow.l { left: 0; justify-items: start; padding-left: 3px; }
+.ln-arrow.r { right: 0; justify-items: end; padding-right: 3px; }
+.ln-arrow i { width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; color: var(--c); background: rgba(11, 16, 23, 0.92); border: 1.5px solid color-mix(in srgb, var(--c) 70%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 30%, transparent); transition: transform .15s; }
+.ln-arrow svg { width: 13px; height: 13px; }
+.ln-arrow:hover i { transform: scale(1.12); }
+.ln-arrow:focus-visible i { outline: 2px solid var(--sphere); outline-offset: 2px; }

@@ -11,6 +11,10 @@
    a unit with two settings is an interchange; a station keeps its viewpoint's colour and a place
    lane is drawn in one neutral ink.
 
+   Lanes that point off the screen (playbooks/unfolding/parts-on-the-dock.md, D.4): a lane with a
+   station off one side of the strip and none in view gets a small arrow at that edge, in its colour;
+   a tap scrolls to the nearest station on that side. Both arrangements have them.
+
    P.lines(host, opts) → { setHorizon(h, o), setBy(by), by(), scrollTo(h, o), revealLane(id), highlight(id | null), setStops(set | null), setReserve(r), lanes(), debug() }
      opts.by          "pov" (the default) or "place": what the lanes are
      opts.onPick(h)   a station was chosen
@@ -101,13 +105,20 @@
       <div class="ln-scroll" tabindex="-1"><div class="ln-inner">
         <div class="ln-head" aria-hidden="true"></div>
         <div class="ln-body"><svg class="ln-svg" aria-hidden="true"></svg><div class="ln-band" aria-hidden="true"></div><div class="ln-sts" role="group" aria-label="Chapters, in reading order"></div></div>
-      </div></div>`;
+      </div></div>
+      <div class="ln-arrows"><div class="ln-arrows-in"></div></div>`;
+    const arrowsBox = host.querySelector(".ln-arrows"), arrowsIn = host.querySelector(".ln-arrows-in");
     const namesIn = host.querySelector(".ln-names-in"), namesBox = host.querySelector(".ln-names");
     const scroller = host.querySelector(".ln-scroll"), inner = host.querySelector(".ln-inner");
     const head = host.querySelector(".ln-head"), body = host.querySelector(".ln-body");
     const svg = host.querySelector(".ln-svg"), band = host.querySelector(".ln-band"), sts = host.querySelector(".ln-sts");
     // the names stay put while the strip scrolls sideways, and follow it up and down
-    scroller.addEventListener("scroll", () => { namesIn.style.transform = `translateY(${-scroller.scrollTop}px)`; hideTip(); }, { passive: true });
+    let arrowT = 0;
+    scroller.addEventListener("scroll", () => {
+      namesIn.style.transform = arrowsIn.style.transform = `translateY(${-scroller.scrollTop}px)`;
+      hideTip();
+      if (!arrowT) arrowT = requestAnimationFrame(() => { arrowT = 0; arrows(); });
+    }, { passive: true });
 
     // ------------------------------------------------------------ geometry
     function geometry() {
@@ -159,12 +170,9 @@
       namesBox.style.top = `${headH}px`;
 
       // the header: part bands (and a book band once there are two books), the bookmark, numerals and titles
-      const groups = [];
-      M.units.forEach((u, c) => {
-        const key = `${u.book}|${u.part}`;
-        if (!groups.length || groups[groups.length - 1].key !== key) groups.push({ key, u, from: c, to: c });
-        groups[groups.length - 1].to = c;
-      });
+      // the bands are P.partsAt's parts, so the dock's sheet and the header can't disagree
+      const col = (u) => M.units.findIndex((x) => x.h === u.h);
+      const groups = P.partsAt(lim).map((p) => ({ u: p.first, from: col(p.first), to: col(p.last) }));
       const books = P.data.books.length > 1;
       const bandName = (g) => (g.u.part ? g.u.part.replace(/:\s*/, " · ") : `Before Part One`);
       const bookOf = (u) => (P.data.books.find((b) => b.code === u.book) || {}).title || "";
@@ -251,9 +259,40 @@
       namesIn.innerHTML = M.lanes.map((l) => `<button type="button" class="ln-label ln-name${l.il ? " il" : ""}${l.place ? " place" : ""}${l.dot ? " dot" : ""}" data-lane="${l.i}" style="top:${G.laneY(l.i)}px;--c:${l.color};--p:${pitch}px" aria-pressed="false">${P.esc(l.name)}</button>`).join("");
       nameEls = [...namesIn.querySelectorAll(".ln-name")];
       nameEls.forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); if (opts.onLane) opts.onLane(M.lanes[Number(b.dataset.lane)].id); }));
+      // lanes that point off the screen (Parts on the dock, D.4): an arrow at each edge of the strip,
+      // in the lane's colour, shown by arrows() when the lane has a station off that side and none in view
+      arrowsBox.style.top = `${headH}px`;
+      arrowsBox.style.right = `${reserve.right}px`;
+      const tall = Math.min(44, pitch), chev = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+      arrowsIn.innerHTML = M.lanes.filter((l) => l.stations.length).map((l) => [["l", "earlier", "M14.5 6l-6 6 6 6"], ["r", "later", "M9.5 6l6 6-6 6"]].map(([side, word, d]) =>
+        `<button type="button" class="ln-arrow ${side}" data-lane="${l.i}" data-lane-id="${P.esc(l.id)}" data-side="${side}" style="top:${G.laneY(l.i)}px;height:${tall}px;--c:${l.color}" aria-label="${P.esc(`${l.name}: ${word} chapters`)}" hidden><i>${chev(d)}</i></button>`).join("")).join("");
+      arrowEls = [...arrowsIn.querySelectorAll(".ln-arrow")];
+      arrowEls.forEach((b) => b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const l = M.lanes[Number(b.dataset.lane)], { left, vw } = view();
+        const s = b.dataset.side === "l" ? l.stations.filter((t) => sx(t) + 11 <= left).pop() : l.stations.find((t) => sx(t) - 11 >= left + vw);
+        if (s) scrollTo(s.h, { smooth: true, center: true });
+      }));
       wire();
       paint({});
       highlight(hi);
+      arrows();
+    }
+    // the strip in view, sideways (left of the station card on a desktop), and a station's x in it
+    const view = () => ({ left: scroller.scrollLeft, vw: scroller.clientWidth - reserve.right });
+    const sx = (s) => G.x(s.c) + LEFT;
+    // each lane's arrows: a side's shows when the lane has a station off that side and none in view;
+    // built from the lane's own stations, all at or before the reader's limit, and never counted
+    let arrowEls = [];
+    function arrows() {
+      if (!G) return;
+      const { left, vw } = view();
+      arrowEls.forEach((b) => {
+        const ss = M.lanes[Number(b.dataset.lane)].stations;
+        const seen = ss.some((s) => sx(s) + 11 > left && sx(s) - 11 < left + vw);
+        const show = !seen && (b.dataset.side === "l" ? sx(ss[0]) + 11 <= left : sx(ss[ss.length - 1]) - 11 >= left + vw);
+        if (b.hidden === show) b.hidden = !show;
+      });
     }
 
     // ------------------------------------------------------------ the chapter shown
@@ -377,6 +416,9 @@
         stations: M.stations.map((s) => ({ h: s.h, ids: s.ids.slice(), lanes: s.lanes.map((i) => M.lanes[i].id), flash: s.flash })),
         geometry: G && { colW: G.colW, pitch: G.pitch, nameW: G.nameW, headH: G.headH },
         scroll: scroller.scrollLeft,
+        reserve: reserve.right,
+        x: (h) => { const c = M.units.findIndex((u) => u.h === h); return c < 0 || !G ? null : G.x(c) + LEFT; },
+        arrows: arrowEls.filter((b) => !b.hidden).map((b) => b.getAttribute("aria-label")),
       }),
     };
     host.lines = api;   // so the checks can reach it from the page
