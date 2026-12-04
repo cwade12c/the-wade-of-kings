@@ -178,6 +178,28 @@
   const openAt = (x, h, done) => x.h !== null && x.h <= h && !(x.status !== "open" && x[done] !== null && x[done] <= h);
   const onMind = (h = limit()) => !DATA ? [] : [...DATA.predictions.filter((x) => openAt(x, h, "rh")), ...DATA.questions.filter((x) => openAt(x, h, "ah"))]
     .sort((a, b) => (a.id < b.id ? -1 : 1));
+  // Wade's thinking on the map (M.1). An entry belongs to (is pinned at) the unit it was recalled
+  // from, where the ledger has one, else the unit it was filed at. It shows, as on Wade's mind, only
+  // to a reader who has reached its filing, while it's open or partial at the earlier of h and the
+  // reader's bookmark, every one alike. Nothing here says where an entry was settled.
+  const pinOf = (x) => { const u = unitById[String(x.recalled_from || x.asked_at || x.made_at || "").split("@")[0]]; return u ? u.h : x.h; };
+  const mindAt = (h = limit()) => (h < 0 ? [] : onMind(Math.min(h, limit())).map((x) => Object.assign(x, { pin: pinOf(x) })));
+  // one mark per set of names an entry is about that are drawn (ids in id order); its entries in
+  // id order; an entry with no name drawn gets none. Marks come in the order of their first entry.
+  function mindMarks(h, drawn) {
+    const on = drawn instanceof Set ? drawn : new Set(drawn || []), by = new Map();
+    const lim = Math.min(h, limit());
+    mindAt(h).forEach((x) => {
+      const names = [...new Set(x.about || [])].filter((id) => on.has(id) && entityById[id] && entityById[id].h <= lim).sort();
+      if (!names.length) return;
+      const k = names.join("|");
+      if (!by.has(k)) by.set(k, { key: k, names, entries: [] });
+      by.get(k).entries.push(x);
+    });
+    return [...by.values()];
+  }
+  // the units with an entry pinned to them at h, in reading order (the dock's notches)
+  const mindPins = (h = limit()) => [...new Set(mindAt(h).map((x) => x.pin))].sort((a, b) => a - b);
   // How often the text names an entry, summed over the chapters up to h (the build ships one
   // [chapter, count] pair per chapter that names it), and whether the chapter at h names it.
   const mentionsAt = (e, h = limit()) => (e.m || []).reduce((a, [uh, n]) => (uh <= h ? a + n : a), 0);
@@ -907,7 +929,7 @@
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
-    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt,
+    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt, mindAt, mindMarks, mindPins, pinOf,
   };
 
   if (!DATA) {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=parts">
+<link rel="stylesheet" href="assets/palanaeum.css?v=mindmap">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -129,10 +129,10 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js?v=place"></script>
+<script src="assets/palanaeum.js?v=mindmap"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
-<script src="assets/web.js?v=since"></script>
+<script src="assets/web.js?v=mindmap"></script>
 <script src="assets/lines.js?v=parts"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
@@ -304,6 +304,8 @@ function drawUnfolding() {
       onRing: () => updateStep(),
       // a tap on a line drawn at full strength opens the pair it joins
       onPair: (a, b) => openPair(a, b),
+      // a tap on one of Wade's diamonds (M.3): its first entry's card, and the lens on it alone
+      onMind: (m) => openMark(m),
     });
     setSpacingSw(web.spacing());
     mapTo(current, false);
@@ -908,7 +910,9 @@ function drawUnfolding() {
   function renderIdle() {
     if (pair) { renderPairCard(); return; }
     const l = lens && lens.kind === "mind" && !tracing ? lensAt(current) : null;
+    const from = l && !l.entry ? mindAt(current).filter((x) => x.pin === current) : [];
     if (l && l.entry) renderEntryCard(l.entry);
+    else if (from.length) renderMindCard(from);
     else if (lens && lens.kind === "since" && !tracing) renderSinceCard(sinceH());
     else { card.hidden = true; cardState = "peek"; }
   }
@@ -921,7 +925,7 @@ function drawUnfolding() {
     card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
       <div class="c-top c-path c-entry">
         <span class="c-path-ico">${MIND_ICON}</span>
-        <div class="c-id"><p>On Wade’s mind · ${q ? "asked" : "made"} at ${P.esc(raised)}</p><h2>${P.esc(x.id)}</h2>
+        <div class="c-id"><p>On Wade’s mind · ${q ? "asked" : "made"} at ${P.esc(raised)}${stepper(x.id)}</p><h2>${P.esc(x.id)}</h2>
           <p class="c-words"><span>${q ? x.question : x.claim}</span></p><button type="button" class="c-words-more" hidden aria-expanded="false">More</button></div>
         ${cardBtns("Back to all of Wade’s mind")}</div>
       <div class="c-more">
@@ -937,6 +941,12 @@ function drawUnfolding() {
     card.querySelector(".c-more-btn").addEventListener("click", toggle);
     card.querySelector(".c-grab").addEventListener("click", toggle);
     card.querySelectorAll(".c-chip[data-id]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
+    card.querySelectorAll(".c-stepper button[data-mind]").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setLens({ kind: "mind", id: b.dataset.mind });
+      const again = card.querySelector(`.c-stepper button[data-go="${b.dataset.go}"]:not([disabled])`) || card.querySelector(".c-stepper button:not([disabled])");
+      if (again) again.focus({ preventScroll: true });
+    }));
     // his words clamp to four lines; More shows the rest
     const w = card.querySelector(".c-words"), more = card.querySelector(".c-words-more");
     if (w.scrollHeight > w.clientHeight + 2) more.hidden = false;
@@ -945,6 +955,54 @@ function drawUnfolding() {
       const open = w.classList.toggle("all");
       more.textContent = open ? "Less" : "More";
       more.setAttribute("aria-expanded", String(open));
+      cardRoom = null;
+    });
+  }
+  // Wade's thinking on the map (M.3). A diamond's tap opens its first entry's card (G.4's), with
+  // the lens on that entry alone; nobody stays picked, so the card shows. A diamond standing for
+  // more than one entry steps through them, in id order: "1 of 3" in the card's head.
+  function openMark(m) {
+    if (pair) closePair(false);
+    if (sel) web.select(null);
+    setLens({ kind: "mind", id: m.id });
+  }
+  function stepper(id) {
+    const m = web.markOf(id);
+    if (!m || m.entries.length < 2) return "";
+    const i = m.entries.indexOf(id), n = m.entries.length;
+    const go = (d, sym, word) => { const j = i + d, to = m.entries[j]; return `<button type="button" class="c-stepbtn" data-go="${d}"${to ? ` data-mind="${P.esc(to)}" aria-label="${word}: ${P.esc(to)}"` : ` aria-label="${word}" disabled`}>${sym}</button>`; };
+    return ` <span class="c-stepper" role="group" aria-label="Here on the map">${go(-1, "‹", "Previous")}<span>${i + 1} of ${n}</span>${go(1, "›", "Next")}</span>`;
+  }
+  // The card at rest under the lens: the entries pinned at the chapter shown, in id order, every
+  // one alike (its id and the first two lines of his words), eight then All N. Entries with no
+  // name on the map are here like any other. At a chapter with none, the card stays down.
+  const MIND_CLAMP = 8;
+  let mindView = { key: null, all: false };
+  function renderMindCard(xs) {
+    if (mindView.key !== current) mindView = { key: current, all: false };
+    const words = P.unitLabel(P.units[current], { short: true });
+    card.style.setProperty("--pc", "var(--sphere)");
+    card.hidden = false;
+    card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
+      <div class="c-top c-path c-entry">
+        <span class="c-path-ico">${MIND_ICON}</span>
+        <div class="c-id"><p>On Wade’s mind</p><h2>From ${P.esc(words)}</h2></div>
+        ${cardBtns("Turn On Wade’s mind off")}</div>
+      <div class="c-more">
+        <ul class="c-mind c-from">${xs.map((x, i) => `<li${!mindView.all && i >= MIND_CLAMP ? " hidden" : ""}><button type="button" data-mind="${P.esc(x.id)}"><b>${P.esc(x.id)}</b> <span>${x.question || x.claim}</span></button></li>`).join("")}</ul>
+        ${!mindView.all && xs.length > MIND_CLAMP ? `<button type="button" class="c-pmore md-all">All ${xs.length}</button>` : ""}</div>`;
+    setCardState(cardState);
+    const toggle = () => setCardState(cardState === "open" ? "peek" : "open");
+    card.querySelector(".c-x").addEventListener("click", (ev) => { ev.stopPropagation(); setLens(null); mindBtn.focus(); });
+    card.querySelector(".c-more-btn").addEventListener("click", toggle);
+    card.querySelector(".c-grab").addEventListener("click", toggle);
+    card.querySelectorAll(".c-from button[data-mind]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); setLens({ kind: "mind", id: b.dataset.mind }); }));
+    const all = card.querySelector(".md-all");
+    if (all) all.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      mindView.all = true;
+      card.querySelectorAll(".c-from li[hidden]").forEach((x) => { x.hidden = false; });
+      all.remove();
       cardRoom = null;
     });
   }
@@ -1240,7 +1298,7 @@ function drawUnfolding() {
   // Each lights some names and fades the rest, worked out at the chapter shown (a friend's
   // bookmark included), by rules that treat everyone alike. One at a time; never stored.
   // Wade's open questions and predictions at h, in id order (The Deep End has no "about")
-  const mindAt = (h) => P.onMind(h);
+  const mindAt = (h) => P.mindAt(h);   // each entry carries its pin (Wade's thinking on the map, M.1)
   // one entry on his mind at h, or null when it isn't (not asked yet, or settled by then)
   const mindEntry = (id, h) => (id ? mindAt(h).find((x) => x.id === id) || null : null);
   const plainName = (id) => P.entName(id).replace(/^The /, "");
@@ -1331,7 +1389,7 @@ function drawUnfolding() {
     if (lens.kind === "since") { const from = sinceH(); return { ids: web.nodes.filter((n) => n.h > from && n.h <= h).map((n) => n.id), since: from }; }
     if (lens.kind === "mind") {
       const x = mindEntry(lens.id, h);
-      return x ? { ids: x.about, entry: x } : { ids: mindAt(h).flatMap((y) => y.about) };
+      return x ? { ids: x.about, entry: x, mind: x.id } : { ids: mindAt(h).flatMap((y) => y.about), mind: "*" };
     }
     const k = kinPick(lens.id, h);
     return { ids: k ? k.ids : [], ring: k ? k.ring : null, name: k ? k.name : "" };
@@ -1343,7 +1401,7 @@ function drawUnfolding() {
   const saysBtn = lensBtns.find((b) => b.dataset.lens === "word"), says = $("says");
   const sinceBtn = lensBtns.find((b) => b.dataset.lens === "since"), sinceSheet = $("since");
   const whereBtn = lensBtns.find((b) => b.dataset.lens === "place"), whereSheet = $("where");
-  const forWeb = (l) => (l ? { kind: lens.kind, ids: l.ids, ring: l.ring, pairs: l.pairs, with: l.with, word: l.word, since: l.since } : null);
+  const forWeb = (l) => (l ? { kind: lens.kind, ids: l.ids, ring: l.ring, pairs: l.pairs, with: l.with, word: l.word, since: l.since, mind: l.mind } : null);
   // a speaker on record at h: a codex id or a voice (P.speakersAt); "Dalinar Kholin’s word", "the warcamps’ word"
   const speakerAt = (id, h) => (id ? P.speakersAt(h).some((s) => s.id === id) : false);
   const whose = (s) => { const n = P.entName(s); return `${n}’${/s$/.test(n) ? "" : "s"} word`; };
@@ -1807,10 +1865,16 @@ function drawUnfolding() {
       if (tab === "lines") { lines.scrollTo(h, { smooth: true }); linesH = h; }
       if (lcardFor) renderLCard();
     }
+    // Wade's thinking on the map (M.4): a notch on each unit with an entry pinned to it at the
+    // chapter shown, the same whatever the count, whatever lens is on; its tick's label says so
+    const pins = new Set(P.mindPins(h));
     orbs.querySelectorAll(".uf-tick").forEach((b) => {
-      const bh = Number(b.dataset.h);
+      const bh = Number(b.dataset.h), has = pins.has(bh), nt = b.querySelector(".notch");
       b.querySelector(".orb").classList.toggle("dim", bh > h);
       b.setAttribute("aria-pressed", String(bh === h));
+      if (has && !nt) b.insertAdjacentHTML("afterbegin", '<span class="notch" aria-hidden="true"></span>');
+      else if (!has && nt) nt.remove();
+      b.setAttribute("aria-label", `${P.unitLabel(P.units[bh])}${has ? ", Wade has thoughts here" : ""}`);
     });
     if (tab === "web") centreOrb(!P.reducedMotion);
     dockState();

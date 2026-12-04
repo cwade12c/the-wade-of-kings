@@ -876,6 +876,11 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
    label (the sheet has the names). The rule is the tick's ::before, in the gap, clear of New since's
    bracket (::after, at the tick's right) and of anything above the orbs */
 .uf-tick.part { position: relative; margin-left: 6px; }
+/* Wade's thinking on the map (M.4): a small gold notch above each tick with an entry pinned to it,
+   every one alike whatever the count. A child of the tick, above the orb (the part rule is ::before,
+   New since's bracket ::after); not a control of its own: inside the tick's button, a tap on it is a tap on the tick */
+.uf-tick { position: relative; }
+.uf-tick .notch { position: absolute; top: -7.75px; left: 50%; width: 3.5px; height: 3.5px; margin-left: -1.75px; background: #f0c36a; transform: rotate(45deg); }
 .uf-tick.part::before { content: ""; position: absolute; left: calc(-0.15rem - 3.5px); top: 0; bottom: 0; width: 1px; background: var(--rule); pointer-events: none; }
 .uf-orbs {
   grid-area: orbs; display: flex; align-items: flex-end; gap: 0.3rem; overflow-x: auto; scrollbar-width: none; padding: 0.55rem 0.4rem 0.2rem; scroll-behavior: smooth;
@@ -1027,6 +1032,14 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-card .c-mind li button:hover span, .uf-card .c-mind li button:focus-visible span, .uf-card .c-mind li button[aria-pressed="true"] span { color: var(--parchment); }
 .uf-card .c-mind li button[aria-pressed="true"] b { color: var(--sphere); }
 .uf-card .c-mind .c-th { font-size: var(--step--2); color: var(--mist); }
+/* Wade's thinking on the map: the card at rest lists the chapter's entries, two lines each; a
+   diamond standing for more than one steps through them in the entry card's head */
+.uf-card .c-from li button span { -webkit-line-clamp: 2; }
+.uf-card .c-stepper { display: inline-flex; align-items: center; gap: 0.1rem; margin-left: 0.35rem; white-space: nowrap; color: var(--parchment); }
+.uf-card .c-stepbtn { all: unset; cursor: pointer; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; margin: -0.4rem 0; border-radius: 999px; color: var(--dusk); font-size: 1.05rem; line-height: 1; }
+.uf-card .c-stepbtn:hover, .uf-card .c-stepbtn:focus-visible { color: var(--parchment); background: rgba(216, 236, 255, 0.08); }
+.uf-card .c-stepbtn:focus-visible { box-shadow: inset 0 0 0 2px var(--sphere); }
+.uf-card .c-stepbtn[disabled] { opacity: 0.3; cursor: default; background: none; }
 .uf-card .c-mind .c-th:hover, .uf-card .c-mind .c-th:focus-visible { color: var(--parchment); }
 /* Back to …: a row over the head; on a phone's peek bar, the arrow alone */
 .uf-card .c-back { all: unset; grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; margin: -0.2rem 0 -0.35rem; padding: 0.15rem 0.5rem 0.15rem 0.2rem; border-radius: 999px; cursor: pointer; color: var(--dusk); font-size: var(--step--2); font-weight: 700; max-width: 100%; }

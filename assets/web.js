@@ -80,6 +80,10 @@
   const ALWAYS = new Set(["cast", "groups"]);   // The Cast's layers that can't be switched off
   // the palette the stylesheet gives the web's text
   const INK = { name: "#ece4d2", minor: "#a9b3c1", halo: "#0e151e", terr: "#d9b77e" };
+  // Wade's thinking on the map (M.2): every diamond alike, one size, one gold (Wade's voice, --ink),
+  // whatever it stands for. size: across, in screen px; rim: the page's dark edge; link: the dotted
+  // line's strength; touch/mouse: a tap's reach from its centre; gap: room kept from a sphere or a name
+  const MIND = { size: 9, rim: 1.5, gold: "#f0c36a", link: 0.5, dash: [1, 3], touch: 12, mouse: 7, gap: 2, step: 3 };
 
   // CSS timing curves, for the transitions the canvas plays itself
   function bezier(x1, y1, x2, y2) {
@@ -1301,6 +1305,12 @@
       // a people has no territory: a lens on it gives its lit members a thin gold ring
       const belongs = !n && state.lens && state.lens.ring;
       nodes.forEach((d) => { d.belongs = !!belongs && belongs.has(d.id) && lit.has(d.id); });
+      // Wade's diamonds: with someone picked, those that include them stay and the rest fade with
+      // the map; otherwise each is as strong as the faintest of its names
+      marks.forEach((m) => {
+        const least = Math.min(...m.ns.map((d) => d.alpha));
+        m.a = n ? (m.names.includes(n.id) ? 1 : Math.min(FADE.node, least)) : least;
+      });
       invalidate();
     }
     function showTip(evt, html) {
@@ -1377,18 +1387,185 @@
       }
       return null;
     }
+    // ---- Wade's thinking on the map (M.2). Under On Wade's mind, one diamond per set of drawn names
+    // his open entries are about (P.mindMarks, at the chapter shown, among the names drawn now); the
+    // one-entry lens keeps only the diamond holding its entry. A diamond isn't part of the layout:
+    // it's placed afresh each time the map is drawn, from where its names are, and no name moves
+    // for it. One name: on the sphere's rim, upper right, else the next of eight bearings clockwise
+    // that covers no other sphere, name or diamond. Two or more: the middle of them, else slid
+    // toward each name in turn (id order) until it's clear. The same rule for everyone.
+    let marks = [], allMarks = [], marksKey = "", kbm = null;
+    function remark() {
+      const want = page && state.lens && state.lens.mind;
+      allMarks = want ? P.mindMarks(state.h, new Set([...drawn].filter((id) => byId[id].h <= state.h))) : [];
+      const keep = !want ? [] : state.lens.mind === "*" ? allMarks : allMarks.filter((m) => m.entries.some((x) => x.id === state.lens.mind));
+      const old = new Map(marks.map((m) => [m.key, m]));
+      marks = keep.map((m) => { const o = old.get(m.key); return { ...m, ns: m.names.map((id) => byId[id]), a: o ? o.a : 1, x: o ? o.x : null, y: o ? o.y : null }; });
+      markList();
+    }
+    function placeMarks() {
+      if (!marks.length) return;
+      const u = S * T.k, R = MIND.size / 2 + MIND.rim / 2, [cw, ch] = stageSize();
+      const spheres = grid(), labels = boxes();
+      nodes.forEach((n) => {
+        if (!drawn.has(n.id) || n.h > state.h) return;
+        const cx = T.applyX(n.x), cy = T.applyY(n.y), cr = n.r * u * n.hs.now();
+        if (cx < -60 || cx > cw + 60 || cy < -60 || cy > ch + 60) return;
+        spheres.add({ cx, cy, cr, n }, [cx - cr, cy - cr, cx + cr, cy + cr]);
+        const lab = n.lab;
+        if (lab && lab.box && namesReady && named) labels.add([cx + lab.box[0], cy + lab.box[1], cx + lab.box[0] + lab.box[2], cy + lab.box[1] + lab.box[3]]);
+      });
+      if (namesReady && page && cast()) terrOrder.forEach((t) => { if (t.lab && t.op.to > 0.5) { const x = T.applyX(t.lab[0]), y = T.applyY(t.lab[1]); labels.add([x - t.tw / 2, y - TERR_PX, x + t.tw / 2, y + TERR_PX * 0.3]); } });
+      avoidBoxes().forEach((b) => labels.add(b));
+      const put = [];
+      // clear of names (strict) and of other spheres and diamonds; own: the one name a diamond sits on
+      const clear = (x, y, own, strict) => {
+        const b = [x - R - MIND.gap, y - R - MIND.gap, x + R + MIND.gap, y + R + MIND.gap];
+        if (strict && labels.hits(b)) return false;
+        if (spheres.near(b, (sp) => sp.n !== own && Math.hypot(sp.cx - x, sp.cy - y) < sp.cr + R + MIND.gap)) return false;
+        return !put.some((q) => Math.hypot(q[0] - x, q[1] - y) < 2 * R + MIND.gap);
+      };
+      // rings around a point, a step further out each time, from upper right, clockwise
+      const around = function* (x0, y0, r0, n) {
+        for (let k = 0; k < n; k++) {
+          const out = r0 + k * MIND.step, m = Math.max(8, Math.round((2 * Math.PI * out) / (2 * R)));
+          for (let i = 0; i < m; i++) { const t = -Math.PI / 4 + (i * 2 * Math.PI) / m; yield [x0 + Math.cos(t) * out, y0 + Math.sin(t) * out]; }
+        }
+      };
+      for (const m of marks) {
+        const pts = m.ns.map((d) => [T.applyX(d.x), T.applyY(d.y), d.r * u * d.hs.now()]);
+        const own = pts.length === 1 ? m.ns[0] : null;
+        const cands = [];
+        if (own) {
+          // on the rim (eight bearings), then further out, a ring at a time
+          const [x0, y0, r0] = pts[0];
+          for (let i = 0; i < 8; i++) { const t = -Math.PI / 4 + (i * Math.PI) / 4; cands.push([x0 + Math.cos(t) * (r0 + 1), y0 + Math.sin(t) * (r0 + 1)]); }
+          cands.push(...around(x0, y0, r0 + R + MIND.gap + 1, 20));
+        } else {
+          // the middle, then slid toward each name in turn, then rings around the middle
+          const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length, my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+          cands.push([mx, my]);
+          pts.forEach(([tx, ty, tr]) => {
+            const len = Math.hypot(tx - mx, ty - my), stop = len - tr - R;
+            for (let d = MIND.step; d <= stop; d += MIND.step) cands.push([mx + ((tx - mx) * d) / len, my + ((ty - my) * d) / len]);
+          });
+          cands.push(...around(mx, my, MIND.step, 32));
+        }
+        // clear of everything (looking further out, rings beyond the first, before a diamond may touch
+        // a name), else of spheres and diamonds, else of spheres alone, else the first spot
+        const far = () => { const [x0, y0] = own ? pts[0] : cands[0], r1 = own ? pts[0][2] + R + MIND.gap + 1 + 20 * MIND.step : MIND.step * 33; for (const q of around(x0, y0, r1, 24)) if (clear(q[0], q[1], own, true)) return q; return null; };
+        const at = cands.find(([x, y]) => clear(x, y, own, true)) || far() || cands.find(([x, y]) => clear(x, y, own, false))
+          || cands.find(([x, y]) => !spheres.near([x - R, y - R, x + R, y + R], (sp) => sp.n !== own && Math.hypot(sp.cx - x, sp.cy - y) < sp.cr + R)) || cands[0];
+        m.x = at[0]; m.y = at[1];
+        put.push(at);
+      }
+    }
+    // the dotted gold lines from a diamond among two or more names to each of them, under the ties
+    function drawMarkLinks(c) {
+      if (!marks.some((m) => m.ns.length > 1 && m.x !== null)) return;
+      onScreenPx(c);
+      const u = S * T.k;
+      c.save();
+      c.strokeStyle = MIND.gold;
+      c.lineWidth = 1;
+      c.setLineDash(MIND.dash);
+      for (const m of marks) {
+        if (m.ns.length < 2 || m.x === null || m.a <= 0) continue;
+        c.globalAlpha = MIND.link * m.a;
+        c.beginPath();
+        m.ns.forEach((d) => {
+          const x = T.applyX(d.x), y = T.applyY(d.y), r = d.r * u * d.hs.now(), len = Math.hypot(x - m.x, y - m.y);
+          if (len <= r + 1) return;
+          c.moveTo(m.x, m.y);
+          c.lineTo(x - ((x - m.x) * r) / len, y - ((y - m.y) * r) / len);
+        });
+        c.stroke();
+      }
+      c.restore();
+    }
+    function drawMarks(c) {
+      if (!marks.length) return;
+      onScreenPx(c);
+      const h = MIND.size / 2;
+      c.save();
+      c.lineJoin = "miter";
+      for (const m of marks) {
+        if (m.x === null || m.a <= 0) continue;
+        c.globalAlpha = m.a;
+        c.beginPath();
+        c.moveTo(m.x, m.y - h); c.lineTo(m.x + h, m.y); c.lineTo(m.x, m.y + h); c.lineTo(m.x - h, m.y); c.closePath();
+        c.lineWidth = MIND.rim * 2;
+        c.strokeStyle = INK.halo;
+        c.stroke();
+        c.fillStyle = MIND.gold;
+        c.fill();
+        if (m === kbm) {   // the keyboard's place, as a name's button rings its sphere
+          c.lineWidth = 1.2;
+          c.strokeStyle = "#fff";
+          c.beginPath();
+          c.arc(m.x, m.y, h + 4, 0, Math.PI * 2);
+          c.stroke();
+        }
+      }
+      c.restore();
+    }
+    // the diamond under a point (screen px) that answers a tap: the nearest at full strength, within
+    // 12 px of its centre for a finger, 7 px for a mouse
+    function markAt(x, y, touch) {
+      const reach = touch ? MIND.touch : MIND.mouse;
+      let best = null, bestD = reach;
+      marks.forEach((m) => { if (m.x === null || m.a < 0.99) return; const d = Math.hypot(m.x - x, m.y - y); if (d <= bestD) { best = m; bestD = d; } });
+      return best;
+    }
+    // a tap's first answer: a sphere when it lands on the sphere itself, else whichever of the sphere
+    // (by its finger's reach) and a diamond is nearer, so a diamond on a small sphere's rim answers
+    function pickAt(x, y, touch) {
+      const n = nodeAt(x, y, touch), mk = opts.onMind ? markAt(x, y, touch) : null;
+      if (!mk) return n ? { n } : null;
+      if (!n) return { mk };
+      const rs = n.r * S * T.k * (n.half ? 0.5 : 1), dd = Math.hypot(T.applyX(n.x) - x, T.applyY(n.y) - y);
+      return dd <= rs || dd - rs <= Math.hypot(mk.x - x, mk.y - y) ? { n } : { mk };
+    }
+    const markOut = (m, id) => ({ names: m.names.slice(), entries: m.entries.map((x) => x.id), id: id || m.entries[0].id });
+    // for keyboards and screen readers: under the lens, each entry with a diamond is a button after the names
+    let mlist = null, mlistKey = "";
+    function markList() {
+      if (!list) return;
+      const key = marks.map((m) => `${m.key}:${m.entries.map((x) => x.id)}`).join(";");
+      if (key === mlistKey) return;
+      mlistKey = key;
+      if (!mlist) {
+        mlist = document.createElement("div");
+        mlist.setAttribute("role", "group");
+        mlist.setAttribute("aria-label", "On Wade’s mind, on the map");
+        list.after(mlist);
+        mlist.className = "visually-hidden web-names";
+      }
+      mlist.replaceChildren();
+      mlist.hidden = !marks.length;
+      marks.flatMap((m) => m.entries.map((x) => [m, x])).sort((a, b) => (a[1].id < b[1].id ? -1 : 1)).forEach(([m, x]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = `${x.id}: ${x.question || x.claim}`;
+        b.dataset.mind = x.id;
+        b.addEventListener("click", () => { if (opts.onMind) opts.onMind(markOut(m, x.id)); });
+        b.addEventListener("focus", () => { kbm = m; invalidate(); });
+        b.addEventListener("blur", () => { if (kbm === m) { kbm = null; invalidate(); } });
+        mlist.append(b);
+      });
+    }
     const hoverable = matchMedia("(hover: hover)").matches;
     let kb = null;   // the name whose button has the keyboard's focus
     let list = null;
     const buttons = new Map();
     if (opts.interactive) {
-      let hoverN = null, hoverL = null, touch = false;
+      let hoverN = null, hoverL = null, hoverM = null, touch = false;
       canvas.addEventListener("pointerdown", (ev) => { touch = ev.pointerType !== "mouse"; });
       if (hoverable) {
         canvas.addEventListener("pointermove", (ev) => {
           if (ev.pointerType !== "mouse" || ev.buttons) return;
-          const n = nodeAt(ev.offsetX, ev.offsetY, false);
-          const l = n ? null : lineAt(ev.offsetX, ev.offsetY);
+          const pk = pickAt(ev.offsetX, ev.offsetY, false), n = pk && pk.n ? pk.n : null, mk = pk && pk.mk ? pk.mk : null;
+          const l = n || mk ? null : lineAt(ev.offsetX, ev.offsetY);
           if (n !== hoverN) {
             if (hoverN) { if (!focus) focusOn(state.selected); hideTip(); }
             hoverN = n;
@@ -1397,6 +1574,11 @@
               const summary = P.summaryOf(n.e, state.h).replace(/<[^>]+>/g, "");
               showTip(ev, `<strong>${P.esc(n.e.name)}</strong>${summary ? `<br><span class="muted">${P.esc(summary)}</span>` : ""}`);
             }
+          }
+          if (mk !== hoverM) {
+            hoverM = mk;
+            if (mk) showTip(ev, `<strong>On Wade’s mind</strong><br><span class="muted">${mk.entries.map((x) => P.esc(x.id)).join(" · ")}</span>`);
+            else if (!n && !l) hideTip();
           }
           if (l !== hoverL) {
             hoverL = l;
@@ -1409,16 +1591,18 @@
               showTip(ev, `${said}${P.esc(byId[l.a].e.name)} · ${P.esc(byId[l.b].e.name)}<br>${ties.map(tieLine).join("<br>")}`);
             } else showTip(ev, `${said}${P.esc(l.source.e.name)} → ${P.esc(l.target.e.name)}<br>${tieLine(l)}`);
           }
-          canvas.style.cursor = n || (opts.onPair && lineAt(ev.offsetX, ev.offsetY, { tap: true })) || terrAt(ev.offsetX, ev.offsetY) ? "pointer" : "";
+          canvas.style.cursor = n || mk || (opts.onPair && lineAt(ev.offsetX, ev.offsetY, { tap: true })) || terrAt(ev.offsetX, ev.offsetY) ? "pointer" : "";
         });
         canvas.addEventListener("pointerleave", () => {
           if (hoverN && !focus) focusOn(state.selected);
-          hoverN = null; hoverL = null; hideTip();
+          hoverN = null; hoverL = null; hoverM = null; hideTip();
         });
       }
       canvas.addEventListener("click", (ev) => {
-        const n = nodeAt(ev.offsetX, ev.offsetY, touch);
-        if (n) { api.select(n.id); return; }
+        const pk = pickAt(ev.offsetX, ev.offsetY, touch);
+        if (pk && pk.n) { api.select(pk.n.id); return; }
+        // then a diamond of Wade's (On Wade's mind): the page opens its first entry
+        if (pk && pk.mk) { opts.onMind(markOut(pk.mk)); return; }
         // then a line drawn at full strength: the page opens the pair it joins (a faded one doesn't answer)
         if (opts.onPair) {
           const l = lineAt(ev.offsetX, ev.offsetY, { tap: true, touch });
@@ -1506,6 +1690,7 @@
         if (b.hidden !== hide) b.hidden = hide;
         if (b.pressed !== on) { b.pressed = on; b.setAttribute("aria-pressed", String(on)); }
       });
+      remark();
       render();
     }
     function apply(prevH, sweepMs) {
@@ -1800,6 +1985,7 @@
           inLayout(c);
         }
       }
+      if (marks.length) { placeMarks(); drawMarkLinks(c); inLayout(c); }
       drawLines(c, link);
       if (pathTies.length) drawLines(c, pathTies);
     }
@@ -1878,6 +2064,7 @@
         c.drawImage(sp.c, sx - half, sy - half, half * 2, half * 2);
       }
       c.globalAlpha = 1;
+      drawMarks(c);
       if (named && namesReady) drawNames(c);
     }
     function drawNames(c) {
@@ -1947,7 +2134,8 @@
       // hasn't panned or zoomed since the last fit.
       setLens(l, o = {}) {
         state.lens = l ? { kind: l.kind, ids: new Set(l.ids), ring: l.ring ? new Set(l.ring) : null,
-          pairs: l.pairs ? new Set(l.pairs) : null, with: l.with || null, word: l.word || null, since: l.since ?? null } : null;
+          pairs: l.pairs ? new Set(l.pairs) : null, with: l.with || null, word: l.word || null, since: l.since ?? null, mind: l.mind || null } : null;
+        remark();
         if (focus) tieSubs(focus);   // the ring's labels follow the lens; nobody moves
         focusOn(state.selected);
         if (state.lens && !focus && !state.path && (!o.auto || !userMoved)) fitLit(LENS_MS);
@@ -1960,6 +2148,12 @@
         const ties = cast() ? castPairs.filter((p) => p.vis && p.ties.some((l) => newTie(l, from))).map((p) => p.ties.filter((l) => newTie(l, from))[0])
           : links.filter((l) => !l.member && newTie(l, from));
         return { names, ties: ties.map((l) => ({ from: l.from, to: l.to, type: l.type, label: l.label, basis: l.basis, said_by: l.said_by, cite: l.cite, h: l.on, member: !!l.member })) };
+      },
+      // Wade's thinking on the map: the set of drawn names holding entry id, with its entries in id
+      // order (the card's stepper), or null when it has no name drawn
+      markOf(id) {
+        const m = P.mindMarks(state.h, new Set([...drawn].filter((d) => byId[d].h <= state.h))).find((k) => k.entries.some((x) => x.id === id));
+        return m ? markOut(m, id) : null;
       },
       // how many names the lens (or path) lights, of those drawn
       litCount: () => { const s = lightSet(); return s ? s.size : null; },
@@ -2086,11 +2280,15 @@
         // each line of the view shown, with the opacity it's heading for
         lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null, basis: basisOf(l), said_by: l.said_by || null })),
         pair: state.pair ? { ...state.pair } : null,
+        // Wade's diamonds drawn now (screen px), and every set of names the lens could draw
+        marks: marks.map((m) => ({ key: m.key, names: m.names.slice(), entries: m.entries.map((x) => x.id), x: m.x, y: m.y, a: m.a, size: MIND.size })),
+        allMarks: allMarks.map((m) => ({ key: m.key, names: m.names.slice(), entries: m.entries.map((x) => x.id) })),
         // what a tap at (x, y) on the canvas would do, in the click's order: a sphere, a line that
         // answers (its pair), a territory, or nothing (let go)
         hit: (x, y, touch) => {
-          const n = nodeAt(x, y, touch);
-          if (n) return { node: n.id };
+          const pk = pickAt(x, y, touch);
+          if (pk && pk.n) return { node: pk.n.id };
+          if (pk && pk.mk) return { mark: pk.mk.key, entries: pk.mk.entries.map((e) => e.id) };
           const l = opts.onPair ? lineAt(x, y, { tap: true, touch }) : null;
           if (l) return { pair: [l.source.id, l.target.id] };
           const t = terrAt(x, y);
