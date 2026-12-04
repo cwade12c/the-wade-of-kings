@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=word">
+<link rel="stylesheet" href="assets/palanaeum.css?v=since">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -68,7 +68,7 @@
         <details class="uf-more">
           <summary>More about reading the web</summary>
           <p>Lit, glowing spheres are viewpoint characters; squares are groups. In The Cast, a group's members share a dotted territory, each pair shares one line, spheres grow with how often the book has named someone, and more names appear as you zoom in. Arrows mark command, dots support, bars hostility; faint gold lines are family ties that follow from the others. Pick anyone, or find them by name, to see all their ties.</p>
-          <p>Lenses light some names and fade the rest, and nobody moves: this chapter's cast, everyone on stage in the chapters told through one viewpoint's eyes, a family or crew, or whoever Wade's open questions and predictions are about. Picking anyone still shows all their ties; under This chapter, the ones the chapter doesn’t show fade, and those they’re on the page with are labelled with what passed between them. From a name's card, trace the chain of ties to anyone else.</p>
+          <p>Lenses light some names and fade the rest, and nobody moves: this chapter's cast, everyone on stage in the chapters told through one viewpoint's eyes, a family or crew, whoever Wade's open questions and predictions are about, or what's new since a chapter you choose. Picking anyone still shows all their ties; under This chapter, the ones the chapter doesn’t show fade, and those they’re on the page with are labelled with what passed between them. From a name's card, trace the chain of ties to anyone else.</p>
         </details>
       </div>
       </div>
@@ -76,8 +76,10 @@
     <div class="uf-kin" id="kin" role="dialog" aria-label="Kin &amp; crews" hidden></div>
     <div class="uf-kin" id="threads" role="dialog" aria-label="Threads" hidden></div>
     <div class="uf-kin uf-says" id="says" role="dialog" aria-label="Who says" hidden></div>
+    <div class="uf-kin uf-says uf-since" id="since" role="dialog" aria-label="New since" hidden></div>
     <button type="button" class="uf-step" id="step" aria-pressed="false" hidden></button>
     <aside class="uf-card" id="card" hidden aria-live="polite"></aside>
+    <div class="uf-pill" id="since-pill" hidden><button type="button" class="go"></button><button type="button" class="x" aria-label="Not now">✕</button></div>
     <div class="uf-storm" id="storm" aria-hidden="true">
       <div class="uf-front"></div>
       <div class="uf-plate" id="plate"></div>
@@ -100,6 +102,7 @@
         <button type="button" class="uf-lens" data-lens="kin" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false" aria-controls="kin"><span class="t">Kin &amp; crews</span><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>
         <button type="button" class="uf-lens" data-lens="mind" aria-pressed="false">On Wade’s mind</button>
         <button type="button" class="uf-lens" data-lens="word" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false" aria-controls="says"><span class="t">Who says</span><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>
+        <button type="button" class="uf-lens" data-lens="since" aria-pressed="false" aria-haspopup="dialog" aria-expanded="false" aria-controls="since"><span class="t">Since</span><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>
       </div>
     </div>
     <ul class="uf-key" id="lkey" aria-label="Reading POV Lines">
@@ -119,10 +122,10 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js?v=word"></script>
+<script src="assets/palanaeum.js?v=since"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
-<script src="assets/web.js?v=word"></script>
+<script src="assets/web.js?v=since"></script>
 <script src="assets/lines.js?v=story"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
@@ -319,6 +322,7 @@ function drawUnfolding() {
   // On their word: the name whose card it is, and whether All N was opened
   const WORD_CLAMP = 3;
   let wordView = { id: null, all: false };
+  let sinceMine = { id: null, all: false };   // a name's New since rows: all shown, per name and lens
   const TIE_ORDER = ["family", "hostile", "command", "support", "other"];   // web.js merges a pair's ties in this order
   const BACK_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"/></svg>';
   const CHEVRON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg>';
@@ -381,6 +385,14 @@ function drawUnfolding() {
     const word = lens && lens.kind === "word" && lens.id === e.id ? P.wordOf(e.id, current) : null;
     const wordRows = (word || []).map((r, i) => `<li class="c-row"${!wordView.all && i >= WORD_CLAMP ? " hidden" : ""}><span class="tie-swatch said" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${r.from}">${P.esc(P.entName(r.from))}</button> → <button type="button" data-id="${r.to}">${P.esc(P.entName(r.to))}</button>${pairBtn(r.from, r.to, `: ${P.esc(r.label)} <span class="c-how">· ${P.esc(P.unitLabel(P.unitById[r.cite], { short: true }))}</span>`)}</span></li>`).join("");
     const chordRows = meets ? web.chords(e.id).map((x) => `<li class="c-row"><span class="tie-swatch seen" style="--c:${P.TYPES[x.type].hex}"></span><span><button type="button" data-id="${x.from}">${P.esc(P.entName(x.from))}</button> → <button type="button" data-id="${x.to}">${P.esc(P.entName(x.to))}</button>${pairBtn(x.from, x.to, `: ${P.esc(x.label)}`)}</span></li>`).join("") : "";
+    // New since (N.3): under the lens, their ties and member marks first shown after its unit, on
+    // the map in this view, by unit, in file order; eight, then All N
+    const sFrom = lens && lens.kind === "since" ? sinceH() : null, sNow = sFrom !== null ? P.sinceAt(sFrom, current) : null;
+    if (sinceMine.id !== `${e.id}|${sFrom}`) sinceMine = { id: `${e.id}|${sFrom}`, all: false };
+    const mineNew = sNow ? sNow.ties.concat(sNow.members).filter((r) => (r.from === e.id || r.to === e.id) && web.has(r.from) && web.has(r.to))
+      .map((r) => [r, Math.max(r.h, P.entityById[r.from].h, P.entityById[r.to].h)]).sort((a, b) => a[1] - b[1]) : [];
+    const newRows = mineNew.map(([r, h], i) => tieRow(r, ` <span class="c-how">· ${P.esc(P.unitLabel(P.units[h], { short: true }))}</span>`)
+      .replace("<li", `<li${!sinceMine.all && i >= TIE_CLAMP ? " hidden" : ""}`)).join("");
     const steps = web.stepCount(e.id);
     const back = trail.length ? trail[trail.length - 1] : null;
     // A name's story so far (H.2): with two or more rows at the chapter shown, the card's body
@@ -405,6 +417,7 @@ function drawUnfolding() {
         ${word && word.length ? `<p class="c-also">On their word</p><ul class="c-meets c-word">${wordRows}</ul>${!wordView.all && word.length > WORD_CLAMP ? `<button type="button" class="c-pmore c-wall">All ${word.length}</button>` : ""}` : ""}
         ${meets ? `<p class="c-also">In this chapter</p>${meetRows ? `<ul class="c-meets">${meetRows}</ul>` : `<p class="c-none">Not on the page with anyone in this chapter.</p>`}` : ""}
         ${chordRows ? `<p class="c-also">Between them</p><ul class="c-meets c-chords">${chordRows}</ul>` : ""}
+        ${newRows ? `<p class="c-also">New since ${P.esc(sinceWords(sFrom))}</p><ul class="c-meets c-new">${newRows}</ul>${!sinceMine.all && mineNew.length > TIE_CLAMP ? `<button type="button" class="c-pmore c-nall">All ${mineNew.length}</button>` : ""}` : ""}
         ${story ? "" : sum}
         ${marks.length ? memberLines(e.id, marks) : ""}
         ${meets && listed.length ? `<p class="c-also">All ties</p>` : ""}
@@ -429,6 +442,8 @@ function drawUnfolding() {
     wireSays(card);
     wireMind(card);
     wireTies(card);
+    const nall = card.querySelector(".c-nall");
+    if (nall) nall.addEventListener("click", (ev) => { ev.stopPropagation(); sinceMine.all = true; card.querySelectorAll(".c-new li[hidden]").forEach((li) => { li.hidden = false; }); nall.remove(); });
     const wall = card.querySelector(".c-wall");
     if (wall) wall.addEventListener("click", (ev) => { ev.stopPropagation(); wordView.all = true; card.querySelectorAll(".c-word li[hidden]").forEach((li) => { li.hidden = false; }); wall.remove(); });
     if (story) { wireStory(card, e); if (storyView.tab === "story" && cardState === "open") storyInView(); }
@@ -583,17 +598,8 @@ function drawUnfolding() {
     const c = card.getBoundingClientRect(), r = el.getBoundingClientRect();
     if (r.top < c.top + 8 || r.top > c.bottom - 80) card.scrollTop += r.top - c.top - c.height / 3;
   }
-  function wireStory(box, e) {
-    const tabs = [...box.querySelectorAll(".c-tabs [role=tab]")];
-    const setTab = (t) => {
-      storyView.tab = t;
-      tabs.forEach((b) => { const on = b.dataset.ct === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
-      box.querySelector("#c-pane-ties").hidden = t !== "ties";
-      box.querySelector("#c-pane-story").hidden = t !== "story";
-      const fb = box.querySelector(".c-follow");
-      if (fb) fb.hidden = t !== "story";
-      if (t === "ties") clampRest(); else storyInView();
-    };
+  // a card's tabs: a click picks one; the arrow keys, Home and End move along them and pick
+  function wireTabs(tabs, setTab) {
     tabs.forEach((b, i) => {
       b.addEventListener("click", (ev) => { ev.stopPropagation(); setTab(b.dataset.ct); });
       b.addEventListener("keydown", (ev) => {
@@ -606,6 +612,19 @@ function drawUnfolding() {
         setTab(tabs[j].dataset.ct);
       });
     });
+  }
+  function wireStory(box, e) {
+    const tabs = [...box.querySelectorAll(".c-tabs [role=tab]")];
+    const setTab = (t) => {
+      storyView.tab = t;
+      tabs.forEach((b) => { const on = b.dataset.ct === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+      box.querySelector("#c-pane-ties").hidden = t !== "ties";
+      box.querySelector("#c-pane-story").hidden = t !== "story";
+      const fb = box.querySelector(".c-follow");
+      if (fb) fb.hidden = t !== "story";
+      if (t === "ties") clampRest(); else storyInView();
+    };
+    wireTabs(tabs, setTab);
     const pane = box.querySelector("#c-pane-story");
     pane.querySelectorAll(".c-spt").forEach((b) => b.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -847,11 +866,13 @@ function drawUnfolding() {
   // Every entry gets this same card, question or prediction: its id, when it was raised, his
   // words, its names and two ways on. No status, no confidence, no evidence, no counts.
   // (Wade's thinking on the map opens this same card from a diamond: renderEntryCard(x).)
+  const SINCE_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5H5.5v14H8"/><circle cx="12.5" cy="12" r="1.6"/><circle cx="17.5" cy="12" r="1.6"/></svg>';
   const MIND_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5h14v9H11l-4 3.2V15.5H5z"/></svg>';
   function renderIdle() {
     if (pair) { renderPairCard(); return; }
     const l = lens && lens.kind === "mind" && !tracing ? lensAt(current) : null;
     if (l && l.entry) renderEntryCard(l.entry);
+    else if (lens && lens.kind === "since" && !tracing) renderSinceCard(sinceH());
     else { card.hidden = true; cardState = "peek"; }
   }
   function renderEntryCard(x) {
@@ -889,6 +910,91 @@ function drawUnfolding() {
       more.setAttribute("aria-expanded", String(open));
       cardRoom = null;
     });
+  }
+  // New since's card at rest (N.3): the sum, counted from what's on the map in this view; Now
+  // shown on the page (pairs whose footing rose to seen), when there are any; then two tabs, Names
+  // (chips by the unit they're first met in) and Ties (rows by the unit they go on the map), each
+  // eight at a time, then All N. Lists are by unit, then by name; ties in file order.
+  const SINCE_CLAMP = 8;
+  let sinceView = { key: null, tab: "names", all: false };
+  const tieRow = (r, tail = "") => `<li class="c-row"><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${r.from}">${P.esc(P.entName(r.from))}</button> → <button type="button" data-id="${r.to}">${P.esc(P.entName(r.to))}</button>${pairBtn(r.from, r.to, `: ${P.esc(r.label)}${tail}`)}</span></li>`;
+  const byUnit = (xs, h) => { const m = new Map(); xs.forEach((x) => { if (!m.has(h(x))) m.set(h(x), []); m.get(h(x)).push(x); }); return [...m].sort((a, b) => a[0] - b[0]); };
+  function renderSinceCard(from) {
+    const key = `${from}|${current}|${web.view()}`;
+    if (sinceView.key !== key) sinceView = { key, tab: sinceView.tab, all: false };
+    const now = current > from ? web.newSince(from) : { names: [], ties: [] };
+    const s = P.sinceAt(from, current), raised = s ? s.raised.filter((x) => web.has(x.a) && web.has(x.b)) : [];
+    const words = sinceWords(from);
+    const nN = now.names.length, nT = now.ties.length;
+    const short = (h) => P.unitLabel(P.units[h], { short: true });
+    const names = byUnit(now.names.map((id) => ({ id, h: P.entityById[id].h })).sort((a, b) => a.h - b.h || P.entName(a.id).localeCompare(P.entName(b.id))), (x) => x.h);
+    const ties = byUnit(now.ties, (r) => r.h);
+    let ni = 0, ti = 0;
+    const clip = (i) => (!sinceView.all && i >= SINCE_CLAMP ? " hidden" : "");
+    const namesHTML = names.map(([h, xs]) => `<div class="sn-unit"><p class="c-also">${P.esc(short(h))}</p><p class="c-chips">${xs.map((x) =>
+      `<button type="button" class="c-chip" data-id="${x.id}"${clip(ni++)}>${P.esc(plainName(x.id))}</button>`).join("")}</p></div>`).join("");
+    const tiesHTML = ties.map(([h, rs]) => `<div class="sn-unit"><p class="c-also">${P.esc(short(h))}</p><ul class="c-meets">${rs.map((r) => tieRow(r, P.basisNote(r) ? ` <span class="c-how">· ${P.basisNote(r)}</span>` : "").replace("<li", `<li${clip(ti++)}`)).join("")}</ul></div>`).join("");
+    const tab = sinceView.tab;
+    card.style.setProperty("--pc", "var(--sphere)");
+    card.hidden = false;
+    card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
+      <div class="c-top c-path c-entry c-since">
+        <span class="c-path-ico">${SINCE_ICON}</span>
+        <div class="c-id"><p>New since</p><h2>Since ${P.esc(words)}</h2>
+          <p class="c-line">${current > from ? `<span><b>${nN}</b> name${nN === 1 ? "" : "s"}</span> · <span><b>${nT}</b> tie${nT === 1 ? "" : "s"}</span>` : `<span>Nothing yet: step past ${P.esc(short(from))}</span>`}</p></div>
+        ${cardBtns("Turn New since off")}</div>
+      <div class="c-more">
+        ${raised.length ? `<p class="c-also">Now shown on the page</p><ul class="c-meets c-raised">${raised.map((x) => tieRow(x.tie, ` <span class="c-how">· ${P.esc(short(x.tie.h))}</span>`)).join("")}</ul>` : ""}
+        ${nN + nT ? `<div class="c-tabbar"><div class="c-tabs" role="tablist" aria-label="${P.esc(`New since ${words}: names, or ties`)}">${[["names", "Names"], ["ties", "Ties"]].map(([t, w]) =>
+          `<button type="button" role="tab" id="sn-tab-${t}" data-ct="${t}" aria-controls="sn-pane-${t}" aria-selected="${tab === t}"${tab === t ? "" : ' tabindex="-1"'}>${w}</button>`).join("")}</div></div>
+        <div class="c-pane" id="sn-pane-names" role="tabpanel" aria-labelledby="sn-tab-names"${tab === "names" ? "" : " hidden"}>${namesHTML || `<p class="c-none">No names first met since ${P.esc(words)} in this view.</p>`}
+          ${!sinceView.all && nN > SINCE_CLAMP ? `<button type="button" class="c-pmore sn-all">All ${nN}</button>` : ""}</div>
+        <div class="c-pane" id="sn-pane-ties" role="tabpanel" aria-labelledby="sn-tab-ties"${tab === "ties" ? "" : " hidden"}>${tiesHTML || `<p class="c-none">No ties first shown since ${P.esc(words)} in this view.</p>`}
+          ${!sinceView.all && nT > SINCE_CLAMP ? `<button type="button" class="c-pmore sn-all">All ${nT}</button>` : ""}</div>` : ""}</div>`;
+    setCardState(cardState);
+    const toggle = () => setCardState(cardState === "open" ? "peek" : "open");
+    card.querySelector(".c-x").addEventListener("click", (ev) => { ev.stopPropagation(); setLens(null); sinceBtn.focus(); });
+    card.querySelector(".c-more-btn").addEventListener("click", toggle);
+    card.querySelector(".c-grab").addEventListener("click", toggle);
+    card.querySelectorAll(".c-chip[data-id], li button[data-id]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
+    wirePairs(card);
+    // a unit heading whose rows are all clamped away hides with them
+    const tidy = () => card.querySelectorAll(".sn-unit").forEach((u) => { u.hidden = ![...u.querySelectorAll(".c-chip, li")].some((x) => !x.hidden); });
+    tidy();
+    card.querySelectorAll(".sn-all").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      sinceView.all = true;
+      card.querySelectorAll(".c-more [hidden]:not(.c-pane)").forEach((x) => { x.hidden = false; });
+      card.querySelectorAll(".sn-all").forEach((x) => x.remove());
+      cardRoom = null;
+    }));
+    const tabs = [...card.querySelectorAll(".c-tabs [role=tab]")];
+    wireTabs(tabs, (t) => {
+      sinceView.tab = t;
+      tabs.forEach((b) => { const on = b.dataset.ct === t; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+      card.querySelector("#sn-pane-names").hidden = t !== "names";
+      card.querySelector("#sn-pane-ties").hidden = t !== "ties";
+    });
+  }
+  // The pill (N.3): opening Connections with no lens in the address, a returning reader is offered
+  // what's new since their last visit, or else since their last bookmark: one pill, once a visit
+  // (the tab's session storage), never while the question is up, never with Play; it lights and
+  // counts nothing until it's tapped, and ✕ puts it away. It steps aside while a card is open.
+  const PILL_KEY = "palanaeum.since.offered";
+  function offerSince() {
+    const pill = $("since-pill");
+    const seen = () => { try { return sessionStorage.getItem(PILL_KEY) !== null; } catch (e) { return true; } };
+    if (lens || tab !== "web" || query.has("play") || document.body.classList.contains("asking") || seen()) return;
+    const [h, words] = [[P.lastVisit(), "your last visit"], [P.lastBookmark(), "your last bookmark"]].find(([x]) => x !== null && x < current) || [];
+    if (h === undefined) return;
+    try { sessionStorage.setItem(PILL_KEY, "1"); } catch (e) { /* storage off: shown this page only */ }
+    pill.querySelector(".go").textContent = `New since ${words}`;
+    pill.querySelector(".go").setAttribute("aria-label", `Light what’s new since ${words}, ${P.unitLabel(P.units[h])}`);
+    pill.hidden = false;
+    const away = () => { pill.hidden = true; };
+    pill.querySelector(".go").addEventListener("click", (ev) => { ev.stopPropagation(); away(); setLens({ kind: "since", id: P.units[h].id }); sinceBtn.focus({ preventScroll: true }); });
+    pill.querySelector(".x").addEventListener("click", (ev) => { ev.stopPropagation(); away(); });
+    sinceBtn.addEventListener("click", away, { once: true });
   }
   // Back to …: pick the trail's last name and take it off the trail; the ring glides as any pick
   function goBack() {
@@ -1023,6 +1129,7 @@ function drawUnfolding() {
     if (!kin.hidden && !kin.contains(ev.target) && !kinBtn.contains(ev.target)) setKin(false);
     if (!threads.hidden && !threads.contains(ev.target) && !thrBtn.contains(ev.target)) setThreads(false);
     if (!says.hidden && !says.contains(ev.target) && !saysBtn.contains(ev.target)) setSays(false);
+    if (!sinceSheet.hidden && !sinceSheet.contains(ev.target) && !sinceBtn.contains(ev.target)) setSince(false);
   });
 
   // ------------------------------------------------------------ find a name
@@ -1166,6 +1273,9 @@ function drawUnfolding() {
     // Who says (According to whom): the speaker lights; the map lights both ends of the said ties
     // on their word, or on anyone's (word "*"), itself, among the names it draws
     if (lens.kind === "word") return { ids: lens.id && P.entityById[lens.id] ? [lens.id] : [], word: lens.id || "*", name: lens.id ? P.entName(lens.id) : "" };
+    // New since: the names first met after the chosen unit light; the map lights both ends of the
+    // ties and member marks first shown after it, itself, among the names it draws
+    if (lens.kind === "since") { const from = sinceH(); return { ids: web.nodes.filter((n) => n.h > from && n.h <= h).map((n) => n.id), since: from }; }
     if (lens.kind === "mind") {
       const x = mindEntry(lens.id, h);
       return x ? { ids: x.about, entry: x } : { ids: mindAt(h).flatMap((y) => y.about) };
@@ -1178,7 +1288,8 @@ function drawUnfolding() {
   const thrBtn = lensBtns.find((b) => b.dataset.lens === "thread"), threads = $("threads");
   const mindBtn = lensBtns.find((b) => b.dataset.lens === "mind");
   const saysBtn = lensBtns.find((b) => b.dataset.lens === "word"), says = $("says");
-  const forWeb = (l) => (l ? { kind: lens.kind, ids: l.ids, ring: l.ring, pairs: l.pairs, with: l.with, word: l.word } : null);
+  const sinceBtn = lensBtns.find((b) => b.dataset.lens === "since"), sinceSheet = $("since");
+  const forWeb = (l) => (l ? { kind: lens.kind, ids: l.ids, ring: l.ring, pairs: l.pairs, with: l.with, word: l.word, since: l.since } : null);
   // a speaker on record at h: a codex id or a voice (P.speakersAt); "Dalinar Kholin’s word", "the warcamps’ word"
   const speakerAt = (id, h) => (id ? P.speakersAt(h).some((s) => s.id === id) : false);
   const whose = (s) => { const n = P.entName(s); return `${n}’${/s$/.test(n) ? "" : "s"} word`; };
@@ -1196,6 +1307,10 @@ function drawUnfolding() {
     thrBtn.querySelector(".t").textContent = lens && lens.kind === "thread" && l.name ? `Threads: ${l.name.replace(/^The /, "")}` : "Threads";
     mindBtn.textContent = lens && lens.kind === "mind" && l.entry ? `On Wade’s mind: ${l.entry.id}` : "On Wade’s mind";
     saysBtn.querySelector(".t").textContent = lens && lens.kind === "word" ? (lens.id ? whose(lens.id) : "Everyone’s word") : "Who says";
+    sinceBtn.querySelector(".t").textContent = lens && lens.kind === "since" ? `Since ${sinceWords(sinceH())}` : "Since";
+    // the dock brackets the chosen unit's tick, so the range is in sight
+    const from = lens && lens.kind === "since" ? sinceH() : null;
+    orbs.querySelectorAll(".uf-tick").forEach((b) => b.classList.toggle("since", Number(b.dataset.h) === from));
     stage.classList.toggle("lensing", !!lens);
     // on a phone the row scrolls sideways: keep the chip that's on in view
     const on = lensBtns.find((b) => b.getAttribute("aria-pressed") === "true");
@@ -1210,7 +1325,7 @@ function drawUnfolding() {
     setURL();
     applyLens();
   }
-  function closeSheets() { setKin(false); setThreads(false); setSays(false); }
+  function closeSheets() { setKin(false); setThreads(false); setSays(false); setSince(false); }
   // a ▾ sheet opened while its own lens is on starts with a row that turns the lens off
   const offRow = (kind, label) => (lens && lens.kind === kind ? `<ul class="uf-off"><li><button type="button" data-off="1">${P.esc(`Turn ${label} off`)}</button></li></ul>` : "");
   function setKin(on) {
@@ -1219,6 +1334,7 @@ function drawUnfolding() {
     if (!on) return;
     setThreads(false);
     setSays(false);
+    setSince(false);
     filters.hidden = true;
     fBtn.setAttribute("aria-expanded", "false");
     const lists = kinAt(current).filter(([, xs]) => xs.length);
@@ -1242,6 +1358,7 @@ function drawUnfolding() {
     if (!on) return;
     setKin(false);
     setSays(false);
+    setSince(false);
     filters.hidden = true;
     fBtn.setAttribute("aria-expanded", "false");
     const ids = threadsAt(current);
@@ -1266,6 +1383,7 @@ function drawUnfolding() {
     if (!on) return;
     setKin(false);
     setThreads(false);
+    setSince(false);
     filters.hidden = true;
     fBtn.setAttribute("aria-expanded", "false");
     const ss = P.speakersAt(current);
@@ -1282,6 +1400,50 @@ function drawUnfolding() {
     const first = says.querySelector("button[aria-pressed='true']") || says.querySelector("button");
     if (first) first.focus({ preventScroll: true });
   }
+  // New since (playbooks/unfolding/new-since.md, N.2): the lens's unit, and its words ("ch 17", "I-3",
+  // "the Prologue"; the last unit before a part, "Part Two", since everything after it is that part's)
+  const sinceH = () => (lens && lens.kind === "since" && P.unitById[lens.id] ? P.unitById[lens.id].h : null);
+  function sinceWords(h) {
+    const u = P.units[h], next = P.units[h + 1];
+    if (next && next.h <= LIM && next.part && next.part !== u.part) return next.part.split(":")[0];
+    return u.kind === "prelude" || u.kind === "prologue" ? `the ${u.label}` : u.short;
+  }
+  const partWords = (name) => name.split(":")[0];
+  // the New since sheet: my last visit and my last bookmark (when the reader has one), the start
+  // of each part read after the first, and any unit read, by part (the part of the chapter shown
+  // open, the others a heading that opens). A row that would light nothing isn't offered: the
+  // reader's latest chapter, the chapter shown, and anything after it.
+  function setSince(on) {
+    sinceSheet.hidden = !on;
+    sinceBtn.setAttribute("aria-expanded", String(on));
+    if (!on) return;
+    setKin(false);
+    setThreads(false);
+    setSays(false);
+    filters.hidden = true;
+    fBtn.setAttribute("aria-expanded", "false");
+    const picked = sinceH(), ok = (h) => h !== null && h < current && h < LIM;
+    const btn = (h, words, cls = "") => `<li><button type="button" data-k="${h}"${cls ? ` class="${cls}"` : ""} aria-pressed="${h === picked}" aria-label="${P.esc(`New since ${P.unitLabel(P.units[h])}`)}">${words}</button></li>`;
+    const mine = [[P.lastVisit(), "My last visit"], [P.lastBookmark(), "My last bookmark"]].filter(([h]) => ok(h))
+      .map(([h, w]) => btn(h, `${P.esc(w)}<small>${P.esc(sinceWords(h))}</small>`, "mine"));
+    const parts = P.partsAt(current), starts = parts.slice(1).map((p) => p.first.h - 1).filter(ok);
+    const read = parts.map((p) => ({ p, us: P.units.filter((u) => u.h >= p.first.h && u.h <= p.last.h && ok(u.h)) })).filter((x) => x.us.length);
+    const here = (P.units[current] || {}).part || "Before Part One";
+    const short = (u) => (u.kind === "prelude" || u.kind === "prologue" ? u.label : u.short);
+    sinceSheet.innerHTML = offRow("since", "New since") + (read.length ? (mine.length ? `<ul class="cols">${mine.join("")}</ul>` : "")
+      + (starts.length ? `<h2>Since a part began</h2><ul class="cols">${starts.map((h) => btn(h, P.esc(sinceWords(h)))).join("")}</ul>` : "")
+      + `<h2>Since a chapter</h2>${read.map(({ p, us }) => `<details class="sn-part"${p.name === here ? " open" : ""}><summary>${P.esc(partWords(p.name))}</summary>`
+        + `<ul class="sn-grid">${us.map((u) => btn(u.h, P.esc(short(u)))).join("")}</ul></details>`).join("")}`
+      : `<p>Nothing before the chapter shown to count from yet.</p>`);
+    sinceSheet.querySelectorAll("button").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      setSince(false);
+      setLens(b.dataset.off ? null : { kind: "since", id: P.units[Number(b.dataset.k)].id });
+      sinceBtn.focus();
+    }));
+    const first = sinceSheet.querySelector("button[aria-pressed='true']") || sinceSheet.querySelector("button");
+    if (first) first.focus({ preventScroll: true });
+  }
   lensBtns.forEach((b) => b.addEventListener("click", (ev) => {
     ev.stopPropagation();
     const k = b.dataset.lens;
@@ -1289,6 +1451,7 @@ function drawUnfolding() {
     if (k === "kin") { setKin(kin.hidden); return; }
     if (k === "thread") { setThreads(threads.hidden); return; }
     if (k === "word") { setSays(says.hidden); return; }
+    if (k === "since") { setSince(sinceSheet.hidden); return; }
     if (lens && lens.kind === k) { closeSheets(); setLens(null); return; }   // This chapter and On Wade's mind toggle
     closeSheets();
     setLens({ kind: k });
@@ -1300,6 +1463,8 @@ function drawUnfolding() {
   else if (lensQ.startsWith("thread:") && lensQ.length > 7) lens = { kind: "thread", id: lensQ.slice(7) };
   else if (lensQ === "word") lens = { kind: "word" };
   else if (lensQ.startsWith("word:") && lensQ.length > 5) lens = { kind: "word", id: lensQ.slice(5) };
+  // New since from a unit read before the reader's latest chapter; any other unit, no lens
+  else if (lensQ.startsWith("since:") && P.unitById[lensQ.slice(6).toLowerCase()] && P.unitById[lensQ.slice(6).toLowerCase()].h < LIM) lens = { kind: "since", id: lensQ.slice(6).toLowerCase() };
 
   // ------------------------------------------------------------ one more step (Ripples' second ring)
   const stepBtn = $("step");
@@ -1456,7 +1621,9 @@ function drawUnfolding() {
     const c = web.visibleCounts(), lit = web.litCount();
     // Who says names whose word is lit, and says so when said ties are switched off in the sheet
     const saidOff = lens && lens.kind === "word" && !styles.querySelector('input[value="said"]').checked;
-    const onWord = lens && lens.kind === "word" ? (saidOff ? ` · said ties are hidden <button type="button" class="uf-said-on">Show them</button>` : ` · on ${P.esc(lens.id ? whose(lens.id) : "everyone’s word")}`) : "";
+    const onWord = lens && lens.kind === "word" ? (saidOff ? ` · said ties are hidden <button type="button" class="uf-said-on">Show them</button>` : ` · on ${P.esc(lens.id ? whose(lens.id) : "everyone’s word")}`)
+      // New since says when the chapter shown is the chosen one or before it
+      : lens && lens.kind === "since" ? ` · ${current > sinceH() ? "since" : "nothing yet since"} ${P.esc(sinceWords(sinceH()))}` : "";
     $("counts").innerHTML = lens && !tracing && !pair && lit !== null ? `<b>${lit}</b> lit of <b>${c.nodes}</b> names${onWord}` : `<b>${c.nodes}</b> names · <b>${c.links}</b> ties`;
     const on = $("counts").querySelector(".uf-said-on");
     if (on) on.addEventListener("click", (ev) => { ev.stopPropagation(); const i = styles.querySelector('input[value="said"]'); i.checked = true; i.dispatchEvent(new Event("change")); });
@@ -1778,6 +1945,7 @@ function drawUnfolding() {
       else if (!kin.hidden) { setKin(false); kinBtn.focus(); }
       else if (!threads.hidden) { setThreads(false); thrBtn.focus(); }
       else if (!says.hidden) { setSays(false); saysBtn.focus(); }
+      else if (!sinceSheet.hidden) { setSince(false); sinceBtn.focus(); }
       else if (pair) closePair(false);
       else if (tracing) exitTrace(true);
       else web.select(null);
@@ -1794,6 +1962,7 @@ function drawUnfolding() {
   showTab(TAB0);
   $("caption").addEventListener("click", (ev) => { if (ev.target.closest(".uf-follow")) { ev.stopPropagation(); endFollow(); } });
   if (!query.has("play")) setURL();   // an `at` past the reader's latest, or one the page doesn't know, leaves the address
+  offerSince();
   window.addEventListener("hashchange", () => {
     const h = location.hash.slice(1);
     if (!h) return;

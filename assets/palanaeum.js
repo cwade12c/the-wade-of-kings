@@ -75,6 +75,10 @@
   const PREV_KEY = "palanaeum.friend.prev";
   const HOLD_KEY = "palanaeum.hold";
   const OFFER_KEY = "palanaeum.offer";
+  // New since: the reader's latest chapter, stored by every page (VISIT_KEY), and the one an
+  // earlier visit stored, copied on this visit's first page into the tab's session storage
+  const VISIT_KEY = "palanaeum.visit";
+  const LAST_VISIT_KEY = "palanaeum.visit.last";
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const units = DATA ? DATA.units : [];
@@ -135,6 +139,7 @@
     if (was !== null && to > was) store.set(PREV_KEY, String(was));
     if (h === null) store.del(FRIEND_KEY); else store.set(FRIEND_KEY, String(h));
     store.set(ASKED_KEY, "1");
+    store.set(VISIT_KEY, String(Math.min(to, H)));   // New since: the reader's latest chapter
     store.del(HOLD_KEY, ses);
     store.del(OFFER_KEY, ses);
   }
@@ -186,6 +191,33 @@
   const lastSeen = (() => { const v = localStorage.getItem(SEEN_KEY); return v === null ? null : Number(v); })();
   const isNew = (h) => lastSeen !== null && h > lastSeen && visible(h);
   setTimeout(() => localStorage.setItem(SEEN_KEY, String(H)), 4000);
+
+  // New since (playbooks/unfolding/new-since.md, N.1). The reader's latest chapter is their own
+  // bookmark, or Wade's when they read up to his (a link held for the visit doesn't change it).
+  // Every page stores it as VISIT_KEY. A visit's first page (the tab's session storage has no
+  // LAST_VISIT_KEY yet) first copies what an earlier visit stored into LAST_VISIT_KEY, and only
+  // then writes this visit's, so the visit under way is never its own last visit; every later page
+  // of the visit reads the copy. A browser from before this key reads the old SEEN_KEY stamp
+  // instead, only when it reads up to Wade: for a friend that stamp is Wade's bookmark, not theirs.
+  // Nothing is written while the question is up; setBookmark stores the answer.
+  const latestH = () => ownH() ?? H;
+  if (DATA && store.get(LAST_VISIT_KEY, ses) === null) {
+    const old = store.get(VISIT_KEY) ?? (ownH() === null ? store.get(SEEN_KEY) : null);
+    store.set(LAST_VISIT_KEY, old ?? "", ses);
+  }
+  if (DATA && !needsAsk()) store.set(VISIT_KEY, String(latestH()));
+  // the unit the reader had reached when their last visit ended; null on a first visit, or when
+  // it's their latest chapter (or later: a bookmark moved back)
+  function lastVisit() {
+    const v = asH(store.get(LAST_VISIT_KEY, ses) || null);
+    return v === null || v >= latestH() ? null : v;
+  }
+  // the bookmark a reader had before it last moved forward (setBookmark keeps it); null if none,
+  // or if it isn't before their latest chapter
+  function lastBookmark() {
+    const v = asH(store.get(PREV_KEY), H);
+    return v === null || v >= latestH() ? null : v;
+  }
 
   function unitLabel(u, opts = {}) {
     if (!u) return "";
@@ -571,6 +603,58 @@
   const wordOf = (s, h) => said(h).map((r, i) => [r, i]).filter((x) => x[0].said_by === s)
     .sort((x, y) => x[0].h - y[0].h || x[1] - y[1]).map((x) => x[0]);
 
+  // The parts reached by h (never past limit()), in book order, as { name, first, last }: the
+  // units' own part, or "Before Part One" for the units before any part, as POV Lines words it;
+  // first and last are the first and the last unit read in it (parts-on-the-dock.md, D.1).
+  function partsAt(h) {
+    h = Math.min(h, limit());
+    const out = [];
+    units.forEach((u) => {
+      if (u.h > h) return;
+      const name = u.part || "Before Part One", p = out[out.length - 1];
+      if (p && p.name === name) p.last = u;
+      else out.push({ name, first: u, last: u });
+    });
+    return out;
+  }
+  // New since (playbooks/unfolding/new-since.md, N.1): what's first on record after unit h0, up to
+  // h (never past limit()); null when h0 isn't before h. New means first: a name at the unit it's
+  // first met in (names: { id, h }), a tie at the unit it goes on the map, its cite or its later
+  // end's first unit (ties, then member marks apart, as the rows themselves). raised: pairs whose
+  // best footing at h0 was said, or followed from family lines, and is seen at h, as { a, b, was,
+  // tie } (tie: the first seen row). touched: ids met by h0 with a new tie or member mark. Lists
+  // are by unit, then by name; ties in file order within a unit.
+  const FOOTING = { seen: 3, said: 2, follows: 1 };
+  function sinceAt(h0, h) {
+    h = Math.min(h, limit());
+    if (!DATA || !(h0 >= 0) || h0 >= h) return null;
+    const on = (r) => { const a = entityById[r.from], b = entityById[r.to]; return a && b ? Math.max(r.h, a.h, b.h) : Infinity; };
+    const byName = (a, b) => a.h - b.h || entName(a.id).localeCompare(entName(b.id));
+    const names = entities.filter((e) => e.h > h0 && e.h <= h).map((e) => ({ id: e.id, h: e.h })).sort(byName);
+    const fresh = DATA.relations.map((r, i) => [r, i]).filter(([r]) => { const t = on(r); return t > h0 && t <= h; })
+      .sort((x, y) => on(x[0]) - on(y[0]) || x[1] - y[1]).map((x) => x[0]);
+    const ties = fresh.filter((r) => !r.member), members = fresh.filter((r) => r.member);
+    const touched = [...new Set(fresh.flatMap((r) => [r.from, r.to]))].filter((id) => entityById[id].h <= h0)
+      .map((id) => ({ id, h: entityById[id].h })).sort(byName).map((x) => x.id);
+    // a pair's best footing at a unit, from its stated rows and the family ties that follow
+    const best = (at) => {
+      const m = new Map();
+      DATA.relations.concat(DATA.implied || []).forEach((r) => {
+        const f = FOOTING[r.basis];
+        if (!f || on(r) > at) return;
+        const k = [r.from, r.to].sort().join("|"), was = m.get(k);
+        if (!was || f > was.f) m.set(k, { f, r });
+      });
+      return m;
+    };
+    const then = best(h0), now = best(h), raised = [];
+    then.forEach((x, k) => {
+      const y = now.get(k);
+      if (x.f < FOOTING.seen && y && y.f === FOOTING.seen) { const [a, b] = k.split("|"); raised.push({ a, b, was: x.r.basis, tie: y.r }); }
+    });
+    return { from: h0, to: h, names, ties, members, raised, touched };
+  }
+
   // A name's story so far (playbooks/unfolding/story-so-far.md, H.1): one row per unit, up to h
   // (never past limit()), in book order, for every unit the record holds anything about them in:
   // the unit they're first met in, the units the text names them in (the presence list), told
@@ -788,7 +872,7 @@
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
-    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf,
+    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark,
   };
 
   if (!DATA) {

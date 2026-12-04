@@ -569,6 +569,7 @@
       if (!state.lens) return null;
       const s = new Set([...state.lens.ids].filter((id) => drawn.has(id) && byId[id].h <= state.h));
       if (state.lens.word) links.forEach((l) => { if (wordTie(l)) { s.add(l.source.id); s.add(l.target.id); } });
+      if (state.lens.since !== null) links.forEach((l) => { if (sinceTie(l)) { s.add(l.source.id); s.add(l.target.id); } });
       return s;
     }
     // According to whom: a tie the word lens lights is said, on the chosen speaker's word (or
@@ -577,6 +578,20 @@
     const wordTie = (l) => l.basis === "said" && (state.lens.word === "*" || l.said_by === state.lens.word)
       && shown(l) && drawn.has(l.source.id) && drawn.has(l.target.id) && l.source.h <= state.h && l.target.h <= state.h;
     const wordLine = (l) => (l.ties ? l.ties.some(wordTie) : wordTie(l));
+    // New since: a tie or member mark (never one that follows from family lines) that goes on the
+    // map after the chosen unit, on show, with both ends drawn in this view. The Cast's line for a
+    // pair is new when any of its ties is.
+    const newTie = (l, from) => l.on > from && !faint(l) && shown(l) && drawn.has(l.source.id) && drawn.has(l.target.id);
+    const sinceTie = (l) => newTie(l, state.lens.since);
+    const sinceLine = (l) => (l.ties ? l.ties.some(sinceTie) : sinceTie(l));
+    // with someone picked: the names their new ties join them to (the rest of the ring fades, as
+    // This chapter fades who the chapter doesn't show); null when the lens isn't New since
+    const sinceWith = (n) => {
+      if (!n || !state.lens || state.lens.since === null) return null;
+      const s = new Set();
+      adj.get(n.id).forEach((l) => { if (sinceTie(l)) s.add(l.source.id === n.id ? l.target.id : l.source.id); });
+      return s;
+    };
     // Greedy, in rank order. Everything: whoever is picked and everyone tied to them, then
     // tonight's viewpoints, then other viewpoints, then the best-tied. The Cast: whoever is picked
     // and their ring, then viewpoints, then whoever is on the page in the chapter shown, then score.
@@ -1250,7 +1265,7 @@
       // with there stay at full strength; the rest of the ring fades, one tap away
       // an opened pair that includes n works the same way, with only the other name kept
       const po = n && pairOther(n);
-      const met = po ? new Set([po]) : meets(n);
+      const met = po ? new Set([po]) : meets(n) || sinceWith(n);
       const quiet = (id) => !!met && id !== n.id && !met.has(id);
       nodes.forEach((d) => {
         d.alpha = near ? (near.has(d.id) ? (quiet(d.id) ? FADE.node : 1) : two(d) ? RIPPLE.node2 : rest) : lit && !lit.has(d.id) ? FADE.node : 1;
@@ -1263,6 +1278,8 @@
       const pairs = !n && state.lens && state.lens.pairs;
       // Who says: the ties on someone's word at full strength (The Cast draws their pair's line dashed)
       const word = !n && lit && state.lens && state.lens.word;
+      // New since: the ties first shown after the chosen unit at full strength
+      const since = !n && lit && state.lens && state.lens.since !== null;
       // a second-ring name's ties to the first-ring people who connect them
       const chords = n && n === focus ? chordsOf(n) : null;
       const reach2 = (l) => ripples && ((ring2.has(l.source.id) && ring2.get(l.source.id).has(l.target)) || (ring2.has(l.target.id) && ring2.get(l.target.id).has(l.source)));
@@ -1273,7 +1290,7 @@
         if (n) o = touches(l) ? (quiet(other(l)) ? FADE.out : 1) : l.chord ? RIPPLE.chord : reach2(l) ? RIPPLE.tie2 : 0.05;
         else if (onPath(l)) o = 0;   // drawn by the path's own lines
         else if (!lit) o = 1;
-        else { const ends = lit.has(l.source.id) + lit.has(l.target.id); o = ends === 2 ? ((word ? wordLine(l) : !pairs || pairs.has(l.key)) ? 1 : FADE.out) : ends === 1 ? FADE.out : FADE.none; }
+        else { const ends = lit.has(l.source.id) + lit.has(l.target.id); o = ends === 2 ? ((word ? wordLine(l) : since ? sinceLine(l) : !pairs || pairs.has(l.key)) ? 1 : FADE.out) : ends === 1 ? FADE.out : FADE.none; }
         l.wd = !!word && cast() && o === 1;
         l.op.set(o);
         l.hot = touches(l) && !quiet(other(l));
@@ -1923,16 +1940,26 @@
       setRankBy(by) { state.rankBy = by; apply(); },
       setSpacing(sp) { state.spacing[state.view] = sp; reshape({ refit: true }); },
       spacing: () => state.spacing[state.view],
-      // A lens: { kind, ids, ring, pairs, with, word } or null; word ("*" or a speaker) also lights
-      // the ends of the said ties on that word (wordTie). It changes opacity only. Turning one on fits its lit
+      // A lens: { kind, ids, ring, pairs, with, word, since } or null; word ("*" or a speaker) also lights
+      // the ends of the said ties on that word (wordTie); since (a unit's h) the ends of the ties
+      // and member marks first shown after it (sinceTie). It changes opacity only. Turning one on fits its lit
       // names; { auto: true } (a new chapter under the same lens) re-fits only if the reader
       // hasn't panned or zoomed since the last fit.
       setLens(l, o = {}) {
         state.lens = l ? { kind: l.kind, ids: new Set(l.ids), ring: l.ring ? new Set(l.ring) : null,
-          pairs: l.pairs ? new Set(l.pairs) : null, with: l.with || null, word: l.word || null } : null;
+          pairs: l.pairs ? new Set(l.pairs) : null, with: l.with || null, word: l.word || null, since: l.since ?? null } : null;
         if (focus) tieSubs(focus);   // the ring's labels follow the lens; nobody moves
         focusOn(state.selected);
         if (state.lens && !focus && !state.path && (!o.auto || !userMoved)) fitLit(LENS_MS);
+      },
+      // New since's card: what's on the map in this view that's new after unit `from`: the names
+      // first met after it, among those drawn; its ties (Everything: each tie, member marks apart;
+      // The Cast: each pair's line drawn, new when any tie of the pair is), in file order
+      newSince(from) {
+        const names = nodes.filter((n) => drawn.has(n.id) && n.h > from && n.h <= state.h).map((n) => n.id);
+        const ties = cast() ? castPairs.filter((p) => p.vis && p.ties.some((l) => newTie(l, from))).map((p) => p.ties.filter((l) => newTie(l, from))[0])
+          : links.filter((l) => !l.member && newTie(l, from));
+        return { names, ties: ties.map((l) => ({ from: l.from, to: l.to, type: l.type, label: l.label, basis: l.basis, said_by: l.said_by, cite: l.cite, h: l.on, member: !!l.member })) };
       },
       // how many names the lens (or path) lights, of those drawn
       litCount: () => { const s = lightSet(); return s ? s.size : null; },
