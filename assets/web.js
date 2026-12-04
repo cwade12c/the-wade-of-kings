@@ -1675,7 +1675,9 @@
       marks.flatMap((m) => m.entries.map((x) => [m, x])).sort((a, b) => (a[1].id < b[1].id ? -1 : 1)).forEach(([m, x]) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.textContent = `${x.id}: ${x.question || x.claim}`;
+        const words = document.createElement("span");
+        words.innerHTML = x.question || x.claim;   // stored as HTML; this list wants plain text
+        b.textContent = `${x.id}: ${words.textContent}`;
         b.dataset.mind = x.id;
         b.addEventListener("click", () => { if (opts.onMind) opts.onMind(markOut(m, x.id)); });
         b.addEventListener("focus", () => { kbm = m; invalidate(); });

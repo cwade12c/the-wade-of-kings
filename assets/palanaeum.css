@@ -304,7 +304,16 @@ blockquote.wade::after {
 }
 blockquote.wade + p, .pf-wade .prose > p { font-size: var(--step--1); color: var(--mist); margin: 0.1rem 0 0.9rem 0.25rem; }
 blockquote.wade.bare::after { display: none; }
-@media (max-width: 520px) { blockquote.wade { padding: 0.95rem 1rem 0.85rem 2.3rem; font-size: 1.1em; } blockquote.wade::before { left: 0.45rem; font-size: 2.6rem; } }
+/* A line from the book that Wade is talking about: inside his card, upright and cool, so his own words keep the warm ink. */
+blockquote.wade .book-line { display: block; margin: 0.15rem 0 0.9rem -1.75rem; padding: 0.75rem 1rem 0.7rem; font-style: normal; font-size: 0.84em; line-height: 1.55; color: #dfe7f1;
+  background: linear-gradient(180deg, rgba(216, 236, 255, 0.06), rgba(216, 236, 255, 0.025)); border-radius: 12px; box-shadow: inset 2px 0 0 rgba(216, 236, 255, 0.5); }
+blockquote.wade .book-line .bl-src { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; font: 700 0.62rem/1.4 var(--text); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dusk); }
+blockquote.wade .book-line .bl-src .cite { letter-spacing: normal; text-transform: none; font-size: 0.78rem; font-weight: 400; }
+blockquote.wade .wv { display: block; position: relative; }
+blockquote.wade em { font-style: normal; }
+blockquote.wade:has(> .book-line)::before { content: none; }
+blockquote.wade:has(> .book-line) .wv::before { content: "\201C"; position: absolute; left: -2.25rem; top: -0.55rem; font: 400 3.2rem/1 var(--display); font-style: normal; color: var(--ink); text-shadow: 0 0 18px rgba(240, 195, 106, 0.45); }
+@media (max-width: 520px) { blockquote.wade { padding: 0.95rem 1rem 0.85rem 2.3rem; font-size: 1.1em; } blockquote.wade::before { left: 0.45rem; font-size: 2.6rem; } blockquote.wade .book-line { margin-left: -1.3rem; } blockquote.wade:has(> .book-line) .wv::before { left: -1.85rem; font-size: 2.6rem; } }
 
 /* ------------------------------------------------------------ the infusion: new since last visit */
 .is-new { position: relative; }
