@@ -1,0 +1,11 @@
+id = "010"
+title = "The City of Bells: who's who in Kharbranth"
+horizon = "wok:35"
+date = "2026-12-03"
+kind = "page"
+file = "index.html"
+caption = "Kharbranth cut away from the docks to the Palanaeum, with everyone the book has placed there. Tap a place or a person; see which chapters name them."
+note = "Kharbranth reached six named people, and Wade said yes to a chart of them. A living dispatch: it grows as he reads, and every line carries its citation. A draft until Wade approves it."
+covers = ["kharbranth"]
+living = true
+preview = "preview.svg"

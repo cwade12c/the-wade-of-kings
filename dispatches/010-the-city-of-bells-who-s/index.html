@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch #010 · The City of Bells · The Wade of Kings</title>
+<link rel="stylesheet" href="../../assets/palanaeum.css">
+<style>
+  .dx .living { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--rule); border-radius: 999px; padding: .1rem .65rem; color: var(--sphere); }
+  .dx .living i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--sphere); box-shadow: 0 0 10px var(--sphere); }
+  .dx section.block { margin: 3.5rem 0; }
+  .dx section.block > h2 { font-size: var(--step-2); margin-bottom: .35rem; }
+  .dx section.block > .sub { color: var(--dusk); max-width: 62ch; margin-bottom: 1.4rem; }
+  .dx ul.facts { list-style: none; padding: 0; margin: 0; display: grid; gap: .55rem; }
+  .dx ul.facts li { padding-left: 1.1rem; position: relative; }
+  .dx ul.facts li::before { content: ""; position: absolute; left: 0; top: .62em; width: .4rem; height: .4rem; border-radius: 50%; background: var(--c, var(--dusk)); box-shadow: 0 0 8px var(--c, transparent); }
+  .dx .eyebrow.k { color: var(--dusk); margin: 0 0 .35rem; }
+
+  /* ---------------------------------------------------------- the city, cut away */
+  .city-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.5rem; align-items: start; }
+  .board { background: radial-gradient(90% 70% at 30% 10%, #1d2939 0%, #0d131b 80%); border: 1px solid var(--rule); border-radius: 22px; padding: .6rem; min-width: 0; position: relative; overflow: hidden; }
+  #city svg { width: 100%; height: auto; display: block; max-height: 82vh; margin: 0 auto; }
+  #city .place { cursor: pointer; }
+  #city .place .hit { fill: transparent; stroke: transparent; stroke-width: 2; transition: fill .3s, stroke .3s; }
+  #city .place:hover .hit { fill: rgba(216,236,255,.05); stroke: rgba(216,236,255,.25); }
+  #city .place.on .hit { fill: rgba(240,195,106,.08); stroke: rgba(240,195,106,.7); stroke-dasharray: 5 4; }
+  #city .place:focus, #city .who:focus { outline: none; }
+  #city .place:focus-visible { outline: none; }
+  #city .place:focus-visible .hit { stroke: var(--sphere); }
+  #city .plabel { font-family: var(--text); font-size: 13px; letter-spacing: .16em; text-transform: uppercase; fill: #c9b78f; pointer-events: none; }
+  #city .place.on .plabel { fill: #f6dca4; }
+  #city .who { cursor: pointer; }
+  #city .who circle.dot { stroke: #0c1118; stroke-width: 2; transition: r .3s var(--ease-spring); }
+  #city .who circle.halo { opacity: .0; transition: opacity .3s; }
+  #city .who:hover circle.halo, #city .who.on circle.halo { opacity: .55; }
+  #city .who text { font-family: var(--display); font-size: 17px; fill: var(--parchment); paint-order: stroke; stroke: #0c1118; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+  #city .who.on text { fill: #f6dca4; }
+  #city .who:focus-visible { outline: none; }
+  #city .who:focus-visible circle.dot { stroke: var(--sphere); }
+  .bell { transform-box: fill-box; transform-origin: 50% 0; animation: swing 3.6s ease-in-out infinite; }
+  .bell:nth-of-type(2n) { animation-duration: 4.3s; animation-delay: -1.2s; }
+  .bell:nth-of-type(3n) { animation-duration: 3.1s; animation-delay: -2.1s; }
+  @keyframes swing { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+  .lamp { animation: lamp 4s ease-in-out infinite; }
+  .lamp:nth-of-type(3n) { animation-delay: -1.5s; }
+  .lamp:nth-of-type(3n+1) { animation-delay: -2.6s; }
+  @keyframes lamp { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+  .wave { animation: drift 7s ease-in-out infinite alternate; }
+  @keyframes drift { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
+  @media (prefers-reduced-motion: reduce) { .bell, .lamp, .wave { animation: none; } }
+  @media (max-width: 639px) { #city .who text { font-size: 24px; stroke-width: 5px; } #city .plabel { font-size: 17px; letter-spacing: .12em; } }
+  .board .hint { position: absolute; left: 1rem; bottom: .8rem; margin: 0; color: var(--mist); font-size: var(--step--2); }
+
+  .card { background: var(--slate); border: 1px solid var(--rule); border-radius: 18px; padding: 1.25rem 1.3rem 1.3rem; position: sticky; top: calc(var(--head-h) + 1rem); min-height: 20rem; }
+  .card h3 { font-size: var(--step-3); line-height: 1.05; margin: 0 0 .6rem; }
+  .card h4 { font-family: var(--text); font-weight: 700; font-size: var(--step--2); letter-spacing: .16em; text-transform: uppercase; color: var(--mist); margin: 1.2rem 0 .6rem; }
+  .card .tie { display: flex; gap: .6rem; align-items: baseline; margin: 0 0 1rem; color: var(--parchment); }
+  .card .tie i { flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); transform: translateY(.05rem); }
+  .card .tie i.none { background: none; border: 1.5px solid var(--mist); box-shadow: none; }
+  .card .named { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: baseline; font-size: var(--step--1); color: var(--mist); margin: 0 0 1rem; padding: .55rem .7rem; border-radius: 12px; background: var(--deep); }
+  .card .named b { font-weight: 400; color: var(--dusk); margin-right: .2rem; }
+  .card ul.facts li { color: var(--dusk); font-size: .98rem; }
+  .card .back { font: inherit; font-size: var(--step--1); color: var(--mist); background: none; border: 0; padding: 0; cursor: pointer; margin-top: 1.2rem; }
+  .card .back:hover { color: var(--sphere); }
+  .fade-in { animation: fadeUp .45s var(--ease-out); }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .fade-in { animation: none; } }
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; color: var(--mist); font-size: var(--step--2); margin: .7rem .4rem .2rem; }
+  .legend span { display: inline-flex; align-items: center; gap: .35rem; }
+  .legend i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+  .legend i.none { background: none; border: 1.5px solid var(--mist); box-shadow: none; }
+
+  /* ---------------------------------------------------------- chapter by chapter */
+  .matrix-wrap { overflow-x: auto; background: var(--deep); border: 1px solid var(--rule); border-radius: 18px; padding: .8rem 1rem 1rem; }
+  table.dd { border-collapse: collapse; width: 100%; min-width: 30rem; }
+  table.dd th, table.dd td { padding: .35rem .3rem; text-align: center; }
+  table.dd thead th { font-weight: 400; color: var(--mist); font-size: var(--step--2); vertical-align: bottom; }
+  table.dd thead th b { display: block; font-family: var(--display); font-weight: 400; font-size: 1.05rem; color: var(--parchment); }
+  table.dd tbody th { text-align: left; white-space: nowrap; }
+  table.dd tr.grp th { font-family: var(--text); font-size: var(--step--2); letter-spacing: .16em; text-transform: uppercase; color: #c9b78f; padding-top: .9rem; }
+  table.dd tbody th button { font: inherit; font-family: var(--display); font-size: 1.05rem; color: var(--parchment); background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: .45rem; }
+  table.dd tbody th button:hover { color: var(--sphere); }
+  table.dd tbody th i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+  table.dd tbody th i.none { background: none; border: 1.5px solid var(--mist); box-shadow: none; }
+  table.dd .on { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: #f0c36a; box-shadow: 0 0 8px rgba(240,195,106,.6); }
+  table.dd .off { display: inline-block; width: .3rem; height: .3rem; border-radius: 50%; background: var(--rule); }
+  table.dd tbody tr.p:hover { background: rgba(255,255,255,.025); }
+
+  .made { color: var(--mist); font-size: var(--step--1); max-width: 62ch; }
+
+  @media (max-width: 900px) {
+    .city-grid { grid-template-columns: 1fr; }
+    .card { position: static; min-height: 0; }
+    #city svg { max-height: none; }
+  }
+</style>
+</head>
+<body data-page="dispatch" data-horizon="wok:35" data-root="../../">
+<main class="wrap dispatch-page dx">
+  <header class="page-head">
+    <p class="eyebrow">Dispatch #010 · <span class="living"><i></i>Living</span> · safe through <span class="stamp">wok:35</span></p>
+    <h1>The City of Bells</h1>
+    <p class="lede">Who's who in Kharbranth, and where the book puts them: from the docks, up the switchbacks to the Conclave, and down into the rock to the Palanaeum. This page grows as Wade reads. Every line is cited.</p>
+  </header>
+
+  <section class="block">
+    <h2>The city, cut away</h2>
+    <p class="sub">Kharbranth climbs a steep crack in the rock from the sea. Tap a place for what the book has said about it, or tap anyone for who they are.</p>
+    <div class="city-grid">
+      <div>
+        <div class="board"><div id="city"></div></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <aside class="card" id="card" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <section class="block">
+    <h2>Chapter by chapter</h2>
+    <p class="sub">The chapters that name each of them. Tap a name to find them in the city.</p>
+    <div class="matrix-wrap" id="matrix"></div>
+  </section>
+
+  <section class="block" id="dark-block">
+    <h2>Still dark</h2>
+    <p class="sub">Your questions about Kharbranth and its people that the book hasn't settled yet.</p>
+    <ul class="facts" id="unknowns"></ul>
+  </section>
+
+  <p class="made">Drawn in code from the chapters' descriptions of the city: a schematic, not to scale.</p>
+</main>
+<script src="../../data/palanaeum.js"></script>
+<script src="../../assets/palanaeum.js"></script>
+<script>
+(function () {
+  "use strict";
+  const U = (id) => P.unitById[id];
+  const seen = (c) => [].concat(c).every((id) => U(id) && P.visible(U(id).h));
+  const cite = (c) => [].concat(c).map((id) => `<a class="cite" href="../../journal.html#${P.unitAnchor(id)}" title="${P.esc(U(id).full)}">${P.esc(U(id).short)}</a>`).join(" ");
+  const basis = (b) => b && b !== "seen" ? `<span class="basis basis-${b.startsWith("said") ? "said" : b}">${P.esc(b)}</span>` : "";
+  const li = (f, col) => `<li${col ? ` style="--c:${col}"` : ""}>${f.t} ${cite(f.c)}${basis(f.b)}</li>`;
+  const HEX = { family: "#e3ad4c", support: "#4fd1a0", hostile: "#f58e9b", other: "#b3bccb", command: "#74afff" };
+  const NONE = "#7d8899";
+
+  // ------------------------------------------------------------ the places
+  // first: the citation that first shows the place; it stays hidden until then.
+  const PLACES = [
+    { id: "city", name: "Kharbranth", first: "wok:3", facts: [
+      { t: "The City of Bells: a small, politically fragile free city whose docks are open to every ship, asking no questions about nationality or status", c: "wok:3" },
+      { t: "Built up a steep incline, wedge-shaped, as if built into a wide crack with its open side toward the ocean", c: "wok:3" },
+      { t: "“One of the most sheltered major cities in the world”, says Shallan's porter", c: "wok:3", b: "said: Yalb, translating" },
+      { t: "The city is sheltered, but the stone mountain behind it is buffeted hard; sometimes the whole mountainside shakes", c: "wok:5", b: "said: Taravangian" },
+      { t: "A very small kingdom, just a single city, ruled by its king, Taravangian", c: "wok:5" },
+      { t: "“The only things Kharbranth has to sell are fish, bells, and information”", c: "wok:7", b: "said: a master-servant" },
+      { t: "Its surgeons are where Lirin hopes to send Kal to train at sixteen", c: ["wok:10", "wok:16"] },
+    ] },
+    { id: "docks", name: "The docks", first: "wok:3", facts: [
+      { t: "Longshoremen pull the Wind's Pleasure in. Parshmen carry cargo from pier to pier, and women in red coats track it on ledgers", c: "wok:3" },
+      { t: "People from everywhere: Tashikk wraps beside trousers and skirts that could have come from Jah Keved", c: "wok:3" },
+      { t: "Skyeels undulate overhead hunting rats or fish; tiny crabs hide between the boards", c: "wok:3" },
+    ] },
+    { id: "roads", name: "The switchbacks", first: "wok:3", facts: [
+      { t: "The main roadway cuts up the hillside in switchbacks. Porters pull carts the long way, for the view, or the short way straight to the Conclave", c: "wok:3" },
+      { t: "Buildings are grouped by colour, and the colour seems to mark their purpose", c: "wok:3" },
+      { t: "Bells tinkle everywhere in the wind. The porter says they were first put up to warn of highstorms, since the winds here are so soft; Yalb calls that “blustering ridiculous”", c: "wok:3", b: "said: Yalb" },
+      { t: "The crowds thin toward the upper quarter", c: "wok:3" },
+    ] },
+    { id: "conclave", name: "The Conclave", first: "wok:3", facts: [
+      { t: "A massive white building at the very apex of the city, carved from the rock face. Its pillars grow seamlessly from the stone; its squat domes are painted in metallic colours", c: "wok:3" },
+      { t: "Pillars, and no gates, before its open maw", c: "wok:8" },
+      { t: "Its corridors are cut directly into the rock. A highstorm brings down a boulder that blocks the king's granddaughter in a room, and Jasnah turns the stone to smoke", c: "wok:5" },
+      { t: "Jasnah has rooms there, granted by the king. They are underground, so they have no windows", c: ["wok:8", "wok:29"] },
+    ] },
+    { id: "veil", name: "The Veil", first: "wok:7", facts: [
+      { t: "From the Conclave a grand hallway slopes steeply down to steel doors carved with a geometric chart; even that deep, the bells can be heard", c: "wok:7" },
+      { t: "A breathtakingly large room, its ceiling lost in the dimness, its walls set with dozens of small balconies like theatre boxes", c: "wok:7" },
+      { t: "“That which comes before the Palanaeum itself.” Both were there when the city was founded; some think the Dawnsingers cut them", c: "wok:7", b: "said: a master-servant" },
+      { t: "Jasnah's reading alcove is one of the balconies, about forty feet up, reached by a platform that parshmen haul up a stone shaft", c: "wok:7" },
+    ] },
+    { id: "palanaeum", name: "The Palanaeum", first: "wok:5", facts: [
+      { t: "Beyond walls of thick crystal. A chit of admittance costs a thousand sapphire broams, which keeps the king's many hospitals", c: "wok:7" },
+      { t: "Over seven hundred thousand texts: “the finest collection of tomes and scrolls on Roshar”", c: "wok:7", b: "said: a master-servant" },
+      { t: "An inverted pyramid carved down into the rock; its walkways run around all four walls, a square spiral pointing toward the centre of Roshar", c: "wok:33" },
+      { t: "Lit only by small emerald lamps, hundreds upon hundreds of them: the Kharbranthian royal treasury", c: "wok:33" },
+      { t: "Never damp. Long troughs of white powder sit at the end of each room", c: "wok:33" },
+      { t: "Its filing system is now standard for many of Roshar's libraries", c: "wok:33" },
+    ] },
+  ].filter((p) => seen(p.first));
+  const placeById = Object.fromEntries(PLACES.map((p) => [p.id, p]));
+
+  // ------------------------------------------------------------ the people
+  // tie: how the book links them to Shallan (or, where named, to someone else). type picks the colour.
+  const PEOPLE = [
+    { id: "tozbek", at: "docks", xy: [170, 622], side: "r", tie: { t: "Carried Shallan to Kharbranth; a business connection of her family's, long trusted by her father", type: "support", c: "wok:3" }, facts: [
+      { t: "A short man with long white Thaylen eyebrows worn up in spikes, a knit cap and a silver-buttoned black coat", c: "wok:3" },
+      { t: "Calm, cautious and an excellent sailor, even if a pagan in Shallan's eyes", c: "wok:3" },
+      { t: "Months past when he expected to be rid of her, he still agrees to her requests", c: "wok:3" },
+      { t: "Shallan is certain he can read, and it makes her uncomfortable", c: "wok:3" },
+    ] },
+    { id: "ashlv", at: "docks", xy: [124, 624], side: "l", tie: { t: "Tozbek's wife", type: "family", c: "wok:3" }, facts: [
+      { t: "Walks down the gangplank to register their vessel", c: "wok:3" },
+    ] },
+    { id: "yalb", at: "roads", xy: [262, 498], side: "r", tie: { t: "Escorts Shallan up to the Conclave and translates for her porter", type: "support", c: "wok:3" }, facts: [
+      { t: "One of Tozbek's sailors; his rural Thaylen dialect is so thick she can barely make out his words", c: "wok:3" },
+      { t: "Won't let the porter inflate the fare, then pays him with a mock-stern master-servant act", c: "wok:3" },
+      { t: "Waits hours at the Conclave, cheats four guardsmen at a game, and helps her find a book merchant", c: "wok:8" },
+      { t: "Gets her drawing of him and the porter as thanks", c: "wok:8" },
+    ] },
+    { id: "taravangian", at: "conclave", xy: [452, 146], side: "l", tie: { t: "King of Kharbranth; he trades Jasnah access to the Palanaeum for a Soulcasting", type: "other", c: "wok:5" }, facts: [
+      { t: "Old enough that even an urgent walk is slow, with a drooping, thin white mustache", c: "wok:5" },
+      { t: "Won't hide “like a coward when my granddaughter is trapped”", c: "wok:5" },
+      { t: "Seems to defer to Jasnah: an Alethi princess might outrank a Kharbranthian king in real terms", c: "wok:5" },
+      { t: "Beloved by the darkeyes as a builder of hospitals; the lighteyes think him less than bright", c: "wok:29" },
+      { t: "Joins Jasnah for lunch to ask about her Soulcaster and her faith; Shallan draws his likeness", c: "wok:29" },
+      { t: "“Worth a hundred self-proclaimed experts on courtly ways,” Jasnah says; he reminds her of Dalinar", c: "wok:29", b: "said: Jasnah" },
+    ] },
+    { id: "jasnah", at: "veil", xy: [458, 262], side: "r", tie: { t: "Takes Shallan as her ward", type: "support", c: "wok:8" }, facts: [
+      { t: "Here for the Palanaeum, she trades a Soulcasting for access", c: "wok:5" },
+      { t: "Her reading alcove overlooks the Veil", c: "wok:7" },
+      { t: "Has rooms in the Conclave, granted by the king", c: "wok:8" },
+      { t: "Writes that even the Palanaeum doesn't hold the secrets she seeks, though she finds hints", c: "wok:28", b: "said: Jasnah" },
+    ] },
+    { id: "shallan", at: "veil", xy: [458, 304], side: "r", tie: null, facts: [
+      { t: "Arrives months behind Jasnah, amazed by the crowds", c: "wok:3" },
+      { t: "Without a chit, she can't enter the Palanaeum proper, and waits in Jasnah's alcove", c: "wok:7" },
+      { t: "Becomes Jasnah's ward", c: "wok:8" },
+      { t: "Spends one hour a day there on topics of her own choosing", c: "wok:33" },
+      { t: "Her name and pictures spread quickly through the Conclave", c: "wok:33", b: "said: Kabsal" },
+    ] },
+    { id: "varas", at: "palanaeum", xy: [412, 432], side: "r", tie: { t: "Shallan once drew for him", type: "support", c: "wok:29", b: "said: Taravangian" }, facts: [
+      { t: "The Palanaeum's assistant chief of collections, and a distant cousin of the king", c: "wok:29", b: "said: Taravangian" },
+    ] },
+    { id: "kabsal", at: "palanaeum", xy: [440, 488], side: "r", tie: { t: "Befriends Shallan; brings her bread and jam, and tries to win her to his devotary", type: "support", c: ["wok:7", "wok:33"] }, facts: [
+      { t: "A young ardent who praises Shallan's sketches on her first day", c: "wok:7" },
+      { t: "Of the Devotary of Insight, whose ardents tend the Palanaeum's lamps", c: "wok:33" },
+      { t: "Shows her his proof of the Almighty: cymatic patterns in sand that match the plans of four cities", c: "wok:33" },
+      { t: "Jasnah mocks him away, and warns Shallan he will eventually ask her to steal the Soulcaster", c: "wok:33", b: "said: Jasnah" },
+    ] },
+    { id: "habsant", at: "palanaeum", xy: [462, 548], side: "r", tie: { t: "A brother ardent who, Kabsal jokes, might actually be stuffed", c: "wok:33", b: "said: Kabsal" }, facts: [] },
+  ].map((p) => Object.assign(p, { e: P.entityById[p.id] })).filter((p) => p.e && P.visible(p.e.h) && placeById[p.at]);
+  const byId = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
+  const tieType = (p) => (p.tie && p.tie.type && seen(p.tie.c) ? p.tie.type : null);
+  const SH = "#d8ecff";
+  const colour = (p) => p.id === "shallan" ? SH : HEX[tieType(p)] || NONE;
+  const dotI = (p) => p.id === "shallan" || tieType(p) ? `<i style="--c:${colour(p)}"></i>` : `<i class="none"></i>`;
+  const namedIn = (p) => (p.e.m || []).filter(([h]) => P.visible(h)).map(([h]) => P.data.units[h].id);
+
+  // ------------------------------------------------------------ the drawing
+  // One portrait drawing for every screen. The surface climbs from the sea (left) to the apex
+  // (upper right); the Veil and the Palanaeum are cut into the rock beneath the Conclave.
+  const W = 600, H = 780;
+  const SURF = [[-180, 640], [180, 640], [470, 150], [486, 112], [506, 58], [600, 44], [780, 36]];
+  // wide screens see more sky and rock either side; phones get the middle
+  const VB = () => city.clientWidth >= 640 ? "-170 0 940 780" : "0 0 600 780";
+  const slopeAt = (t) => [180 + t * 290, 640 - t * 490];
+  function houses() {
+    const cols = ["#8c6d4a", "#5c7f86", "#9a5f5f", "#6d7591", "#7f8a58"];
+    let out = "";
+    for (let i = 0; i < 16; i++) {
+      const t = 0.04 + i * 0.054, [x, y] = slopeAt(t);
+      const c = cols[Math.floor(i / 3) % cols.length];
+      const w = 18 + (i * 7) % 9, h = 12 + (i * 5) % 8;
+      out += `<rect x="${x - w - 2}" y="${y - h}" width="${w}" height="${h + 6}" rx="1.5" fill="${c}" opacity=".85"/>`;
+      if (i % 2) out += `<rect x="${x - w - 26}" y="${y - h + 14}" width="${w - 4}" height="${h}" rx="1.5" fill="${c}" opacity=".55"/>`;
+      out += `<rect x="${x - w / 2 - 4}" y="${y - h + 4}" width="3" height="3" fill="#f3d48f" opacity=".7"/>`;
+    }
+    return out;
+  }
+  function road() {
+    const pts = [];
+    for (let i = 0; i <= 9; i++) {
+      const [x, y] = slopeAt(i / 9.4);
+      pts.push(`${i % 2 ? x - 64 : x - 8},${y - 6}`);
+    }
+    return `<polyline points="${pts.join(" ")}" fill="none" stroke="#c9b78f" stroke-opacity=".45" stroke-width="2" stroke-dasharray="1 0" stroke-linejoin="round"/>`;
+  }
+  function bells() {
+    return [0.18, 0.36, 0.55, 0.73, 0.88].map((t) => {
+      const [x, y] = slopeAt(t);
+      const bx = x - 34, by = y - 34;
+      return `<line x1="${bx}" y1="${by - 12}" x2="${bx}" y2="${by - 4}" stroke="#b48a3c" stroke-width="1.5"/>
+        <g class="bell"><path d="M${bx - 5},${by + 6} Q${bx - 5},${by - 4} ${bx},${by - 4} Q${bx + 5},${by - 4} ${bx + 5},${by + 6} Z" fill="#e8bd62"/><circle cx="${bx}" cy="${by + 8}" r="1.6" fill="#e8bd62"/></g>`;
+    }).join("");
+  }
+  function palanaeum() {
+    // the inverted pyramid: top edge y=372 from x=352..598, apex at (475,742)
+    const top = 372, apex = [475, 742], L0 = 352, R0 = 598;
+    const edge = (y) => { const k = (y - top) / (apex[1] - top); return [L0 + k * (apex[0] - L0), R0 - k * (R0 - apex[0])]; };
+    let out = `<polygon points="${L0},${top} ${R0},${top} ${apex[0]},${apex[1]}" fill="#0a0f15" stroke="#3b4a5e" stroke-width="1.5"/>`;
+    for (let i = 1; i <= 8; i++) {
+      const y = top + i * 38, [l, r] = edge(y);
+      if (r - l < 26) break;
+      out += `<line x1="${l + 2}" y1="${y}" x2="${l + 40}" y2="${y - 6}" stroke="#4d5d72" stroke-width="2"/><line x1="${r - 2}" y1="${y}" x2="${r - 40}" y2="${y - 6}" stroke="#4d5d72" stroke-width="2"/>`;
+      out += `<circle class="lamp" cx="${l + 20}" cy="${y - 7}" r="2.4" fill="#5fe0a0"/><circle class="lamp" cx="${r - 20}" cy="${y - 7}" r="2.4" fill="#5fe0a0"/>`;
+      out += `<circle cx="${l + 20}" cy="${y - 7}" r="9" fill="url(#emer)"/><circle cx="${r - 20}" cy="${y - 7}" r="9" fill="url(#emer)"/>`;
+    }
+    out += `<line x1="${apex[0]}" y1="${top + 6}" x2="${apex[0]}" y2="${apex[1] - 40}" stroke="#56677d" stroke-width="1" stroke-dasharray="3 3"/>`;
+    return out;
+  }
+  const R = (id, inner) => placeById[id] ? inner : "";
+  function draw() {
+    const rock = SURF.map((p) => p.join(",")).join(" ") + ` 780,${H} -180,${H}`;
+    const slopeBand = `180,646 470,156 492,150 210,646`;
+    let s = `<svg viewBox="${VB()}" role="img" aria-label="Kharbranth in cross-section, from the docks to the Palanaeum">
+      <defs>
+        <linearGradient id="rockg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a3442"/><stop offset="1" stop-color="#161d27"/></linearGradient>
+        <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f4c64"/><stop offset="1" stop-color="#0c1f2b"/></linearGradient>
+        <radialGradient id="emer"><stop offset="0" stop-color="#5fe0a0" stop-opacity=".45"/><stop offset="1" stop-color="#5fe0a0" stop-opacity="0"/></radialGradient>
+        <radialGradient id="warm"><stop offset="0" stop-color="#f6dca4" stop-opacity=".35"/><stop offset="1" stop-color="#f6dca4" stop-opacity="0"/></radialGradient>
+        <pattern id="strata" width="60" height="22" patternUnits="userSpaceOnUse"><path d="M0 11 Q15 7 30 11 T60 11" fill="none" stroke="#ffffff" stroke-opacity=".035" stroke-width="1.2"/></pattern>
+      </defs>
+      <polygon points="${rock}" fill="url(#rockg)"/><polygon points="${rock}" fill="url(#strata)"/>
+      <polyline points="${SURF.map((p) => p.join(",")).join(" ")}" fill="none" stroke="#5d6c80" stroke-width="2"/>`;
+    // sea and docks
+    s += `<rect x="-180" y="640" width="362" height="${H - 640}" fill="url(#sea)"/>
+      <g class="wave"><path d="M-180 646 q12 -5 24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0 t24 0" fill="none" stroke="#7fb6cc" stroke-opacity=".5" stroke-width="1.5"/></g>
+      <path d="M38 640 l44 0 l-6 9 l-32 0 z" fill="#5b4632"/><line x1="60" y1="640" x2="60" y2="604" stroke="#8b7356" stroke-width="2"/><path d="M61 606 l0 30 l20 -4 z" fill="#d9ccb0" opacity=".85"/>
+      <rect x="112" y="636" width="70" height="5" fill="#6b5640"/>${[120, 140, 160, 178].map((x) => `<rect x="${x}" y="641" width="3" height="14" fill="#4f3f2e"/>`).join("")}`;
+    s += houses() + road() + bells();
+    // the Conclave at the apex, carved into the cliff
+    s += `<rect x="440" y="104" width="62" height="48" fill="#e9e4d8"/>
+      ${[446, 458, 470, 482, 494].map((x) => `<rect x="${x}" y="116" width="4" height="36" fill="#bdb6a6"/>`).join("")}
+      ${[452, 471, 490].map((x) => `<path d="M${x - 8},104 a8,7 0 0,1 16,0 z" fill="#c9a24e"/>`).join("")}
+      <rect x="462" y="138" width="18" height="14" fill="#2a3442"/>`;
+    // the hallway down, the steel doors, the Veil
+    s += R("veil", `<path d="M471 152 L471 182 L508 214" fill="none" stroke="#56677d" stroke-width="5" stroke-linecap="round"/>
+      <rect x="500" y="206" width="16" height="18" rx="2" fill="#7a8796"/><circle cx="508" cy="215" r="4" fill="none" stroke="#2a3442" stroke-width="1"/>
+      <path d="M420 350 L420 250 Q500 196 584 250 L584 350 Z" fill="#0d131b" stroke="#3b4a5e" stroke-width="1.5"/>
+      ${[[430, 300], [430, 330], [574, 286], [574, 316], [574, 340], [430, 272]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10" fill="url(#warm)"/><rect x="${x - 5}" y="${y - 2}" width="10" height="5" rx="1.5" fill="#f3d48f" opacity=".75"/>`).join("")}`);
+    s += R("palanaeum", palanaeum() + `<path d="M502 350 L502 372" stroke="#56677d" stroke-width="5"/>`);
+    // places: hit areas and labels
+    const placeSvg = {
+      city: null,
+      docks: { hit: `<rect class="hit" x="4" y="572" width="186" height="96" rx="10"/>`, label: [16, 694, "start", "The docks"] },
+      roads: { hit: `<polygon class="hit" points="${slopeBand} 150,646 404,190 470,156"/>`, label: [22, 470, "start", "The switchbacks"] },
+      conclave: { hit: `<rect class="hit" x="428" y="84" width="88" height="76" rx="10"/>`, label: [471, 84, "middle", "The Conclave"] },
+      veil: { hit: `<path class="hit" d="M414 356 L414 246 Q500 186 590 246 L590 356 Z"/>`, label: [500, 240, "middle", "The Veil"] },
+      palanaeum: { hit: `<polygon class="hit" points="346,366 596,366 475,748"/>`, label: [475, 400, "middle", "The Palanaeum"] },
+    };
+    for (const p of PLACES) {
+      const d = placeSvg[p.id];
+      if (!d) continue;
+      const [lx, ly, a, txt] = d.label;
+      s += `<g class="place" data-place="${p.id}" tabindex="0" role="button" aria-label="${P.esc(p.name)}">${d.hit}<text class="plabel" x="${lx}" y="${ly}" text-anchor="${a}">${txt}</text></g>`;
+    }
+    // people
+    for (const p of PEOPLE) {
+      const [x, y] = p.xy, c = colour(p), left = p.side === "l", phone = !VB().startsWith("-"), nm = phone ? p.e.name.replace(/^Brother /, "").split(" ")[0] : p.e.name.replace(/^Brother /, ""), lw = nm.length * (phone ? 12.5 : 8.6);
+      s += `<g class="who" data-id="${p.id}" tabindex="0" role="button" aria-label="${P.esc(p.e.name)}">
+        <rect x="${left ? x - 22 - lw : x - 14}" y="${y - 15}" width="${lw + 36}" height="30" rx="8" fill="transparent"/>
+        <circle class="halo" cx="${x}" cy="${y}" r="20" fill="${c}" opacity="0" style="filter:blur(6px)"/>
+        <circle class="dot" cx="${x}" cy="${y}" r="8.5" fill="${c}"/>
+        <text x="${left ? x - 15 : x + 15}" y="${y + 6}" text-anchor="${left ? "end" : "start"}">${P.esc(nm)}</text></g>`;
+    }
+    return s + `</svg>`;
+  }
+
+  const city = document.getElementById("city"), card = document.getElementById("card");
+  city.innerHTML = draw();
+  const used = new Set(PEOPLE.filter((p) => p.id !== "shallan").map(tieType));
+  document.getElementById("legend").innerHTML = (byId.shallan ? `<span><i style="--c:${SH}"></i>Shallan</span>` : "") + [["support", "helps or befriends"], ["family", "family"], ["other", "other tie"]]
+    .filter(([t]) => used.has(t)).map(([t, l]) => `<span><i style="--c:${HEX[t]}"></i>${l}</span>`).join("") +
+    (used.has(null) ? `<span><i class="none"></i>no tie yet</span>` : "") + `<span>· coloured by their tie to Shallan, unless the card names someone else</span>`;
+
+  let cur = null;
+  function mark() {
+    city.querySelectorAll(".place").forEach((g) => g.classList.toggle("on", cur && cur.kind === "place" && g.dataset.place === cur.id || cur && cur.kind === "who" && byId[cur.id] && byId[cur.id].at === g.dataset.place));
+    city.querySelectorAll(".who").forEach((g) => g.classList.toggle("on", !!cur && cur.kind === "who" && g.dataset.id === cur.id));
+  }
+  const chip = (p) => `<button type="button" class="chip ent-chip" data-pick="${p.id}" style="--c:${colour(p)}"><span class="dot"></span>${P.esc(p.e.name)}</button>`;
+  function showPlace(id) {
+    const pl = placeById[id];
+    cur = { kind: "place", id };
+    const here = PEOPLE.filter((p) => p.at === id);
+    const facts = pl.facts.filter((f) => seen(f.c));
+    card.innerHTML = `<div class="fade-in"><p class="eyebrow k">${id === "city" ? "The city" : "A place in Kharbranth"}</p><h3>${P.esc(pl.name)}</h3>
+      <ul class="facts">${facts.map((f) => li(f, "#c9b78f")).join("")}</ul>
+      ${here.length ? `<h4>Who's here</h4><div class="chips">${here.map(chip).join("")}</div>` : ""}
+      ${id !== "city" ? `<button type="button" class="back" data-place-pick="city">← The whole city</button>` : ""}</div>`;
+    mark();
+  }
+  function showWho(id) {
+    const p = byId[id];
+    cur = { kind: "who", id };
+    const t = tieType(p), named = namedIn(p), facts = p.facts.filter((f) => seen(f.c));
+    card.innerHTML = `<div class="fade-in"><p class="eyebrow k">${P.esc(placeById[p.at].name)}</p><h3>${P.esc(p.e.name)}</h3>
+      ${p.tie && seen(p.tie.c) ? `<p class="tie"><i${t ? ` style="--c:${HEX[t]}"` : ` class="none"`}></i><span>${p.tie.t} ${cite(p.tie.c)}${basis(p.tie.b)}</span></p>` : ""}
+      ${named.length ? `<p class="named"><b>Named in</b> ${cite(named)}</p>` : ""}
+      ${facts.length ? `<ul class="facts">${facts.map((f) => li(f, colour(p))).join("")}</ul>` : ""}
+      <button type="button" class="back" data-place-pick="${p.at}">← ${P.esc(placeById[p.at].name)}</button></div>`;
+    mark();
+  }
+  const pickFrom = (el) => {
+    const w = el.closest(".who"), pl = el.closest(".place"), b = el.closest("[data-pick]"), bp = el.closest("[data-place-pick]");
+    if (w) return showWho(w.dataset.id), true;
+    if (b) return showWho(b.dataset.pick), true;
+    if (bp) return showPlace(bp.dataset.placePick), true;
+    if (pl) return showPlace(pl.dataset.place), true;
+    return false;
+  };
+  city.addEventListener("click", (e) => { if (!pickFrom(e.target)) showPlace("city"); });
+  city.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && pickFrom(e.target)) e.preventDefault(); });
+  card.addEventListener("click", (e) => pickFrom(e.target));
+  showPlace("city");
+  let vbMode = VB();
+  addEventListener("resize", () => { if (VB() !== vbMode) { vbMode = VB(); city.innerHTML = draw(); mark(); } });
+
+  // ------------------------------------------------------------ chapter by chapter
+  const cols = [...new Set(PEOPLE.filter((p) => p.id !== "shallan" && p.id !== "jasnah").flatMap(namedIn))]
+    .sort((a, b) => U(a).h - U(b).h);
+  const order = ["docks", "roads", "conclave", "veil", "palanaeum"].filter((id) => placeById[id]);
+  document.getElementById("matrix").innerHTML = `<table class="dd"><thead><tr><th></th>${cols.map((u) => `<th><b>${P.esc(U(u).short)}</b></th>`).join("")}</tr></thead><tbody>
+    ${order.map((pid) => {
+      const rows = PEOPLE.filter((p) => p.at === pid);
+      if (!rows.length) return "";
+      return `<tr class="grp"><th colspan="${cols.length + 1}">${P.esc(placeById[pid].name)}</th></tr>` + rows.map((p) => {
+        const named = namedIn(p), t = tieType(p);
+        return `<tr class="p"><th><button type="button" data-pick="${p.id}">${dotI(p)}${P.esc(p.e.name)}</button></th>
+          ${cols.map((u) => `<td>${named.includes(u) ? `<span class="on" title="Named in ${P.esc(U(u).short)}"></span>` : `<span class="off"></span>`}</td>`).join("")}</tr>`;
+      }).join("");
+    }).join("")}</tbody></table>`;
+  document.getElementById("matrix").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pick]"); if (!b) return;
+    showWho(b.dataset.pick);
+    city.closest("section").scrollIntoView({ behavior: P.reducedMotion ? "auto" : "smooth", block: "start" });
+  });
+
+  // ------------------------------------------------------------ still dark
+  const ids = new Set(PEOPLE.map((p) => p.id).filter((id) => id !== "shallan" && id !== "jasnah").concat(["kharbranth", "palanaeum", "conclave"]));
+  const QS = (P.data.questions || []).filter((q) => P.visible(q.h) && (q.about || []).some((a) => ids.has(a)) && P.questionStatus(q) !== "answered");
+  if (QS.length) document.getElementById("unknowns").innerHTML = QS.map((q) => `<li style="--c:#7d8899">${q.question} <a href="../../ledger.html#${q.id}">${q.id}</a> ${cite(q.asked_at)}${P.questionStatus(q) === "partial" ? ` <span class="qstat">partly answered</span>` : ""}</li>`).join("");
+  else document.getElementById("dark-block").hidden = true;
+})();
+</script>
+</body>
+</html>
