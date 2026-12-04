@@ -84,6 +84,11 @@
   // whatever it stands for. size: across, in screen px; rim: the page's dark edge; link: the dotted
   // line's strength; touch/mouse: a tap's reach from its centre; gap: room kept from a sphere or a name
   const MIND = { size: 9, rim: 1.5, gold: "#f0c36a", link: 0.5, dash: [1, 3], touch: 12, mouse: 7, gap: 2, step: 3 };
+  // Family trees (F.2): the glide (ms), the smallest zoom a tree that doesn't fit at k = 1 may use,
+  // how far around the tree's box bystanders drift out of (screen px), the connectors' width and
+  // step rows' dashes (screen px), and the tree's rows, sibling bars and names (screen px; the
+  // gaps between units stay in map px, so they're what a smaller zoom takes in)
+  const TREE = { ms: 600, kMin: 0.6, drift: 40, width: 1.4, dash: [5, 4], row: 90, bar: 12, nameH: 15, margin: 8 };
 
   // CSS timing curves, for the transitions the canvas plays itself
   function bezier(x1, y1, x2, y2) {
@@ -697,13 +702,20 @@
       const order = castNow ? shownN.slice().sort((a, b) => rankCast(b) - rankCast(a)) : shownN.slice().sort((a, b) => rankEvery(b, now) - rankEvery(a, now));
       const B = castNow ? budget(cw, ch) : Infinity;
       let count = 0;
+      // a family tree (F.2): each member's name centred under its sphere, always; nobody else's
+      // name lands on the tree's box
+      const tl = treeLaid() ? tree.at : null;
+      const tbox = tl ? (({ cx, cy, res }) => [T.applyX(cx - res.w / 2), T.applyY(cy - res.h / 2), T.applyX(cx + res.w / 2), T.applyY(cy + res.h / 2)])(tree.a) : null;
+      let tboxIn = false;
       for (const n of order) {
-        const forced = pinned.has(n.id);
+        const tm = !!tl && tl.has(n.id);
+        if (tbox && !tm && !tboxIn) { placed.add(tbox); tboxIn = true; }
+        const forced = pinned.has(n.id) || tm;
         if (ringFirst && !forced && !soft.has(n.id)) { placeMore = true; break; }
         if (!forced && !soft.has(n.id) && count >= B) break;
         if (lit && !forced && !lit.has(n.id)) continue;
         // the territory carries the group's name (not while it's picked, or one of an open pair)
-        if (castNow && terrOf.has(n.id) && state.selected !== n && !(state.pair && (state.pair.a === n.id || state.pair.b === n.id))) continue;
+        if (castNow && terrOf.has(n.id) && !tl && state.selected !== n && !(state.pair && (state.pair.a === n.id || state.pair.b === n.id))) continue;
         const want = forced || castNow || (opts.labels === "pov" ? P.isPov(n.id, curH) : opts.labels === "major" ? major(n) : true);
         if (!want) continue;
         const sx = T.applyX(n.x), sy = T.applyY(n.y), r = n.r * S * k;
@@ -756,7 +768,8 @@
         // as The Cast's are.
         const ringLike = castNow || phoneRinged;
         const own = ringLike && forced && n.pref ? [n.pref, `${n.pref}2`] : null;
-        let s = own ? spots(full, own) : spots(full);
+        let s = tm ? spots(null, ["b"]) : own ? spots(full, own) : spots(full);
+        if (tm && !s.pick) s.pick = s.cands.b;
         if (own && !s.pick && full) s = spots(null, own);
         if (own && !s.pick) s = spots(full);
         if (!s.pick && forced && ringLike) {
@@ -915,6 +928,7 @@
       mover = d3.timer((el) => {
         const t = Math.min(1, el / ms), e = d3.easeCubicInOut(t);
         nodes.forEach((n, i) => { n.x = from[i][0] + (to[i][0] - from[i][0]) * e; n.y = from[i][1] + (to[i][1] - from[i][1]) * e; });
+        if (t === 1) nodes.forEach((n, i) => { [n.x, n.y] = to[i]; });   // home exactly, not a rounding away
         render(t < 1);
         layoutLabels();
         if (t === 1) { mover.stop(); mover = null; }
@@ -1206,6 +1220,7 @@
       const { target, cam } = cast() ? rippleLayout(n) : focusLayout(n);
       ringFirst = true;
       traceAfter = cast();
+      treeOp.set(0, 150);   // a family tree waits behind the ring (F.2)
       refresh();
       paintHalf();
       moveTo(target, ms);
@@ -1221,13 +1236,122 @@
       nodes.forEach((m) => { m.pref = null; m.half = false; });
       refresh();
       paintHalf();
-      moveTo(new Map(), FOCUS_MS);
+      if (tree) placeTree(FOCUS_MS, { cam: false });   // back to the family tree, if one is out
+      else moveTo(new Map(), FOCUS_MS);
       if (before && zoom) setT(before, FOCUS_MS);
       before = null;
       if (opts.onRing) opts.onRing();
     }
     // the second ring's spheres are drawn at half size
     function paintHalf() { nodes.forEach((n) => n.hs.set(n.half ? 0.5 : 1)); }
+
+    // ------------------------------------------------------------ family trees (Family trees, F.2)
+    // A family Kin & crews lights, arranged as a small tree when the reader asks (setTree): its
+    // drawn members glide to their spots from web-tree.js, centred where they sat, and the camera
+    // to it at k = 1 (or the largest k down to TREE.kMin that fits the focus box); whoever stood
+    // within the tree's box plus TREE.drift drifts outward, as for Ripples, then clear of every
+    // sphere. Letting go glides everyone home, exactly. A pick sits above the tree: its ring opens
+    // as today, and letting go of the pick comes back to the tree. Nobody else moves for it.
+    let tree = null, treeBefore = null;   // { ids, rows, a: arrangement or null, at: Set, sig }
+    const treeOp = ramp(0, TREE.ms, (t) => t * t * t);   // the connectors come in as the glide lands
+    const treeLaid = () => !!tree && !!tree.a && !focus;
+    const treeSig = (t) => `${t.ids.join(",")}|${t.rows.length}|${stateKey()}|${current}`;
+    const treeR = (n) => (cast() ? castR(n, state.h) : n.rE);
+    function treeArrange(t) {
+      const fb = box();
+      const ids = t.ids.filter((id) => byId[id] && byId[id].h <= state.h);
+      const rows = t.rows.filter((r) => (r.on ?? r.h) <= state.h);
+      let k = 1, res = null;
+      for (let i = 0; i < 6; i++) {
+        const s = sizeFor(k), kk = k;
+        res = P.webLayout.tree(ids, rows, {
+          first: (id) => byId[id].h, name: (id) => plain(byId[id]), drawn: (id) => drawn.has(id),
+          r: (id) => treeR(byId[id]) * s, w: (id) => (byId[id].tw || plain(byId[id]).length * LABEL_PX * 0.55) / kk,
+          spacing: { row: TREE.row / kk, nameH: TREE.nameH / kk, bar: TREE.bar / kk },
+        });
+        if (!res.ok || res.ids.length < 3) return null;
+        const fit = Math.min((fb.w - 2 * TREE.margin) / (res.w * k), (fb.h - 2 * TREE.margin) / (res.h * k));
+        if (fit >= 0.999 || k <= TREE.kMin || i === 5) break;
+        k = Math.max(TREE.kMin, k * Math.min(fit, 0.99));
+      }
+      const ms = res.ids.map((id) => byId[id]);
+      const cx = ms.reduce((a, n) => a + n.bx, 0) / ms.length, cy = ms.reduce((a, n) => a + n.by, 0) / ms.length;
+      const target = new Map();
+      res.pos.forEach(([x, y], id) => target.set(id, [cx + x, cy + y]));
+      // bystanders inside the box plus TREE.drift drift outward, keeping their bearing
+      const hx = res.w / 2 + TREE.drift / k, hy = res.h / 2 + TREE.drift / k;
+      const here = nodes.filter((n) => drawn.has(n.id) && n.h <= state.h);
+      const near = [];
+      here.forEach((n) => {
+        if (target.has(n.id)) return;
+        let dx = n.bx - cx, dy = n.by - cy;
+        if (Math.abs(dx) > hx + 160 || Math.abs(dy) > hy + 160) return;
+        near.push(n);
+        const e0 = Math.max(Math.abs(dx) / hx, Math.abs(dy) / hy);
+        if (e0 >= 1) return;
+        if (e0 < 1e-6) { dx = hx * 1e-3; dy = 0; }
+        const e = Math.max(Math.abs(dx) / hx, Math.abs(dy) / hy), f = (1 + 0.35 * e) / e;
+        target.set(n.id, [cx + dx * f, cy + dy * f]);
+      });
+      // then any of them a sphere still touches steps away from it, never back into the box
+      const at = (n) => target.get(n.id) || [n.bx, n.by];
+      for (let pass = 0; pass < 40; pass++) {
+        let any = false;
+        near.forEach((n) => {
+          let [x, y] = at(n);
+          for (const m of here) {
+            if (m === n) continue;
+            const [mx, my] = at(m), need = 1.8 * (treeR(n) + treeR(m)) + 2, d = Math.hypot(x - mx, y - my);
+            if (d >= need) continue;
+            const ux = d > 1e-6 ? (x - mx) / d : (x - cx >= 0 ? 1 : -1), uy = d > 1e-6 ? (y - my) / d : 0;
+            x += ux * (need - d + 0.5); y += uy * (need - d + 0.5);
+            const e = Math.max(Math.abs(x - cx) / hx, Math.abs(y - cy) / hy);
+            if (e < 1) { x = cx + (x - cx) / e * 1.01; y = cy + (y - cy) / e * 1.01; }
+            target.set(n.id, [x, y]);
+            any = true;
+          }
+        });
+        if (!any) break;
+      }
+      const cam = d3.zoomIdentity.translate(fb.x + fb.w / 2 - cx * k, fb.y + fb.h / 2 - cy * k).scale(k);
+      return { target, cam, k, res, cx, cy };
+    }
+    // lay the tree out again (a new chapter, view, spacing, Show or size); o.cam false leaves the
+    // camera be, o.auto moves it only if the reader hasn't panned or zoomed since
+    function placeTree(ms, o = {}) {
+      if (!tree) return;
+      tree.a = treeArrange(tree);
+      tree.sig = treeSig(tree);
+      tree.at = new Set(tree.a ? tree.a.res.ids : []);
+      if (focus) return;   // the ring sits above it
+      nodes.forEach((m) => { m.pref = tree.at.has(m.id) ? "b" : null; });
+      moveTo(tree.a ? tree.a.target : new Map(), ms);
+      if (tree.a && zoom && o.cam !== false && !(o.auto && userMoved)) { userMoved = false; setT(tree.a.cam, ms); }
+      treeOp.jump(0);
+      treeOp.set(tree.a ? 1 : 0, P.reducedMotion ? 0 : ms);
+      focusOn(state.selected);
+    }
+    // the tree's connectors, in family gold, over the faded lines: couple bars, elbows from the
+    // parents to each child, step rows dashed, and faint arcs for stated ties nothing else shows
+    function drawTree(c) {
+      const a = treeOp.now();
+      if (a <= 0.01) return;
+      const { cx, cy, res } = tree.a;
+      c.save();
+      c.strokeStyle = P.TYPES.family.hex;
+      c.lineCap = "round";
+      res.conn.forEach((q) => {
+        c.globalAlpha = a * (q.faint ? 0.5 : 1);
+        c.lineWidth = (q.faint ? 1.1 : TREE.width) / T.k;
+        c.setLineDash(q.dash ? TREE.dash.map((v) => v / T.k) : []);
+        c.beginPath();
+        c.moveTo(cx + q.d[0][0], cy + q.d[0][1]);
+        if (q.curve) c.quadraticCurveTo(cx + q.curve[0], cy + q.curve[1], cx + q.d[1][0], cy + q.d[1][1]);
+        else q.d.slice(1).forEach(([x, y]) => c.lineTo(cx + x, cy + y));
+        c.stroke();
+      });
+      c.restore();
+    }
 
     if (window.ResizeObserver) {
       let last = `${box0.width}x${box0.height}`;
@@ -1238,6 +1362,7 @@
         fitCanvas();
         invalidate();
         if (focus) enterFocus(focus, 0);
+        else if (tree) placeTree(0, { auto: true });
         else if (!userMoved && nodes.length && !fitLit(0)) setT(startTransform());
       }).observe(canvas);
     }
@@ -1259,7 +1384,8 @@
     // How everything is lit: a ring around n (picked, or hovered), else a lens or a path, else all.
     function focusOn(n) {
       const near = n ? new Set(ringOf(n).map((m) => m.id)) : null;
-      pinned = near || (state.path ? new Set(state.path.ids) : new Set());
+      const tl = treeLaid() ? tree.at : null;   // a family tree's members (F.2)
+      pinned = near || (state.path ? new Set(state.path.ids) : tl && !n ? new Set(tl) : new Set());
       layoutLabels();
       const lit = n ? null : lightSet();
       const ripples = n && n === focus && cast();
@@ -1291,7 +1417,10 @@
       link.forEach((l) => {
         let o;
         l.chord = !!chords && !touches(l) && chords.has(l.key) ? n : null;
-        if (n) o = touches(l) ? (quiet(other(l)) ? FADE.out : 1) : l.chord ? RIPPLE.chord : reach2(l) ? RIPPLE.tie2 : 0.05;
+        // a family tree: its connectors stand for the family's own lines; a member's lines to anyone else are at FADE.none
+        if (tl && tl.has(l.source.id) && tl.has(l.target.id)) o = 0;
+        else if (tl && !n && (tl.has(l.source.id) || tl.has(l.target.id))) o = FADE.none;
+        else if (n) o = touches(l) ? (quiet(other(l)) ? FADE.out : 1) : l.chord ? RIPPLE.chord : reach2(l) ? RIPPLE.tie2 : 0.05;
         else if (onPath(l)) o = 0;   // drawn by the path's own lines
         else if (!lit) o = 1;
         else { const ends = lit.has(l.source.id) + lit.has(l.target.id); o = ends === 2 ? ((word ? wordLine(l) : since ? sinceLine(l) : !pairs || pairs.has(l.key)) ? 1 : FADE.out) : ends === 1 ? FADE.out : FADE.none; }
@@ -1301,7 +1430,7 @@
         l.fl.set(l.hot ? 1 : 0);
       });
       const terrLit = (t) => lit.has(t.g.id) || terrMembers(t).filter((m) => drawn.has(m.id)).every((m) => lit.has(m.id));
-      terrs.forEach((t) => t.op.set(n ? (near.has(t.g.id) ? 1 : 0.15) : lit && !terrLit(t) ? FADE.terr : 1));
+      terrs.forEach((t) => t.op.set(tl ? 0 : n ? (near.has(t.g.id) ? 1 : 0.15) : lit && !terrLit(t) ? FADE.terr : 1));   // no territories while a tree is out
       // a people has no territory: a lens on it gives its lit members a thin gold ring
       const belongs = !n && state.lens && state.lens.ring;
       nodes.forEach((d) => { d.belongs = !!belongs && belongs.has(d.id) && lit.has(d.id); });
@@ -1707,6 +1836,8 @@
         link.forEach((l) => { if (l.on > prevH && l.on <= state.h) l.drawT = t0 + Math.max(delay(l.source), delay(l.target)) + 250; });
       }
       if (focus && opts.focusMode) enterFocus(focus, 400);   // the ring follows the chapter
+      // a family tree follows Show, the kinds of tie and the layers (a new chapter: the page sets it again)
+      if (tree && !focus && prevH === undefined && tree.sig !== treeSig(tree)) placeTree(GLIDE_MS, { auto: true });
       focusOn(state.selected);
     }
     // ------------------------------------------------------------ trace a path
@@ -1805,10 +1936,11 @@
       if (name !== current) {
         setBase(name);
         if (focus) enterFocus(focus, GLIDE_MS);
+        else if (tree) placeTree(GLIDE_MS);   // a family tree is laid out again where its family now sits
         else moveTo(new Map(), GLIDE_MS);
-      }
+      } else if (tree && !focus && o.refit) placeTree(GLIDE_MS);   // a new view: new sphere sizes
       // the camera follows only if the reader hasn't moved it and nobody is picked
-      if (o.refit && !focus && zoom && !userMoved && !fitLit(GLIDE_MS)) setT(startTransform(), GLIDE_MS);
+      if (o.refit && !focus && !tree && zoom && !userMoved && !fitLit(GLIDE_MS)) setT(startTransform(), GLIDE_MS);
     }
 
     // ------------------------------------------------------------ drawing
@@ -1988,6 +2120,7 @@
       if (marks.length) { placeMarks(); drawMarkLinks(c); inLayout(c); }
       drawLines(c, link);
       if (pathTies.length) drawLines(c, pathTies);
+      if (treeLaid()) drawTree(c);
     }
     // halos that breathe on the viewpoints, and the picked name's ring (or a lens's gold ring)
     function drawGlows(c) {
@@ -2138,8 +2271,39 @@
         remark();
         if (focus) tieSubs(focus);   // the ring's labels follow the lens; nobody moves
         focusOn(state.selected);
-        if (state.lens && !focus && !state.path && (!o.auto || !userMoved)) fitLit(LENS_MS);
+        if (state.lens && !focus && !state.path && !treeLaid() && (!o.auto || !userMoved)) fitLit(LENS_MS);
       },
+      // Family trees (F.2): { ids, rows } (a family's members, Kin & crews' has, and the family
+      // rows among them, as in links), or null to let the tree go. The members glide into the
+      // tree and the camera to it; null glides everyone home, and the camera back to the lens's
+      // lit names (or where it was, with no lens). { auto: true }: the same family at a new
+      // chapter, so the camera follows only if the reader hasn't moved it.
+      setTree(t, o = {}) {
+        if (!page) return;
+        if (!t) {
+          if (!tree) return;
+          const was = !!tree.a;
+          tree = null;
+          treeOp.set(0, 150);
+          nodes.forEach((m) => { if (!focus) m.pref = null; });
+          if (!focus) {
+            moveTo(new Map(), TREE.ms);
+            // (a traced path frames itself)
+            if (zoom && was && !state.path) { if (state.lens) fitLit(TREE.ms); else if (treeBefore) setT(treeBefore, TREE.ms); }
+          }
+          treeBefore = null;
+          focusOn(state.selected);
+          return;
+        }
+        const next = { ids: [...new Set(t.ids)].sort(), rows: t.rows.slice() };
+        const same = !!tree && tree.ids.join() === next.ids.join();
+        if (same && tree.sig === treeSig(next)) return;
+        if (!tree) treeBefore = T;
+        tree = next;
+        placeTree(TREE.ms, { auto: same && !!o.auto });
+      },
+      // the family tree out now: its members placed and the zoom it's shown at; null when none
+      tree: () => (tree && tree.a ? { ids: [...tree.at], k: tree.a.k, laid: !focus } : null),
       // New since's card: what's on the map in this view that's new after unit `from`: the names
       // first met after it, among those drawn; its ties (Everything: each tie, member marks apart;
       // The Cast: each pair's line drawn, new when any tie of the pair is), in file order
@@ -2268,6 +2432,8 @@
       zoomBy(f) { if (zoom) { userMoved = true; sel$.transition("cam").duration(P.reducedMotion ? 0 : 300).call(zoom.scaleBy, f); } },
       reframe() { if (focus) enterFocus(focus, 450); },
       has: (id) => !!byId[id],
+      // on the map at rest at the chapter shown (in the view, in Show's tier), whoever is picked
+      atRest: (id) => !!byId[id] && atRest(byId[id]),
       // for the checks in playbooks/unfolding.md: who is drawn where, and each territory's region
       // (a Path2D in layout units, filled even-odd) with the names marked as its members
       debug: () => ({
@@ -2280,6 +2446,9 @@
         // each line of the view shown, with the opacity it's heading for
         lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null, basis: basisOf(l), said_by: l.said_by || null })),
         pair: state.pair ? { ...state.pair } : null,
+        // the family tree (F.2): its members' spots, its centre and size (map px), zoom and connectors
+        tree: tree && tree.a ? { ids: [...tree.at], laid: !focus, k: tree.a.k, cx: tree.a.cx, cy: tree.a.cy, w: tree.a.res.w, h: tree.a.res.h, gen: Object.fromEntries(tree.a.res.gen),
+          pos: Object.fromEntries([...tree.at].map((id) => [id, tree.a.target.get(id)])), conn: tree.a.res.conn.map((q) => ({ ...q })), op: treeOp.to } : null,
         // Wade's diamonds drawn now (screen px), and every set of names the lens could draw
         marks: marks.map((m) => ({ key: m.key, names: m.names.slice(), entries: m.entries.map((x) => x.id), x: m.x, y: m.y, a: m.a, size: MIND.size })),
         allMarks: allMarks.map((m) => ({ key: m.key, names: m.names.slice(), entries: m.entries.map((x) => x.id) })),
@@ -2294,7 +2463,7 @@
           const t = terrAt(x, y);
           return t ? { terr: t.g.id } : null;
         },
-        terrs: terrs.filter((t) => t.path).map((t) => ({ id: t.g.id, path: t.path, members: [t.g.id, ...t.rows.filter((l) => l.on <= state.h).map((l) => l.source.id)] })),
+        terrs: terrs.filter((t) => t.path && t.op.to > 0).map((t) => ({ id: t.g.id, path: t.path, members: [t.g.id, ...t.rows.filter((l) => l.on <= state.h).map((l) => l.source.id)] })),
       }),
     };
     canvas.web = api;   // so the checks in playbooks/unfolding.md can reach it from the page
@@ -2307,6 +2476,7 @@
         namesReady = true;
         measure();
         terrs.forEach((t) => { t.caps = null; smallCaps(t); });
+        if (tree && !focus) placeTree(GROW_MS, { auto: true });   // a family tree's units are as wide as their names, measured now
         layoutLabels();
       });
     }

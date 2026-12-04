@@ -1003,6 +1003,11 @@ body[data-page="unfolding"] .site-foot { margin-top: 0; }
 .uf-step:hover { border-color: var(--dusk); }
 .uf-step[aria-pressed="true"] { border-color: rgba(216, 236, 255, 0.45); box-shadow: inset 0 0 0 1px rgba(216, 236, 255, 0.2), 0 0 18px rgba(216, 236, 255, 0.15); }
 .uf-step:focus-visible { outline: 2px solid var(--sphere); outline-offset: 2px; }
+/* Family trees (F.3): the pill under the map, gold like the family's ties while it's on; a member's card chip carries the same icon */
+.uf-tree[aria-pressed="true"] { border-color: rgba(217, 183, 126, 0.55); box-shadow: inset 0 0 0 1px rgba(217, 183, 126, 0.22), 0 0 18px rgba(217, 183, 126, 0.16); }
+.uf-tree[aria-pressed="true"] .ico { color: #e3ad4c; }
+.c-chip.c-tree { display: inline-flex; align-items: center; gap: 0.3rem; }
+.c-chip.c-tree .ico { width: 0.95em; height: 0.95em; flex: none; }
 .uf-viewsw button { padding: 0.3rem 0.95rem; display: grid; place-items: center; }
 .uf-show { display: grid; gap: 0.5rem; justify-items: start; margin-bottom: 1rem; }
 .uf-rank { display: flex; align-items: center; gap: 0.5rem; color: var(--mist); font-size: var(--step--2); }

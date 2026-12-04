@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=mindmap">
+<link rel="stylesheet" href="assets/palanaeum.css?v=tree">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -83,6 +83,7 @@
     <div class="uf-kin uf-says uf-since" id="since" role="dialog" aria-label="New since" hidden></div>
     <div class="uf-kin uf-says" id="where" role="dialog" aria-label="Where" hidden></div>
     <button type="button" class="uf-step" id="step" aria-pressed="false" hidden></button>
+    <button type="button" class="uf-step uf-tree" id="tree" aria-pressed="false" hidden></button>
     <aside class="uf-card" id="card" hidden aria-live="polite"></aside>
     <div class="uf-pill" id="since-pill" hidden><button type="button" class="go"></button><button type="button" class="x" aria-label="Not now">✕</button></div>
     <div class="uf-storm" id="storm" aria-hidden="true">
@@ -132,7 +133,8 @@
 <script src="assets/palanaeum.js?v=mindmap"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
-<script src="assets/web.js?v=mindmap"></script>
+<script src="assets/web-tree.js"></script>
+<script src="assets/web.js?v=tree"></script>
 <script src="assets/lines.js?v=parts"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
@@ -218,6 +220,10 @@ function drawUnfolding() {
   const FOLLOW0 = (query.get("follow") || "").toLowerCase() || null;
   // the spacing each view opens on (web.js keeps the same pair)
   const SPACING0 = { cast: "spacious", everyone: "compact" };
+  // Family trees (F.3): the reader's choice, for the visit (?tree=1 opens with it on), and whether its pill is up
+  const TREE_KEY = "palanaeum.tree";
+  let treeOn = query.get("tree") === "1" || (!query.has("tree") && (() => { try { return sessionStorage.getItem(TREE_KEY) === "1"; } catch (e) { return false; } })());
+  let treePill = false;
   let tab = null, mapH = null;
   let pendingPick = location.hash.slice(1) || null;   // a pick from the address waits for the map
   // the free space a focus ring may use: above the peek bar on a phone, left of the card on a
@@ -244,7 +250,7 @@ function drawUnfolding() {
   else addEventListener("resize", () => { stageWH = null; cardRoom = null; });
   function focusBox(o = {}) {
     const [sw, sh] = stageBox();
-    const pill = !o.full && web && sel && !tracing && !pair && web.stepCount(sel.id) ? PILL_H : 0;
+    const pill = !o.full && web && ((sel && !tracing && !pair && web.stepCount(sel.id)) || treePill) ? PILL_H : 0;
     const top = card.hidden ? null : card.querySelector(".c-top");
     let room = cardRoom;
     if (card.hidden) room = cardRoom = null;
@@ -331,6 +337,7 @@ function drawUnfolding() {
       if (sp !== SPACING0[v]) q.set("spacing", sp); else q.delete("spacing");
     }
     if (lens) q.set("lens", lens.id ? `${lens.kind}:${lens.id}` : lens.kind); else q.delete("lens");
+    if (treeOn) q.set("tree", "1"); else q.delete("tree");
     if (follow) q.set("follow", follow.id); else if (web || !FOLLOW0) q.delete("follow");
     const s = q.toString().replace(/%3A/gi, ":");
     const pick = pair ? pairKey(pair.a, pair.b) : sel ? sel.id : pendingPick;
@@ -387,6 +394,8 @@ function drawUnfolding() {
     }).join("");
     // a chip for each group or people the page shows them belonging to
     const groups = [...new Set(ties.filter((r) => r.member && r.from === e.id).map((r) => r.to))];
+    // Family trees (F.3): anyone in a family that can be a tree at the chapter shown gets a chip after them
+    const fam = tracing ? null : familyOf(e.id, current);
     const onstage = (e.units || []).filter((id) => P.unitById[id] && P.unitById[id].h <= current).length;
     // under On Wade’s mind, the open questions and predictions about them, in id order, all alike
     const mind = lens && lens.kind === "mind" ? mindAt(current).filter((x) => x.about.includes(e.id)) : [];
@@ -437,7 +446,7 @@ function drawUnfolding() {
     card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
       <div class="c-top${back ? " has-back" : ""}">${back ? `<button type="button" class="c-back" aria-label="Back to ${P.esc(P.entName(back))}">${BACK_ICON}<span aria-hidden="true">Back to ${P.esc(P.entName(back))}</span></button>` : ""}${P.sigil(e, { size: 46, h: current })}
         <div class="c-id"><p>${P.esc(P.FOLDERS[e.folder] || "")}${P.isPov(e.id, current) ? " · viewpoint" : ""}</p><h2>${P.esc(e.name)}</h2>
-          ${groups.length ? `<p class="c-chips">${groups.map((g) => `<button type="button" class="c-chip" data-id="${g}">${P.esc(P.entName(g).replace(/^The /, ""))}</button>`).join("")}</p>` : ""}
+          ${groups.length || fam ? `<p class="c-chips">${groups.map((g) => `<button type="button" class="c-chip" data-id="${g}">${P.esc(P.entName(g).replace(/^The /, ""))}</button>`).join("")}${fam ? treeChip(fam) : ""}</p>` : ""}
           <p class="c-line"><span><b>${drawn}</b> tie${drawn === 1 ? "" : "s"}</span>${more ? ` · <span><b>${more}</b> implied</span>` : ""} · <span><b>${onstage}</b> chapter${onstage === 1 ? "" : "s"}</span> · <span>first met ${P.esc(first ? first.short : "")}</span></p></div>
         <div class="c-btns">${steps ? `<button type="button" class="icon-btn c-step" aria-label="One more step" title="One more step" aria-pressed="${web.step()}">${RING_ICON}</button>` : ""}<button type="button" class="icon-btn c-more-btn" aria-label="Show details" aria-expanded="false">${CHEVRON}</button>
           <button type="button" class="icon-btn c-x" aria-label="Let go of ${P.esc(e.name)}">${P.icon("close")}</button></div></div>
@@ -489,6 +498,8 @@ function drawUnfolding() {
     if (web.focused() === n) renderRest(web.ring().rest);
     const cs = card.querySelector(".c-step");
     if (cs) cs.addEventListener("click", (ev) => { ev.stopPropagation(); web.setStep(!web.step()); });
+    const ct = card.querySelector(".c-tree");
+    if (ct) ct.addEventListener("click", (ev) => { ev.stopPropagation(); openTree(ct.dataset.tree); });
     card.querySelector("#trace").addEventListener("click", (ev) => { ev.stopPropagation(); setFind(true, e.id); });
     card.querySelector("#expand").addEventListener("click", () => P.openProfile(e.id, {
       h: current,
@@ -1322,9 +1333,9 @@ function drawUnfolding() {
     const named = new Set();
     const families = [...comps.values()].filter((c) => c.size >= 2).map((c) => {
       const g = groups.find(([gid, ms]) => P.entityById[gid].kind === "group" && !named.has(gid) && [...ms].every((id) => c.has(id)) && ms.size >= c.size / 2);
-      if (g) { named.add(g[0]); return { key: g[0], name: P.entName(g[0]), ids: [...c, ...g[1], g[0]], has: c }; }
+      if (g) { named.add(g[0]); return { key: g[0], name: P.entName(g[0]), ids: [...c, ...g[1], g[0]], has: c, family: true }; }
       const top = [...c].sort((a, b) => P.mentionsAt(P.entityById[b], h) - P.mentionsAt(P.entityById[a], h) || P.entName(a).localeCompare(P.entName(b)))[0];
-      return { key: `family:${top}`, name: `${P.entName(top)}’s family`, ids: [...c], has: c };
+      return { key: `family:${top}`, name: `${P.entName(top)}’s family`, ids: [...c], has: c, family: true };
     });
     const byKind = (kind) => groups.filter(([gid]) => P.entityById[gid].kind === kind && !named.has(gid))
       .map(([gid, ms]) => ({ key: gid, name: P.entName(gid), ids: [...ms, gid], ring: kind === "people" ? [...ms] : null, has: ms }));
@@ -1413,6 +1424,7 @@ function drawUnfolding() {
     const l = lensAt(current);
     // the entry card first, so the lens's fit leaves room for it
     if (!sel && !tracing) renderIdle();
+    syncTree(o);   // the family tree first, so the lens's fit leaves it be (F.3)
     if (!tracing) web.setLens(forWeb(l), o);
     lensBtns.forEach((b) => b.setAttribute("aria-pressed", String(!!lens && lens.kind === b.dataset.lens)));
     kinBtn.querySelector(".t").textContent = lens && lens.kind === "kin" && l.name ? `Kin & crews: ${l.name.replace(/^The /, "")}` : "Kin & crews";
@@ -1664,10 +1676,67 @@ function drawUnfolding() {
   // Where: a place with a chapter set there by the reader's latest chapter; any other id, no lens
   else if (lensQ.startsWith("place:") && P.placesAt(LIM).some((p) => p.id === lensQ.slice(6))) lens = { kind: "place", id: lensQ.slice(6) };
 
+  // ------------------------------------------------------------ family trees (Family trees, F.3)
+  // Off until the pill (or a member's chip) is pressed; the choice then lasts for the visit
+  // (session storage), so every family lit after that opens as a tree. ?tree=1 opens with it on,
+  // and the address keeps it. The pill shows only when Kin & crews lights a family of three or
+  // more drawn at the chapter shown whose rows agree on generations, with nobody picked and no
+  // path traced; the renderer arranges the tree (web.setTree).
+  const treeBtn = $("tree");
+  const TREE_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.3"/><circle cx="5.5" cy="19" r="2.3"/><circle cx="18.5" cy="19" r="2.3"/><path d="M12 7.3V12M5.5 16.7V12h13v4.7"/></svg>';
+  // a Kin & crews entry as a tree at h: one from Families (a house's name included), three or
+  // more of its people drawn, rows that agree on generations; { key, name, ids, rows } or null
+  function treeOf(k, h) {
+    if (!k || !k.family || !web) return null;
+    const ids = [...k.has];
+    if (ids.filter((id) => web.atRest(id) && P.entityById[id].h <= h).length < 3) return null;
+    const rows = web.links.filter((l) => l.type === "family" && l.kin && !l.member && l.on <= h && k.has.has(l.source.id) && k.has.has(l.target.id));
+    const g = P.webLayout.gens(ids, rows, { first: (id) => P.entityById[id].h, name: plainName });
+    return g.ok ? { key: k.key, name: k.name, ids, rows } : null;
+  }
+  // the family the lens lights, as a tree; and the family a name belongs to, as a tree
+  const familyAt = (h) => (lens && lens.kind === "kin" && lens.id ? treeOf(kinPick(lens.id, h), h) : null);
+  const familyOf = (id, h) => (web ? treeOf((kinAt(h)[0][1] || []).find((k) => k.has.has(id)), h) : null);
+  const treeChip = (f) => `<button type="button" class="c-chip c-tree" data-tree="${P.esc(f.key)}" aria-label="${P.esc(`Family tree: ${f.name.replace(/^The /, "")}`)}">${TREE_ICON}Family tree</button>`;
+  // Pill and renderer follow the page's state: the tree is out while the choice is on and the
+  // pill could show (a pick sits above it in the renderer, and leaves it out)
+  function syncTree(o = {}) {
+    if (!web) return;
+    const away = !!tracing || (!!pair && !(web.pair() || {}).ring);
+    const fam = away ? null : familyAt(current);
+    web.setTree(treeOn && fam ? { ids: fam.ids, rows: fam.rows } : null, { auto: !!o.auto });
+    const show = !!fam && !sel;
+    if (show !== treePill) { treePill = show; cardRoom = null; }
+    treeBtn.hidden = !show;
+    if (!show) return;
+    treeBtn.setAttribute("aria-pressed", String(treeOn));
+    treeBtn.innerHTML = `${TREE_ICON}<span>Family tree</span>`;
+    treeBtn.setAttribute("aria-label", `Family tree: ${fam.name.replace(/^The /, "")}`);
+    const fb = focusBox({ full: true });
+    treeBtn.style.left = `${fb.x + fb.w / 2}px`;
+    treeBtn.style.top = `${fb.y + fb.h - 4}px`;
+  }
+  function setTreeOn(on) {
+    treeOn = on;
+    try { sessionStorage.setItem(TREE_KEY, on ? "1" : "0"); } catch (e) { /* private mode: the visit's choice is the page's */ }
+    setURL();
+    syncTree();
+  }
+  treeBtn.addEventListener("click", (ev) => { ev.stopPropagation(); setTreeOn(!treeOn); });
+  // a member's chip: let go of them, light their family under Kin & crews, and open the tree
+  function openTree(key) {
+    web.select(null);
+    closeSheets();
+    treeOn = true;
+    try { sessionStorage.setItem(TREE_KEY, "1"); } catch (e) { /* as above */ }
+    setLens({ kind: "kin", id: key });
+  }
+
   // ------------------------------------------------------------ one more step (Ripples' second ring)
   const stepBtn = $("step");
   const RING_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8.4" stroke-dasharray="2.6 2.4"/></svg>';
   function updateStep() {
+    syncTree();
     const r = web.ring();
     if (sel && web.focused() === sel) renderRest(r.rest);
     stepBtn.hidden = !(r.ripples && r.second > 0) || !!tracing || !!pair;
