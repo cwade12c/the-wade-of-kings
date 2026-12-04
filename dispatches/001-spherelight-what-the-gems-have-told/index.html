@@ -224,6 +224,8 @@
       {"t": "The insides of his Shardplate sabatons glow with sapphires set in indented pockets", "c": "wok:26"},
       {"t": "The apothecary pays Kaladin a skymark for his knobweed sap: a sphere that glows deep blue, worth about twenty-five diamond ones", "c": "wok:27"},
       {"t": "Infused sapphires light the cavernous interior of Dalinar's complex", "c": "wok:28"},
+      {"t": "Shallan's parshman carries a sphere lantern holding a trio of sapphire marks", "c": "wok:33"},
+      {"t": "Teft gives Kaladin a full skymark, dun, to carry into the highstorm; in the storm it bursts to life in his hand with a sapphire glow", "c": ["wok:34", "wok:35"]},
     ]},
     { id: "ruby", name: "Ruby", light: "red", facts: [
       { t: "Ruby is among the coins in Shallan's money pouch", c: "wok:3" },
@@ -238,6 +240,7 @@
       { t: "Tvlakv asks two emerald broams a head for his slaves", c: "wok:6" },
       { t: "At the bookshop, Shallan has about eight emerald broams left", c: "wok:8" },
       { t: "The hunted chasmfiend's gemheart is an uncut, pure emerald as big as a man's head; even small gemhearts are worth a fortune", c: "wok:13" },
+      {"t": "Hundreds upon hundreds of small emerald lamps light the Palanaeum's walkways; they make up the Kharbranthian royal treasury", "c": "wok:33"},
     ]},
     { id: "smokestone", name: "Smokestone", light: "a pure, glassy black", facts: [
       { t: "One of the three stones on Jasnah's Soulcaster, “a pure glassy black gemstone”", c: "wok:5" },
@@ -293,6 +296,8 @@
     {"t": "Kaladin carries his spheres on the Tower run, too precious to leave in the barrack. When they spill from his pouch, they have “somehow lost their Stormlight”", "c": "wok:32"},
     {"t": "Kaladin keeps a glowing sphere in his pocket: “If you get caught in the dark, you'll have light”", "c": "wok:17"},
     {"t": "Many spheres are flattened slightly on one side to keep them from rolling away", "c": "wok:27"},
+    {"t": "“Carry a sphere with you into the storm, the old saying said, and at least you’ll have light by which to see”", "c": "wok:34"},
+    {"t": "A sphere left out in the storm gathers Stormlight. Teft's skymark comes out of the highstorm in Kaladin's hand dun, though it should have been fully infused", "c": "wok:35"},
   ].filter((f) => seen(f.c));
   document.getElementById("anat-facts").innerHTML = ANAT.map((f) => li(f, ART.GEMS.sapphire.glow)).join("");
   document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => {
@@ -382,6 +387,7 @@
     {"h": "Soulcast scrap", "t": "Ardents practise with Soulcasters by turning shells, bark and branches into metal, then throw it away; they can't practise on food, because a mistake makes it poisonous. The Shin prize the metal, since no rock was broken for it.", "c": "wok:i4"},
     {"h": "Unmasking", "t": "Lirin pulls the cloth off his goblet of spheres before the masked men who've come for them; in its cold light he can tell who they are, and they slip away.", "c": "wok:31"},
     {"h": "A Soulcaster on a chain", "t": "A gemstone hangs on a chain wrapped around a masked man's fingers; it flashes, and a wall turns to smoke.", "c": "wok:i6"},
+    {"h": "The Ten Essences", "t": "A Soulcaster should be able to create any of the Ten Essences, from Zephyr to Talus; Jasnah's seems attuned to Vapor, Spark and Lucentia. A gem on it glows as she turns notepaper into fire and wine into crystal. Soulcasters can't create gemstones; that is said to be impossible.", "c": "wok:33"},
   ].filter((u) => seen(u.c));
   document.getElementById("uses").innerHTML = USES.map((u) => `<div class="use"><h3>${u.h}</h3><p>${u.t} ${cite(u.c)}</p></div>`).join("");
 

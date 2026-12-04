@@ -195,6 +195,8 @@
       q: "“You have to learn when to care, son,” Lirin said softly. “And when to let go.”" },
     { u: "wok:25", y: 7, ago: "7 yrs ago", age: "Kal, 13", ageC: "wok:25", where: "Hearthstone in winter, the day the new citylord arrives",
       q: "“Having power over the lives of men is an uncomfortable responsibility.”" },
+    { u: "wok:31", y: 6, ago: "6 yrs ago", age: "Kal, 14½", ageC: "wok:31", where: "Lirin's surgery room on a winter night",
+      q: "“Don’t make the same mistake I did, son.”" },
   ].filter((s) => seen(s.u));
   const NOW = { u: "now", q: "“You can’t put a price on a person’s life,” Kaladin said. One of his father’s sayings.", qc: "wok:17" };
   const flashIds = new Set(SCENES.map((s) => s.u));
@@ -221,6 +223,9 @@
       { t: "Calls Roshone’s arrival “the butcher”, a throw in breakneck whose outcome depends on later throws", c: "wok:25" },
       { t: "Told Kal with a sneer that spears were only for killing: “You could not kill to protect”", c: "wok:27" },
       { t: "Gave Kal his familiarity with the dead and dying, and his scruples about charging for medical care", c: "wok:27" },
+      { t: "Since Roshone’s hint, patients no longer give offerings; the family can’t afford charcoal for the brazier", c: "wok:31" },
+      { t: "Slurring over violet wine, he tells Kal to stay in Kharbranth and not get sucked back to Hearthstone, though he wasn’t so drunk after all", c: "wok:31", b: "said: Lirin" },
+      { t: "Uncovers his goblet of spheres before the masked men at the door and dares them to rob him; they fade into the night", c: "wok:31" },
     ] },
     { id: "hesina", g: "house", tie: { t: "His mother", type: "family", c: "wok:10" }, facts: [
       { t: "When a wound is life-threatening, Lirin works with her as his assistant", c: "wok:10" },
@@ -239,6 +244,7 @@
       { t: "Kaladin remembers him as dead, and feels he failed him", c: ["wok:2", "wok:9"] },
       { t: "Wanted to come to the Shattered Plains and fight in the king’s army", c: "wok:4", b: "said: Kaladin" },
       { t: "Picks out a viewing spot for the family; Kal is furious when other boys laugh at him", c: "wok:25" },
+      { t: "Learning carpentry from Ral; he can’t stand the sight of blood. He leaves a favourite rock on Kal’s chair for him", c: "wok:31" },
     ] },
     { id: "wistiow", g: "manor", tie: { t: "The citylord; he left spheres to pay for Kal’s surgical training", type: "support", b: "said: Lirin", c: "wok:16" }, facts: [
       { t: "“Stuffy old Wistiow,” to ten-year-old Kal", c: "wok:10" },
@@ -260,6 +266,7 @@
       { t: "Arrives unannounced with a black carriage, a dozen wagons and his own honour guard", c: "wok:25" },
       { t: "A ruffled violet coat, a golden takama and a sword; Kal thinks him a little old and flabby for a true soldier", c: "wok:25" },
       { t: "Tells Lirin, “You’re the one who let old Wistiow die,” and leaves without a speech", c: "wok:25" },
+      { t: "Implies that if Lirin is too foolish to charge, he shouldn’t be paid; the next day people stop donating", c: "wok:31" },
     ] },
     { id: "miliv", g: "manor", tie: { t: "Kal suspects him of spreading the rumours about his family", c: "wok:25" }, facts: [
       { t: "Wistiow’s head steward, who never liked Lirin; his wife, Laral’s nurse, oversees Laral’s time", c: "wok:25" },
@@ -302,6 +309,7 @@
     ] },
     { id: "ral", g: "town", tie: { t: "Kal’s example of a son taking up his father’s trade", c: "wok:16", b: "said: Kal" }, facts: [
       { t: "Has just become the new town carpenter, as his father was", c: "wok:16", b: "said: Kal" },
+      { t: "Teaches Tien carpentry", c: "wok:31" },
     ] },
     { id: "terith", g: "town", tie: { t: "Kal catches her gossiping about his father and gives her a sharp look", c: "wok:25" }, facts: [
       { t: "The baker’s wife: fat, with curly dark hair and brown eyes", c: "wok:25" },
@@ -309,6 +317,15 @@
     ] },
     { id: "relina", g: "town", tie: { t: "Gossips with Terith in front of the bakery", c: "wok:25" }, facts: [] },
     { id: "jarel", g: "town", tie: { t: "Once told Kal that killing people and fancy talking don’t always go together", c: "wok:25", b: "said: Jarel" }, facts: [] },
+    { id: "luten", g: "town", tie: { t: "One of the masked men who come for his father’s spheres; Kal knows him by his limp", type: "hostile", c: "wok:31" }, facts: [
+      { t: "Walks only because Lirin operated on his leg", c: "wok:31" },
+    ] },
+    { id: "horl", g: "town", tie: { t: "One of the masked men who come for his father’s spheres", type: "hostile", c: "wok:31" }, facts: [
+      { t: "The one with the wide shoulders", c: "wok:31" },
+    ] },
+    { id: "balsas", g: "town", tie: { t: "One of the masked men who come for his father’s spheres", type: "hostile", c: "wok:31" }, facts: [
+      { t: "The man wearing the nice new coat", c: "wok:31" },
+    ] },
     { id: "harl", g: "fall", tie: { t: "Miasal’s father; he shoves Kal aside when she dies", type: "other", c: "wok:20" }, facts: [
       { t: "Thick-shouldered; calls Kal a cremling until other men pull him back", c: "wok:20" },
       { t: "An hour later he is still wailing in the distance", c: "wok:20" },
@@ -327,6 +344,7 @@
     { t: "His family are the only one of second nahn in town; everyone else is fourth or fifth", c: "wok:16" },
     { t: "At thirteen, after Miasal, he tells his father he doesn’t want to be a surgeon", c: "wok:20" },
     { t: "Practises with a staff in secret; as a soldier he might win a Shardblade, become a lighteyes and marry Laral as her equal", c: "wok:25" },
+    { t: "At fourteen and a half he is nearly as tall as his father, studying surgical folios that make the town mistrust Lirin", c: "wok:31" },
   ] };
   const byId = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
   const shownGroups = GROUPS.filter((g) => PEOPLE.some((p) => p.g === g.id));
