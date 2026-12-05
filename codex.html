@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>Codex · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css">
+<link rel="stylesheet" href="assets/palanaeum.css?v=faces-codex">
 </head>
 <body data-page="codex">
 <main class="wrap">
@@ -18,6 +18,7 @@
         <label class="visually-hidden" for="find">Find a name</label>
         <input id="find" type="search" placeholder="Find a name" autocomplete="off" enterkeyhint="search">
       </div>
+      <div class="cx-faces" id="cx-faces" hidden></div>
       <div class="chips scroll" id="folders" role="group" aria-label="Show one kind of entry"></div>
     </div>
   </header>
@@ -25,9 +26,10 @@
     <nav class="cx-list" id="shelves" aria-label="Codex entries"></nav>
     <article class="cx-entry" id="entry" aria-live="polite"></article>
   </div>
+  <p class="uf-credit cx-credit" id="cx-credit" hidden></p>
 </main>
 <script src="data/palanaeum.js"></script>
-<script src="assets/palanaeum.js"></script>
+<script src="assets/palanaeum.js?v=faces-codex"></script>
 <script>
 (function () {
   "use strict";
@@ -83,7 +85,7 @@
     }
     entry.classList.add("has-entry");
     entry.innerHTML = `<div class="cx-entry-bar"><a class="cx-back" href="#" id="back">${P.icon("back")}Codex</a>
-      <a class="arrow-link" href="unfolding.html#${e.id}">In the web</a></div>${P.profile(e)}
+      <a class="arrow-link" href="unfolding.html#${e.id}">In the web</a></div>${P.profile(e, { face: true })}
       ${P.tiesOf(e.id, P.limit()).length ? `<p style="margin-top:1.5rem"><a class="cta ghost" href="unfolding.html#${e.id}">${P.icon("unfolding")}See ${P.esc(e.name)} in The Unfolding</a></p>` : ""}`;
     entry.querySelector("#back").addEventListener("click", (ev) => {
       ev.preventDefault();
@@ -105,6 +107,18 @@
     drawEntry(id);
     if (!id) cameFromList = false;
   }
+  // Faces from the pages (2026-12-05): the same switch and stored choice as The Unfolding's, shown
+  // only while the portraits are published; off, no portrait shows and none is fetched. An entry
+  // then shows its person's latest portrait as of the reader's bookmark (or a friend's ?upto=).
+  // A tap ends a ?portraits=1 visit, so it leaves the address and a reload keeps the stored choice.
+  P.facesSwitch(document.getElementById("cx-faces"), { id: "cx-faces", tag: "span", cls: "sm", onChange: () => {
+    const q = new URLSearchParams(location.search);
+    if (q.has("portraits")) { q.delete("portraits"); const t = q.toString().replace(/%3A/gi, ":"); history.replaceState(null, "", `${location.pathname}${t ? `?${t}` : ""}${location.hash}`); }
+    const id = location.hash.slice(1);
+    if (id && P.entityById[id] && P.visible(P.entityById[id].h)) drawEntry(id);
+  } });
+  const credit = P.facesCredit("at the top of the Codex");
+  if (credit) { const c = document.getElementById("cx-credit"); c.textContent = credit; c.hidden = false; }
   find.addEventListener("input", drawList);
   window.addEventListener("hashchange", route);
   route();

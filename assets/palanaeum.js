@@ -603,6 +603,47 @@
     return `<img class="face${isPov(e.id, h) ? " lit" : ""}" src="${esc(f.src)}" width="${size}" height="${size}" alt="" decoding="async" style="--c:${entColor(e, h)}">`;
   }
 
+  // segmented switches (Off · On and the like): a .uf-seg of radio buttons; arrow keys move along.
+  // seg(el, on) wires el's buttons and calls on(v) on a choice; it returns set(v), which shows v
+  // without calling on.
+  function seg(el, on) {
+    const btns = [...el.querySelectorAll("button")];
+    const set = (v) => btns.forEach((b) => { const yes = b.dataset.v === v; b.setAttribute("aria-checked", String(yes)); b.tabIndex = yes ? 0 : -1; });
+    set((btns.find((b) => b.getAttribute("aria-checked") === "true") || btns[0]).dataset.v);
+    btns.forEach((b, i) => {
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); set(b.dataset.v); on(b.dataset.v); });
+      b.addEventListener("keydown", (ev) => {
+        const d = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 0;
+        if (!d) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const nb = btns[(i + d + btns.length) % btns.length];
+        nb.focus();
+        nb.click();
+      });
+    });
+    return set;
+  }
+  // Faces from the pages: Off · On, the reader's one switch, drawn into host on any page that
+  // shows portraits (The Unfolding's Show tab, the Codex's controls); a tap on any copy is the
+  // same stored choice. Shown only while the portraits are published, else host stays hidden.
+  // opts.id names its parts (<id>-h, <id>-sw), opts.tag is the heading's element, opts.cls the
+  // switch's extra class; opts.onChange(on) runs after the choice is stored.
+  function facesSwitch(host, opts = {}) {
+    if (!host || !(DATA && DATA.meta.portraits)) { if (host) host.hidden = true; return null; }
+    const id = opts.id || "faces", tag = opts.tag || "h2";
+    host.innerHTML = `<${tag} id="${id}-h">Faces from the pages</${tag}>
+          <div class="uf-seg${opts.cls ? ` ${opts.cls}` : ""}" id="${id}-sw" role="radiogroup" aria-labelledby="${id}-h">
+            <button type="button" role="radio" data-v="off" aria-checked="true">Off</button><button type="button" role="radio" data-v="on" aria-checked="false">On</button></div>`;
+    host.hidden = false;
+    const set = seg(host.querySelector(".uf-seg"), (v) => { setFaces(v === "on"); if (opts.onChange) opts.onChange(v === "on"); });
+    set(facesOn() ? "on" : "off");
+    return set;
+  }
+  // the portraits' credit, from site.toml, with where this page's switch is; "" while unpublished
+  const facesCredit = (where) => (DATA && DATA.meta.portraits && DATA.meta.portraits.credit
+    ? `${DATA.meta.portraits.credit} They're off until you turn on Faces from the pages, ${where}.` : "");
+
   // ------------------------------------------------------------ the profile of a codex entry
   // Stated ties first; with { implied: true }, then the family ties that follow from them.
   const tiesOf = (id, h, opts = {}) => DATA.relations.concat(opts.implied ? DATA.implied || [] : [])
@@ -864,9 +905,12 @@
         <a class="cite" href="${root}journal.html#${unitAnchor(r.cite)}">${esc(unitLabel(u, { short: true }))}</a></li>`;
     }).join("");
     const summary = summaryOf(e, h);
+    // opts.face (the Codex): their portrait as of h in place of the sigil, when they have one
+    const face = opts.face ? faceAt(e.id, h) : null;
     return `<div class="pf" style="--pc:${entColor(e, h)}">
       <header class="pf-hero">
-        <div class="pf-sigil">${sigil(e, { size: 112, h })}</div>
+        ${face ? `<figure class="pf-sigil pf-face" title="from the pages, as of ${esc(units[face.h].short)}">${portrait(e, { size: 96, h })}<figcaption>from the pages,<br>as of ${esc(units[face.h].short)}</figcaption></figure>`
+          : `<div class="pf-sigil">${sigil(e, { size: 112, h })}</div>`}
         <div class="pf-id">
           <p class="pf-kind">${esc(FOLDERS[e.folder] || "")}${isPov(e.id, h) ? ' · <span class="pf-pov">a viewpoint</span>' : ""}${e.dossier ? "" : " · glossary entry"}</p>
           <h1 class="pf-name">${esc(e.name)}</h1>
@@ -957,7 +1001,7 @@
     data: DATA, esc, units, unitById, entities, entityById, H, TYPES, FOLDERS, FOLDER_COLOR, NAV, icon,
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
-    povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, faceAt, portrait, facesOn, setFaces, facesVisit: () => facesVisit, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
+    povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, faceAt, portrait, facesOn, setFaces, facesVisit: () => facesVisit, facesSwitch, facesCredit, seg, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
     BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt, mindAt, mindMarks, mindPins, pinOf,
   };
 

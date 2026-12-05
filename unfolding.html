@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=faces">
+<link rel="stylesheet" href="assets/palanaeum.css?v=faces-codex">
 </head>
 <body data-page="unfolding" data-ask>
 <main class="uf" id="uf" data-tab="web">
@@ -55,11 +55,7 @@
         <h2 id="spacing-h">Spacing</h2>
         <div class="uf-seg" id="spacing" role="radiogroup" aria-labelledby="spacing-h">
           <button type="button" role="radio" data-v="spacious" aria-checked="true">Spacious</button><button type="button" role="radio" data-v="compact" aria-checked="false">Compact</button></div>
-        <div class="uf-faces" id="faces-row" hidden>
-          <h2 id="faces-h">Faces from the pages</h2>
-          <div class="uf-seg" id="faces-sw" role="radiogroup" aria-labelledby="faces-h">
-            <button type="button" role="radio" data-v="off" aria-checked="true">Off</button><button type="button" role="radio" data-v="on" aria-checked="false">On</button></div>
-        </div>
+        <div class="uf-faces" id="faces-row" hidden></div>
         <div class="uf-cast-only" id="cast-only">
           <h2>Layers</h2>
           <div class="uf-types uf-layers uf-two" id="layers" role="group" aria-label="Add a layer to The Cast"></div>
@@ -136,7 +132,7 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js?v=faces-optin"></script>
+<script src="assets/palanaeum.js?v=faces-codex"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
 <script src="assets/web-tree.js"></script>
@@ -169,7 +165,7 @@ function drawUnfolding() {
   const partsSheet = $("parts");
   // Faces: the portraits' credit, under More about reading the web, whenever they're published
   // (whatever the reader's own switch), with a few words on where to turn them on
-  if (P.data.meta.portraits && P.data.meta.portraits.credit) { $("face-credit").textContent = `${P.data.meta.portraits.credit} They're off until you turn on Faces from the pages, under Show.`; $("face-credit").hidden = false; }
+  if (P.facesCredit("under Show")) { $("face-credit").textContent = P.facesCredit("under Show"); $("face-credit").hidden = false; }
   let current = LIM, sel = null;
   let lens = null;      // { kind: "chapter" | "thread" | "kin" | "mind" | "word" | "since" | "place", id } while a lens is on (mind's id: one entry; word's: a speaker)
   let tracing = null;   // { a, b, res, i, back } while a path is traced
@@ -1173,24 +1169,7 @@ function drawUnfolding() {
     readout();
   }));
   // segmented switches: The Cast · Everything, Show, Rank by, Spacing. Arrow keys move along.
-  function seg(el, on) {
-    const btns = [...el.querySelectorAll("button")];
-    const set = (v) => btns.forEach((b) => { const yes = b.dataset.v === v; b.setAttribute("aria-checked", String(yes)); b.tabIndex = yes ? 0 : -1; });
-    set((btns.find((b) => b.getAttribute("aria-checked") === "true") || btns[0]).dataset.v);
-    btns.forEach((b, i) => {
-      b.addEventListener("click", (ev) => { ev.stopPropagation(); set(b.dataset.v); on(b.dataset.v); });
-      b.addEventListener("keydown", (ev) => {
-        const d = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 0;
-        if (!d) return;
-        ev.preventDefault();
-        ev.stopPropagation();
-        const nb = btns[(i + d + btns.length) % btns.length];
-        nb.focus();
-        nb.click();
-      });
-    });
-    return set;
-  }
+  const seg = P.seg;
   // each view keeps its own spacing; the switch always shows the spacing of the view on screen
   const setSpacingSw = seg($("spacing"), (v) => { web.setSpacing(v); setURL(); });
   // an open pair shown as a path draws its ties again: one line in The Cast, every tie in Everything
@@ -1200,15 +1179,8 @@ function drawUnfolding() {
   // Faces from the pages: Off · On, the reader's own switch (opt-in, 2026-12-04), shown only while
   // the portraits are published. Off by default and kept in this browser; ?portraits=1 is for the
   // visit only, and a tap here is the one thing that changes the stored choice.
-  if (P.data.meta.portraits) {
-    $("faces-row").hidden = false;
-    const setFacesSw = seg($("faces-sw"), (v) => {
-      P.setFaces(v === "on");
-      setURL();
-      if (pair) renderPairCard(); else if (sel) renderCard(sel);
-    });
-    setFacesSw(P.facesOn() ? "on" : "off");
-  }
+  // The switch itself (markup and handler) is P.facesSwitch, shared with the Codex.
+  P.facesSwitch($("faces-row"), { id: "faces", onChange: () => { setURL(); if (pair) renderPairCard(); else if (sel) renderCard(sel); } });
   $("cast-only").hidden = VIEW0 !== "cast";
   seg($("show"), (v) => { web.setShow(v); readout(); });
   seg($("rankby"), (v) => { web.setRankBy(v); readout(); });

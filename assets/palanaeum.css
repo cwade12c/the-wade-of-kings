@@ -1867,3 +1867,14 @@ blockquote.wade.hide { display: none; }
 @media (max-width: 760px) {
   .uf-card .c-top:has(> .c-face) > .c-back { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
 }
+
+/* Faces in the Codex (2026-12-05): the switch beside the search, and an entry's portrait in place
+   of its sigil, with its line beneath */
+.cx-faces { display: flex; align-items: center; gap: 0.6rem; }
+.cx-faces[hidden] { display: none; }
+.cx-faces > span { font-size: var(--step--1); color: var(--dusk); white-space: nowrap; }
+.cx-credit { margin: 2.5rem 0 0; max-width: 62ch; }
+.pf-face { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.4rem; }
+.pf-face .face { width: 96px; height: 96px; }   /* the files are 96 px */
+.pf-face figcaption { font-size: var(--step--2); line-height: 1.25; color: var(--dusk); text-align: center; white-space: nowrap; }
+@media (max-width: 560px) { .pf-face .face { width: 84px; height: 84px; } }
