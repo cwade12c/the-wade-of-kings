@@ -579,8 +579,16 @@
   // and the reader's bookmark, or null before their first. `painted` (the due units with a file
   // in assets/faces/) is in the data only while site.toml's `portraits` is on, so with it off
   // this is always null and no page ever asks for a portrait.
+  // The reader's own switch (opt-in, 2026-12-04): the portraits are guesses where the book is
+  // silent, so each reader turns them on in the sheet's Show tab, and the choice is kept in this
+  // browser. ?portraits=1 turns them on for the visit only; a link never changes the stored choice.
+  // While a reader's switch is off, faceAt is null for them and no portrait is fetched.
+  const FACES_KEY = "palanaeum.portraits";
+  let facesVisit = new URLSearchParams(location.search).get("portraits") === "1";
+  const facesOn = () => !!(DATA && DATA.meta.portraits) && (facesVisit || store.get(FACES_KEY) === "1");
+  function setFaces(on) { facesVisit = false; if (on) store.set(FACES_KEY, "1"); else store.del(FACES_KEY); }
   function faceAt(id, h) {
-    const e = entityById[id], hs = DATA.meta.portraits && e && e.painted;
+    const e = entityById[id], hs = facesOn() && e && e.painted;
     if (!hs) return null;
     const lim = Math.min(h, limit());
     let at = null;
@@ -949,7 +957,7 @@
     data: DATA, esc, units, unitById, entities, entityById, H, TYPES, FOLDERS, FOLDER_COLOR, NAV, icon,
     friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
-    povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, faceAt, portrait, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
+    povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, faceAt, portrait, facesOn, setFaces, facesVisit: () => facesVisit, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
     BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt, mindAt, mindMarks, mindPins, pinOf,
   };
 
