@@ -201,6 +201,7 @@
       {"t": "Bunches of blazing diamond spheres hang from the ceiling of Dalinar's warcamp temple", "c": "wok:18"},
       {"t": "Diamonds in mirror-polished steel enclosures light each map in the king's Gallery of Maps", "c": "wok:24"},
       {"t": "Diamond spheres hang in chandeliers above Dalinar's sitting room", "c": "wok:26"},
+      {"t": "Jasnah turns a footpad into quartz; the diamond in her Soulcaster fades, with plenty of Stormlight still left in it", "c": "wok:36"},
     ]},
     { id: "garnet", name: "Garnet", light: "deep violet", facts: [
       { t: "Most of the chandeliers in Kharbranth's Conclave are hung with deep violet garnets", c: "wok:5" },
@@ -233,6 +234,7 @@
       {"t": "Large rubies in golden fittings warm the pavilion without a fire", "c": "wok:15"},
       {"t": "Navani shows off a fist-sized brass fabrial with a large infused ruby at its centre; its red Stormlight lights the whole table", "c": "wok:22"},
       {"t": "Each of Dalinar's spanreeds carries a small infused ruby: it pulses when a message waits, and faint reddish smoke rises from it as the reed writes", "c": "wok:28"},
+      {"t": "Uncovered at night, the gems on Jasnah's Soulcaster, larger than broams, blaze like torches: red, white and grey", "c": "wok:36"},
     ]},
     { id: "emerald", name: "Emerald", light: "green", facts: [
       { t: "Emeralds are the most valuable, “for they could be used by Soulcasters to create food”", c: "wok:3" },
@@ -247,6 +249,7 @@
       { t: "As Jasnah turns the boulder to smoke, the smokestone glows brightest of the three", c: "wok:5" },
       { t: "Afterwards it is “dark and cracked”", c: "wok:8" },
       { t: "Lirin's fabrial clock has a glowing smokestone at its heart, and must be infused to keep time", c: "wok:10" },
+      {"t": "When Jasnah strikes two footpads down at a distance, her smokestone cracks with a sharp snap and its light vanishes. She pockets it: a gemsmith can cut smaller stones from the pieces", "c": "wok:36"},
     ]},
     { id: "topaz", name: "Topaz", light: "its light not yet described", facts: [
       {"t": "In Dalinar's vision, a Radiant holds a topaz entwined with a heliodor, set in a fine metal framework, each stone as big as a man's hand; she touches him and his pain is gone", "c": "wok:19"},
@@ -388,6 +391,8 @@
     {"h": "Unmasking", "t": "Lirin pulls the cloth off his goblet of spheres before the masked men who've come for them; in its cold light he can tell who they are, and they slip away.", "c": "wok:31"},
     {"h": "A Soulcaster on a chain", "t": "A gemstone hangs on a chain wrapped around a masked man's fingers; it flashes, and a wall turns to smoke.", "c": "wok:i6"},
     {"h": "The Ten Essences", "t": "A Soulcaster should be able to create any of the Ten Essences, from Zephyr to Talus; Jasnah's seems attuned to Vapor, Spark and Lucentia. A gem on it glows as she turns notepaper into fire and wine into crystal. Soulcasters can't create gemstones; that is said to be impossible.", "c": "wok:33"},
+    {"h": "A perfect copy", "t": "Shallan spends a large chunk of her money on gemstones matching Jasnah's and sets them in her father's broken Soulcaster, until the two look exactly identical.", "c": "wok:36"},
+    {"h": "Soulcasting people", "t": "Jasnah turns four footpads to fire, quartz and smoke, two of them without touching them. Ardents are forbidden to use Soulcasters on people.", "c": "wok:36"},
   ].filter((u) => seen(u.c));
   document.getElementById("uses").innerHTML = USES.map((u) => `<div class="use"><h3>${u.h}</h3><p>${u.t} ${cite(u.c)}</p></div>`).join("");
 
@@ -403,6 +408,7 @@
     {"t": "Larger gemstones are less likely to shatter when used in Soulcasting", "c": "wok:15"},
     {"t": "The Parshendi weave uncut gemstones, drilled through, into their beards; Stormlight infuses them, though they glow less brightly than cut stones would", "c": "wok:27"},
     {"t": "Dalinar wonders what will happen to the value of gemstones if the Alethi keep capturing gemhearts at this rate, and the scarcest, most desirable substance in the land becomes commonplace", "c": "wok:28"},
+    {"t": "When the lanceryn died off during the scouring of Aimia, the Alethi thought they'd seen the last large gemhearts, until the chasmfiends", "c": "wok:36", "b": "said: Jasnah"},
   ].filter((f) => seen(f.c));
   document.getElementById("strange").innerHTML = STRANGE.map((f) => li(f, "#b7b0e0")).join("");
 
