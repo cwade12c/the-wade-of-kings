@@ -1,0 +1,11 @@
+id = "011"
+title = "The Heralds: what the book has told us"
+horizon = "wok:37"
+date = "2026-12-05"
+kind = "page"
+file = "index.html"
+caption = "The ring of swords at the spire, every Herald the book has named, and how Roshar prays to them, carves them and swears by them."
+note = "The Heralds reached six named people in the codex, and Wade said yes to a chart of them. A living dispatch: it grows as he reads, and every line carries its citation. A draft until Wade approves it."
+covers = ["heralds"]
+living = true
+preview = "preview.svg"

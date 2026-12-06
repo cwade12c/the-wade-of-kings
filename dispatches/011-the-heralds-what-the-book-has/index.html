@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch #011 · The Heralds · The Wade of Kings</title>
+<link rel="stylesheet" href="../../assets/palanaeum.css">
+<style>
+  .dx .living { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--rule); border-radius: 999px; padding: .1rem .65rem; color: var(--sphere); }
+  .dx .living i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--sphere); box-shadow: 0 0 10px var(--sphere); }
+  .dx section.block { margin: 3.5rem 0; }
+  .dx section.block > h2 { font-size: var(--step-2); margin-bottom: .35rem; }
+  .dx section.block > .sub { color: var(--dusk); max-width: 62ch; margin-bottom: 1.4rem; }
+  .dx ul.facts { list-style: none; padding: 0; margin: 0; display: grid; gap: .55rem; }
+  .dx ul.facts li { padding-left: 1.1rem; position: relative; color: var(--dusk); }
+  .dx ul.facts li::before { content: ""; position: absolute; left: 0; top: .62em; width: .4rem; height: .4rem; border-radius: 50%; background: var(--c, var(--dusk)); box-shadow: 0 0 8px var(--c, transparent); }
+
+  /* ---------------------------------------------------------- the ring of swords */
+  .spire { background: radial-gradient(80% 70% at 50% 0%, #2a2321 0%, #120f10 70%); border: 1px solid var(--rule); border-radius: 22px; padding: .6rem; position: relative; overflow: hidden; }
+  #ring svg { width: 100%; height: auto; display: block; }
+  #ring .blade { transform-box: fill-box; }
+  #ring.play .blade { animation: drive .7s var(--ease-out) both; animation-delay: var(--d); }
+  @keyframes drive { 0% { transform: translateY(-70px); opacity: 0; } 70% { opacity: 1; } 85% { transform: translateY(3px); } 100% { transform: none; opacity: 1; } }
+  #ring.play .open { animation: appear .8s ease-out both; animation-delay: var(--d); }
+  @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+  #ring .ember { animation: ember 3.2s ease-in-out infinite; }
+  @keyframes ember { 0%, 100% { opacity: .35; } 50% { opacity: .85; } }
+  #ring .smoke { animation: rise 9s linear infinite; }
+  #ring .smoke:nth-of-type(2n) { animation-duration: 12s; animation-delay: -4s; }
+  @keyframes rise { from { transform: translateY(0); opacity: .0; } 15% { opacity: .35; } to { transform: translateY(-160px); opacity: 0; } }
+  #ring .lbl { font-family: var(--display); font-size: 17px; fill: var(--parchment); paint-order: stroke; stroke: #120f10; stroke-width: 5px; stroke-linejoin: round; }
+  #ring .lbl.dim { fill: #9c8f84; font-size: 14px; }
+  #ring .lbl.open-l { fill: #f0c36a; }
+  #ring.play .lbl { animation: appear .6s ease-out both; animation-delay: var(--d); }
+  @media (prefers-reduced-motion: reduce) { #ring.play .blade, #ring.play .open, #ring.play .lbl { animation: none; } #ring .ember, #ring .smoke { animation: none; } }
+  @media (max-width: 639px) { #ring .lbl { font-size: 32px; stroke-width: 7px; } #ring .lbl.dim { font-size: 24px; } }
+  .replay { position: absolute; right: 1rem; bottom: .9rem; font: inherit; font-size: var(--step--1); color: var(--parchment); background: rgba(18,15,16,.7); border: 1px solid var(--rule); border-radius: 999px; padding: .3rem .9rem; cursor: pointer; }
+  .replay:hover { border-color: var(--sphere); color: var(--sphere); }
+  .beats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-top: 1.2rem; }
+  .beat { border-top: 2px solid var(--c, var(--rule)); padding-top: .7rem; }
+  .beat h3 { font-size: var(--step-0); font-family: var(--text); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--mist); margin: 0 0 .4rem; }
+  .beat blockquote { margin: 0 0 .4rem; font-family: var(--display); font-size: 1.08rem; line-height: 1.35; color: var(--parchment); }
+  .beat p { margin: 0; color: var(--dusk); font-size: .95rem; }
+  @media (max-width: 860px) { .beats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .beats { grid-template-columns: 1fr; } }
+
+  /* ---------------------------------------------------------- the names */
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; }
+  .cols h3.col { font-family: var(--text); font-size: var(--step--1); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #c9b78f; margin: 0 0 .3rem; }
+  .cols p.colnote { color: var(--mist); font-size: var(--step--1); margin: 0 0 1rem; max-width: 46ch; }
+  .hcard { background: var(--slate); border: 1px solid var(--rule); border-radius: 18px; padding: 1.1rem 1.2rem 1.15rem; margin-bottom: 1rem; position: relative; overflow: hidden; }
+  .hcard::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--c); box-shadow: 0 0 12px var(--c); }
+  .hcard h4 { font-size: var(--step-2); line-height: 1.05; margin: 0 0 .15rem; }
+  .hcard .aka { color: var(--mist); font-size: var(--step--1); margin: 0 0 .7rem; }
+  .hcard .named { font-size: var(--step--2); color: var(--mist); margin: .8rem 0 0; }
+  .hcard .named b { font-weight: 400; color: var(--dusk); margin-right: .25rem; }
+  .hcard ul.facts li { font-size: .97rem; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+
+  /* ---------------------------------------------------------- three lists */
+  .tri { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem; }
+  .tri h3 { font-size: var(--step-1); margin: 0 0 .8rem; }
+  @media (max-width: 960px) { .tri { grid-template-columns: 1fr; } }
+  .made { color: var(--mist); font-size: var(--step--1); max-width: 62ch; }
+  .qstat { color: var(--mist); font-size: var(--step--2); }
+</style>
+</head>
+<body data-page="dispatch" data-horizon="wok:37" data-root="../../">
+<main class="wrap dispatch-page dx">
+  <header class="page-head">
+    <p class="eyebrow">Dispatch #011 · <span class="living"><i></i>Living</span> · safe through <span class="stamp">wok:37</span></p>
+    <h1>The Heralds</h1>
+    <p class="lede">What the book has told us about the Heralds: the meeting at the spire in the Prelude, every Herald named so far, and how the Vorin world prays to them, carves them and swears by them. This page grows as Wade reads. Every line is cited.</p>
+  </header>
+
+  <section class="block">
+    <h2>The ring of swords</h2>
+    <p class="sub">After the battle, the survivors were to meet at a spire they had chosen beforehand. Kalak finds only Jezrien there, and the Blades already in the stone.</p>
+    <div class="spire"><div id="ring"></div><button type="button" class="replay" id="replay">Replay</button></div>
+    <div class="beats" id="beats"></div>
+  </section>
+
+  <section class="block">
+    <h2>The names</h2>
+    <p class="sub">Every Herald the book has named, in the order they first appear, grouped by where the book names them.</p>
+    <div class="cols" id="names"></div>
+  </section>
+
+  <section class="block">
+    <h2>What Roshar makes of them</h2>
+    <p class="sub">What people believe and teach about the Heralds, how they picture them, and how they swear by them.</p>
+    <div class="tri">
+      <div><h3>Belief</h3><ul class="facts" id="belief"></ul></div>
+      <div><h3>In stone and paint</h3><ul class="facts" id="stone"></ul></div>
+      <div><h3>In everyday speech</h3><ul class="facts" id="speech"></ul></div>
+    </div>
+  </section>
+
+  <section class="block" id="dark-block">
+    <h2>Still dark</h2>
+    <p class="sub">Your open questions and predictions about the Heralds, the Oathpact and the Desolations.</p>
+    <ul class="facts" id="unknowns"></ul>
+  </section>
+
+  <p class="made">The spire and the swords are drawn in code from the Prelude's description: a sketch, not to scale.</p>
+</main>
+<script src="../../data/palanaeum.js"></script>
+<script src="../../assets/palanaeum.js"></script>
+<script>
+(function () {
+  "use strict";
+  const U = (id) => P.unitById[id];
+  const seen = (c) => [].concat(c).every((id) => U(id.split("#")[0]) && P.visible(U(id.split("#")[0]).h));
+  const cite = (c) => [].concat(c).map((id) => { const u = U(id.split("#")[0]); return `<a class="cite" href="../../journal.html#${P.unitAnchor(u.id)}" title="${P.esc(u.full)}">${P.esc(u.short)}${id.includes("#") ? " · epigraph" : ""}</a>`; }).join(" ");
+  const basis = (b) => b && b !== "seen" ? `<span class="basis basis-${b.startsWith("said") ? "said" : b}">${P.esc(b)}</span>` : "";
+  const li = (f, col) => `<li${col ? ` style="--c:${col}"` : ""}>${f.t} ${cite(f.c)}${basis(f.b)}</li>`;
+  const GOLD = "#f0c36a", STEEL = "#b9c6d6", EMBER = "#e98a5c", INK = "#c9b78f";
+
+  // ------------------------------------------------------------ the ring of swords
+  const ring = document.getElementById("ring");
+  const W = 800, H = 470, CX = 400, CY = 352, RX = 250, RY = 66;
+  // Ten places around the ring. Seven Blades were there before Kalak arrived; Jezrien's made eight, Kalak's nine; one place stayed open.
+  const order = [5, 4, 6, 3, 7, 2, 8, 1, 9, 0];                 // place index 0 is nearest the viewer
+  const place = (i) => { const a = Math.PI / 2 + Math.PI / 20 + i * (2 * Math.PI / 10); return { x: CX + RX * Math.cos(a), y: CY + RY * Math.sin(a), s: 0.72 + 0.38 * (Math.sin(a) + 1) / 2 }; };
+  const role = {}; order.slice(0, 7).forEach((p) => role[p] = "seven"); role[order[7]] = "jezrien"; role[order[8]] = "kalak"; role[0] = "open";
+  const delay = (p) => { const k = order.indexOf(p); return k < 7 ? 0.25 + k * 0.18 : k === 7 ? 2.0 : k === 8 ? 3.1 : 4.2; };
+  function sword(p) {
+    const { x, y, s } = place(p), r = role[p], hi = r === "jezrien" || r === "kalak";
+    const L = 92 * s, bw = 6 * s, gw = 30 * s, gr = 15 * s;
+    const glyphs = [0.25, 0.42, 0.6].map((t) => `<path d="M${x - bw * .45} ${y - L * t} l${bw * .9} ${-4 * s}" stroke="${hi ? "#fff3d1" : "#d9e3ef"}" stroke-width="${.9 * s}" opacity=".7"/>`).join("");
+    return `<g class="blade" style="--d:${delay(p)}s">
+      <ellipse cx="${x}" cy="${y + 1}" rx="${9 * s}" ry="${2.6 * s}" fill="#000" opacity=".55"/>
+      <path d="M${x} ${y} L${x - bw} ${y - 10 * s} L${x - bw * .8} ${y - L} L${x + bw * .8} ${y - L} L${x + bw} ${y - 10 * s} Z" fill="url(#steel${hi ? "Hi" : ""})" stroke="#0b0a0a" stroke-width=".8"/>
+      ${glyphs}
+      <path d="M${x - gw / 2} ${y - L} q${gw / 2} ${-7 * s} ${gw} 0 l${-2 * s} ${4 * s} q${-(gw / 2 - 2 * s)} ${-4 * s} ${-(gw - 4 * s)} 0 Z" fill="${hi ? "#e8c27a" : "#aab6c4"}" stroke="#0b0a0a" stroke-width=".8"/>
+      <rect x="${x - 2.4 * s}" y="${y - L - gr - 3 * s}" width="${4.8 * s}" height="${gr}" rx="${1.5 * s}" fill="#3a2c25"/>
+      <circle cx="${x}" cy="${y - L - gr - 5 * s}" r="${4 * s}" fill="${hi ? "#f0c36a" : "#c4ccd6"}" stroke="#0b0a0a" stroke-width=".8"/>
+    </g>`;
+  }
+  function openPlace() {
+    const { x, y, s } = place(0);
+    return `<g class="open" style="--d:${delay(0)}s">
+      <ellipse cx="${x}" cy="${y}" rx="${26 * s}" ry="${7 * s}" fill="url(#emberG)" class="ember"/>
+      <ellipse cx="${x}" cy="${y}" rx="${10 * s}" ry="${3 * s}" fill="none" stroke="${GOLD}" stroke-width="1.4" stroke-dasharray="3 3" opacity=".9"/>
+    </g>`;
+  }
+  function label(p, text, cls, dx, dy) {
+    const { x, y, s } = place(p);
+    return `<text class="lbl ${cls}" style="--d:${delay(p) + .3}s" x="${x + dx}" y="${y - 92 * s - 26 * s + dy}" text-anchor="middle">${text}</text>`;
+  }
+  function draw() {
+    const spire = `M318 330 L338 250 L332 210 L352 150 L348 110 L366 58 L378 18 L392 6 L404 22 L414 64 L430 96 L426 140 L446 196 L440 238 L462 300 L482 334 Z`;
+    const rocks = `M0 300 L60 270 L120 284 L170 262 L240 286 L300 300 L330 330 L0 360 Z M800 296 L740 268 L690 280 L630 258 L560 284 L480 334 L800 352 Z`;
+    const smokes = [[120, 300], [690, 290], [560, 300], [230, 296]].map(([x, y], i) => `<ellipse class="smoke" cx="${x}" cy="${y}" rx="${18 + i * 3}" ry="${9 + i}" fill="#5b524d"/>`).join("");
+    const byDepth = [...Array(10).keys()].sort((a, b) => place(a).y - place(b).y);
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="A ring of ten places at the foot of a rock spire: nine Blades driven point-first into the stone, and one place empty.">
+      <defs>
+        <linearGradient id="steel" x1="0" x2="1"><stop offset="0" stop-color="#7d8895"/><stop offset=".5" stop-color="#e3ebf4"/><stop offset="1" stop-color="#8794a3"/></linearGradient>
+        <linearGradient id="steelHi" x1="0" x2="1"><stop offset="0" stop-color="#9a8466"/><stop offset=".5" stop-color="#fff1d0"/><stop offset="1" stop-color="#a68a62"/></linearGradient>
+        <linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a403b"/><stop offset="1" stop-color="#211c1a"/></linearGradient>
+        <radialGradient id="emberG"><stop offset="0" stop-color="${GOLD}" stop-opacity=".75"/><stop offset="1" stop-color="${EMBER}" stop-opacity="0"/></radialGradient>
+        <radialGradient id="ground" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#3b322e"/><stop offset="1" stop-color="#171313"/></radialGradient>
+      </defs>
+      ${smokes}
+      <path d="${rocks}" fill="#2a2321"/>
+      <path d="${spire}" fill="url(#rock)" stroke="#120f10" stroke-width="2"/>
+      <path d="M366 58 L372 120 L360 180 L372 250 M414 64 L408 140 L420 220" stroke="#5e534c" stroke-width="1.2" fill="none" opacity=".6"/>
+      <ellipse cx="${CX}" cy="${CY + 18}" rx="${RX + 110}" ry="${RY + 52}" fill="url(#ground)"/>
+      <ellipse cx="${CX}" cy="${CY}" rx="${RX}" ry="${RY}" fill="none" stroke="#5e534c" stroke-width="1" stroke-dasharray="2 6" opacity=".6"/>
+      ${byDepth.map((p) => role[p] === "open" ? openPlace() : sword(p)).join("")}
+      ${label(order[7], "Jezrien", "", -6, 0)}
+      ${label(order[8], "Kalak", "", 6, 0)}
+      ${label(0, "the tenth place", "open-l", 0, 92 * place(0).s + 70)}
+    </svg>`;
+  }
+  const play = () => { ring.classList.remove("play"); void ring.offsetWidth; ring.classList.add("play"); };
+  if (seen("wok:prelude")) {
+    ring.innerHTML = draw();
+    if (!P.reducedMotion) {
+      const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { play(); io.disconnect(); } }, { threshold: .4 });
+      io.observe(ring);
+    }
+    document.getElementById("replay").addEventListener("click", play);
+    if (P.reducedMotion) document.getElementById("replay").hidden = true;
+  } else {
+    ring.closest(".spire").hidden = true;
+  }
+  const BEATS = [
+    { h: "Seven", q: "Seven magnificent swords stood proudly here, driven point-first into the stone ground.", t: "Kalak recognises each one. Had their masters died, the Blades would have vanished.", c: "wok:prelude", col: STEEL },
+    { h: "Eight", q: "“It has been decided, Kalak. We will go our ways, and we will not seek out one another.”", t: "Jezrien rams his Blade in beside the other seven, then turns away, as if ashamed.", c: "wok:prelude", col: GOLD },
+    { h: "Nine", q: "Finally, he summoned his own Blade and slammed it into the stone beside the other eight.", t: "Kalak walks off in the direction opposite from Jezrien.", c: "wok:prelude", col: GOLD },
+    { h: "The tenth place", q: "The one of them who was lost. The one they had abandoned.", t: "Talenel's was the only Blade unaccounted for. Kalak glances back at the open spot: “Forgive us.”", c: "wok:prelude", col: EMBER },
+  ].filter((b) => seen(b.c));
+  document.getElementById("beats").innerHTML = BEATS.map((b) => `<div class="beat" style="--c:${b.col}"><h3>${b.h}</h3><blockquote>${b.q}</blockquote><p>${b.t} ${cite(b.c)}</p></div>`).join("");
+
+  // ------------------------------------------------------------ the names
+  const COLS = [
+    { h: "At the spire", note: "Named in the Prelude, by Kalak and Jezrien after the battle.", col: GOLD, people: [
+      { id: "kalak", aka: "The Prelude's viewpoint", facts: [
+        { t: "When he dies he is sent back, no choice. When he survives a Desolation he is supposed to go back as well, to “that place of pain and fire”", c: "wok:prelude" },
+        { t: "Centuries, perhaps millennia, of torture there: fires and hooks digging into his flesh anew each day", c: "wok:prelude" },
+        { t: "He has been killed by thunderclasts' hands before; this time he survived", c: "wok:prelude" },
+        { t: "“They see us as divinities… We're all that they have.” He warns that the enemy will not remain bound: “He will find a way around it”", c: "wok:prelude", b: "said: Kalak" },
+      ] },
+      { id: "jezrien", aka: "“The king of Heralds”", facts: [
+        { t: "Still looks like a man barely into his thirtieth year, with a neatly trimmed short black beard, dressed in white and blue, scorched and bloodied", c: "wok:prelude" },
+        { t: "He hasn't worn a crown in centuries, but his royal manner lingers. He was chosen to wait for Kalak", c: "wok:prelude" },
+        { t: "“It is time for the Oathpact to end.” On Talenel: “Better that one man should suffer than ten”", c: "wok:prelude", b: "said: Jezrien" },
+        { t: "What to tell the people: “We tell them that they finally won. It's an easy enough lie”", c: "wok:prelude", b: "said: Jezrien" },
+        { t: "In his eyes Kalak sees anguish, grief, perhaps even cowardice: “You're broken too, aren't you?”", c: "wok:prelude" },
+      ] },
+      { id: "talenel", aka: "Also called Taln", facts: [
+        { t: "The only one of the ten who died in this battle, holding the passage by the northern waterway", c: "wok:prelude", b: "said: Jezrien" },
+        { t: "Taln tends to choose seemingly hopeless fights and win them, and to die in the process", c: "wok:prelude" },
+        { t: "He is back in the place where they go between Desolations, “the place of nightmares”, and the others leave him bound to the Oathpact alone", c: "wok:prelude" },
+      ] },
+      { id: "ishar", aka: "", facts: [
+        { t: "Believes that so long as one of them is still bound to the Oathpact, it may be enough: they might end the cycle of Desolations", c: "wok:prelude", b: "said: Jezrien" },
+      ] },
+    ] },
+    { h: "In Vorin worship", note: "Named in statues, carvings, prayers and oaths.", col: INK, people: [
+      { id: "jezerezeh", aka: "", facts: [
+        { t: "His statue stands in the line of the Ten Heralds in Gavilar's palace", c: "wok:prologue" },
+        { t: "Kaladin prays, “Jezerezeh send that nobody thinks to check the bottom” of the wagon", c: "wok:23" },
+        { t: "Kaladin wonders if the figure carved on a Parshendi knife is him or Nalan", c: "wok:27", b: "said: Kaladin" },
+        { t: "Moash, of Sadeas's sentence: “He says he's letting the Stormfather judge you. Jezerezeh, king of Heralds”", c: "wok:34", b: "said: Moash" },
+      ] },
+      { id: "ishi", aka: "Herald of Luck", facts: [
+        { t: "A statue in the line in Gavilar's palace", c: "wok:prologue" },
+        { t: "Finding his reed bundles still there, Kaladin whispers, “Ishi, Herald of Luck be praised”", c: "wok:23" },
+      ] },
+      { id: "kelek", aka: "", facts: [
+        { t: "A statue in the line in Gavilar's palace", c: "wok:prologue" },
+        { t: "A footpad robbing Took swears by him", c: "wok:i3" },
+        { t: "Teft's oath, again and again", c: ["wok:11", "wok:23", "wok:27", "wok:35"] },
+      ] },
+      { id: "talenelat", aka: "Talenelat’Elin", facts: [
+        { t: "A statue in the line in Gavilar's palace", c: "wok:prologue" },
+        { t: "As the Parshendi line up, a bridgeman cries, “Talenelat’Elin, bearer of all agonies”", c: "wok:6" },
+      ] },
+      { id: "shalash", aka: "", facts: [
+        { t: "Szeth counts only nine statues in the line in Gavilar's palace. Hers is the one conspicuously missing, and he wonders why it was removed: Gavilar was said to be very devout", c: "wok:prologue" },
+      ] },
+      { id: "nalan", aka: "Nalan’Elin", facts: [
+        { t: "Stonemasons carve him in a relief in the king's war palace, emitting sunlight, “the sword of retribution held over his head”", c: "wok:18" },
+        { t: "Kaladin wonders if the figure on a Parshendi knife is Jezerezeh or Nalan", c: "wok:27", b: "said: Kaladin" },
+      ] },
+    ] },
+  ];
+  const namedIn = (id) => { const e = P.entityById[id]; return e ? (e.m || []).filter(([h]) => P.visible(h)).map(([h]) => P.data.units[h].id) : []; };
+  document.getElementById("names").innerHTML = COLS.map((col) => {
+    const ps = col.people.filter((p) => p.facts.some((f) => seen(f.c)));
+    if (!ps.length) return "";
+    return `<div><h3 class="col">${col.h}</h3><p class="colnote">${col.note}</p>${ps.map((p) => {
+      const e = P.entityById[p.id], name = e ? e.name : p.id, named = namedIn(p.id);
+      return `<article class="hcard" style="--c:${col.col}"><h4>${P.esc(name)}</h4>${p.aka ? `<p class="aka">${p.aka}</p>` : `<p class="aka">&nbsp;</p>`}
+        <ul class="facts">${p.facts.filter((f) => seen(f.c)).map((f) => li(f, col.col)).join("")}</ul>
+        ${named.length ? `<p class="named"><b>Named in</b> ${cite(named)}</p>` : ""}</article>`;
+    }).join("")}</div>`;
+  }).join("");
+
+  // ------------------------------------------------------------ what Roshar makes of them
+  const BELIEF = [
+    { t: "Ten of them, bound by the Oathpact. After a battle the survivors meet at a place the ten chose beforehand", c: "wok:prelude" },
+    { t: "“They see us as divinities”, Kalak says of the people", c: "wok:prelude", b: "said: Kalak" },
+    { t: "A brightlord is “chosen at birth by the Heralds, marked for rule”, as Cenn understands it", c: "wok:1" },
+    { t: "“The Heralds were sent to teach mankind. They led us against the Voidbringers after we were cast from heaven.” The Radiants were the orders of knights they founded, who betrayed mankind once the Heralds left", c: "wok:10", b: "said: Lirin" },
+    { t: "“Wisdom of the Heralds”: deathspren and rotspren hate water, so a surgeon washes", c: "wok:10", b: "said: Lirin" },
+    { t: "Vorinism teaches that the finest warriors join the Heralds after death, fighting to reclaim the Tranquiline Halls from the Voidbringers", c: ["wok:15", "wok:17", "wok:28"] },
+    { t: "Visions and prophecies were denounced by the Heralds themselves", c: "wok:18", b: "said: Kadash" },
+    { t: "“What happened to the Heralds? They abandoned us”", c: "wok:21", b: "said: Kaladin" },
+    { t: "Nohadon was king of Alethkar “in the time before the Heralds left”", c: "wok:24" },
+    { t: "Some think a picture of a Voidbringer was drawn only two or three generations after the Heralds departed", c: "wok:28", b: "said: Jasnah" },
+    { t: "Nobody in Bornwater risks offending the Heralds by seeking to know the future", c: "wok:i6" },
+    { t: "The divine prism: the nature of the Almighty, with ten facets representing the Heralds", c: "wok:33", b: "said: Kabsal" },
+    { t: "An epigraph: “The ones of ash and fire, who killed like a swarm, relentless before the Heralds”", c: "wok:29#epigraph" },
+    { t: "An epigraph: “he crawled up the steps crafted for Heralds, ten strides tall apiece”", c: "wok:36#epigraph" },
+  ].filter((f) => seen(f.c));
+  const STONE = [
+    { t: "A line of statues of the Ten Heralds in Gavilar's palace, one of them missing", c: "wok:prologue" },
+    { t: "Carvings of the Heralds line the inside walls of the warcamp temple, with statues around its rim: five male, five female", c: "wok:18" },
+    { t: "A new relief in the king's war palace shows Nalan’Elin with the sword of retribution", c: "wok:18" },
+    { t: "A Parshendi knife carries a picture Kaladin would swear is one of the Heralds", c: "wok:27", b: "said: Kaladin" },
+    { t: "Lit from behind in the Palanaeum, Jasnah looks to Shallan “as if one of the Heralds themselves were walking through the stacks”", c: "wok:33" },
+    { t: "Shallan's devotary wanted her to sketch “pure” things: statues of the Heralds, depictions of the Double Eye", c: "wok:33" },
+  ].filter((f) => seen(f.c));
+  const SPEECH = [
+    { t: "“Bless the Heralds”, and “Heralds be blessed”, from Shallan", c: "wok:3" },
+    { t: "Demands as reasonable “as the ones made of the Ten Heralds on Proving Day”, Shallan tells Jasnah", c: "wok:5", b: "said: Shallan" },
+    { t: "Kaladin prays to the Heralds for the first time in a long while", c: "wok:6" },
+    { t: "“A gift from the Heralds themselves”, Lirin calls Kal's talent; “for the Heralds's sake!”, Kal answers", c: "wok:10" },
+    { t: "“Thank the Heralds”, “Heralds-forsaken chasms”, “Praise the Heralds”", c: ["wok:13", "wok:15", "wok:19"] },
+    { t: "“The Heralds watch over him”, Dalinar says of Elhokar", c: "wok:28", b: "said: Dalinar" },
+    { t: "“Are you a Voidbringer or a Herald?”, a beggar asks Axies", c: "wok:i5", b: "said: a beggar" },
+  ].filter((f) => seen(f.c));
+  document.getElementById("belief").innerHTML = BELIEF.map((f) => li(f, GOLD)).join("");
+  document.getElementById("stone").innerHTML = STONE.map((f) => li(f, INK)).join("");
+  document.getElementById("speech").innerHTML = SPEECH.map((f) => li(f, STEEL)).join("");
+
+  // ------------------------------------------------------------ still dark
+  const ids = new Set(["heralds", "oathpact", "desolations", "kalak", "jezrien", "talenel", "ishar", "jezerezeh", "ishi", "kelek", "talenelat", "shalash", "nalan", "honorblades"]);
+  const about = (x) => P.visible(x.h) && (x.about || []).some((a) => ids.has(a));
+  const QS = (P.data.questions || []).filter((q) => about(q) && P.questionStatus(q) !== "answered");
+  const PS = (P.data.predictions || []).filter((p) => about(p) && (!p.status || p.status === "open"));
+  const rows = QS.map((q) => `<li style="--c:#7d8899">${q.question} <a href="../../ledger.html#${q.id}">${q.id}</a> ${cite(q.asked_at)}${P.questionStatus(q) === "partial" ? ` <span class="qstat">partly answered</span>` : ""}</li>`)
+    .concat(PS.map((p) => `<li style="--c:#7d8899">${p.claim} <a href="../../ledger.html#${p.id}">${p.id}</a> ${cite(p.made_at)}</li>`));
+  if (rows.length) document.getElementById("unknowns").innerHTML = rows.join("");
+  else document.getElementById("dark-block").hidden = true;
+})();
+</script>
+</body>
+</html>
