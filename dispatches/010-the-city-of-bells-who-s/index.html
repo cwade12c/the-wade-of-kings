@@ -98,7 +98,7 @@
 <body data-page="dispatch" data-horizon="wok:36" data-root="../../">
 <main class="wrap dispatch-page dx">
   <header class="page-head">
-    <p class="eyebrow">Dispatch #010 · <span class="living"><i></i>Living</span> · safe through <span class="stamp">wok:36</span></p>
+    <p class="eyebrow">Dispatch #010 · <span class="living"><i></i>Living</span> · safe through <span class="stamp">wok:39</span></p>
     <h1>The City of Bells</h1>
     <p class="lede">Who's who in Kharbranth, and where the book puts them: from the docks, up the switchbacks to the Conclave, and down into the rock to the Palanaeum. This page grows as Wade reads. Every line is cited.</p>
   </header>
@@ -219,6 +219,7 @@
       { t: "Joins Jasnah for lunch to ask about her Soulcaster and her faith; Shallan draws his likeness", c: "wok:29" },
       { t: "“Worth a hundred self-proclaimed experts on courtly ways,” Jasnah says; he reminds her of Dalinar", c: "wok:29", b: "said: Jasnah" },
       { t: "Has sent the city watch several pointed reprimands over the murders, but “is not a terribly powerful king”", c: "wok:36", b: "said: Jasnah" },
+      { t: "Furnishes Jasnah's quarters in the Conclave with only the basics", c: "wok:39" },
     ] },
     { id: "jasnah", at: "veil", xy: [458, 262], side: "r", tie: { t: "Takes Shallan as her ward", type: "support", c: "wok:8" }, facts: [
       { t: "Here for the Palanaeum, she trades a Soulcasting for access", c: "wok:5" },
@@ -234,6 +235,7 @@
       { t: "Spends one hour a day there on topics of her own choosing", c: "wok:33" },
       { t: "Her name and pictures spread quickly through the Conclave", c: "wok:33", b: "said: Kabsal" },
       { t: "Tells Jasnah she has no authority to kill, “not in someone else's city”; that night she swaps the Soulcasters in Jasnah's rooms", c: "wok:36" },
+      { t: "Sits in her windowless stone chamber in the Conclave drawing the alley deaths; later tries the stolen Soulcaster, unseen, deep in the shalebark maze of the palace gardens", c: "wok:39" },
     ] },
     { id: "varas", at: "palanaeum", xy: [412, 432], side: "r", tie: { t: "Shallan once drew for him", type: "support", c: "wok:29", b: "said: Taravangian" }, facts: [
       { t: "The Palanaeum's assistant chief of collections, and a distant cousin of the king", c: "wok:29", b: "said: Taravangian" },
@@ -243,6 +245,7 @@
       { t: "Of the Devotary of Insight, whose ardents tend the Palanaeum's lamps", c: "wok:33" },
       { t: "Shows her his proof of the Almighty: cymatic patterns in sand that match the plans of four cities", c: "wok:33" },
       { t: "Jasnah mocks him away, and warns Shallan he will eventually ask her to steal the Soulcaster", c: "wok:33", b: "said: Jasnah" },
+      { t: "Leaves her a basket of bread and bluebar jam with the master-servants", c: "wok:39" },
     ] },
     { id: "habsant", at: "palanaeum", xy: [462, 548], side: "r", tie: { t: "A brother ardent who, Kabsal jokes, might actually be stuffed", c: "wok:33", b: "said: Kabsal" }, facts: [] },
   ].map((p) => Object.assign(p, { e: P.entityById[p.id] })).filter((p) => p.e && P.visible(p.e.h) && placeById[p.at]);
