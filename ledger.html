@@ -19,8 +19,8 @@
   <section class="th-panel" id="p-questions" role="tabpanel" aria-labelledby="t-questions" hidden></section>
   <section class="th-panel" id="p-deep-end" role="tabpanel" aria-labelledby="t-deep-end" hidden></section>
 </main>
-<script src="data/palanaeum.js?v=partial"></script>
-<script src="assets/palanaeum.js?v=mind"></script>
+<script src="data/palanaeum.js?v=verdict"></script>
+<script src="assets/palanaeum.js?v=verdict"></script>
 <script>
 (function () {
   "use strict";
@@ -51,20 +51,24 @@
       <figcaption>Shallan, in her letter to Jasnah <a class="cite" href="journal.html#wok-7">ch 7</a></figcaption></figure>`;
   }
 
-  // ------------------------------------------------------------ predictions
+  // ------------------------------------------------------------ predictions, filtered by verdict
   const preds = D.predictions.filter((p) => P.visible(p.h)).slice().reverse();
-  document.getElementById("p-predictions").innerHTML = preds.length ? `<div class="th-preds">${preds.map((p) => {
+  const verdictOf = P.predictionStatus;
+  const VERDICTS = [["open", "Open", ""], ["called", "Called it", "#199e70"], ["partial", "Partly called", "#f0c36a"],
+    ["missed", "Missed", "#ea5f6f"], ["moot", "Moot", "#8b97a8"]];
+  const nVerdict = Object.fromEntries(VERDICTS.map(([k]) => [k, preds.filter((p) => verdictOf(p) === k).length]));
+  const predCard = (p) => {
     const conf = p.confidence.filter((c) => P.visible(c.h));
     const last = conf[conf.length - 1] || p.confidence[0];
-    const resolved = p.status !== "open" && p.rh !== null && P.visible(p.rh);
+    const v = verdictOf(p), label = (VERDICTS.find(([k]) => k === v) || [])[1];
     const fr = section(p, "For"), ag = section(p, "Against");
     const nf = P.sectionCount(fr), na = P.sectionCount(ag);
     const others = (p.sections || []).filter((s) => s !== fr && s !== ag && P.sectionCount(s));
     return `<article class="th-pred" id="${P.esc(p.id)}"${P.isNew(p.h) ? ' data-new="1"' : ""}>
       <div class="th-gauge">${P.gauge(last.p, 136)}<small>${conf.length > 1 ? `confidence ${conf.map((c) => `${c.p}%`).join(" → ")}` : "confidence when made"}
-        ${resolved ? `<br><span class="stamp ${p.status}">${p.status === "called" ? "Called it" : P.esc(p.status)}</span>` : ""}</small></div>
+        ${v !== "open" ? `<br><span class="stamp ${v}">${P.esc(label)}</span>` : ""}</small></div>
       <div>
-        <p class="th-meta"><span class="th-id">${P.esc(p.id)}</span><span>made at ${P.esc(at(p.made_at))}</span>${flags(p)}</p>
+        <p class="th-meta"><span class="th-id">${P.esc(p.id)}</span><span>made at ${P.esc(at(p.made_at))}</span>${v === "partial" ? `<span>partly called in ${P.esc(at(p.partial_at))}</span>` : v !== "open" ? `<span>${P.esc(label.toLowerCase())} in ${P.esc(at(p.resolved_at))}</span>` : ""}${flags(p)}</p>
         <blockquote class="wade">${p.claim}</blockquote>
         ${aboutChips(p)}
         ${nf + na + others.length ? `<details class="th-ev"><summary>Weigh the evidence <span class="tally">· ${nf} for · ${na} against</span></summary>
@@ -74,8 +78,30 @@
             ${others.map((s) => `<div class="th-col other"><h4>${P.esc(s.title)}</h4><div class="prose">${P.renderSections([s], { skipTitles: true })}</div></div>`).join("")}
           </div></details>` : ""}
       </div></article>`;
-  }).join("")}</div>` : `<div class="empty"><strong>No predictions on the record yet.</strong>
+  };
+  const pp = document.getElementById("p-predictions");
+  pp.innerHTML = preds.length ? `<div class="th-filter">
+      <div class="chips" role="group" aria-label="Verdict" id="p-status">
+        ${VERDICTS.filter(([k]) => k !== "moot" || nVerdict.moot).map(([k, label, c]) => `<button type="button" class="chip" data-s="${k}" aria-pressed="false"${c ? ` style="--c:${c}"` : ""}>${label}<span class="n">${nVerdict[k]}</span></button>`).join("")}
+        <button type="button" class="chip" data-s="" aria-pressed="true">All<span class="n">${preds.length}</span></button></div>
+    </div><div class="th-preds" id="p-list"></div>` : `<div class="empty"><strong>No predictions on the record yet.</strong>
       Wade just has to say “I bet…” to his ardent and it lands here with a confidence number, frozen in his own words.</div>`;
+  let verdict = "";
+  function drawPredictions() {
+    const keep = preds.filter((p) => !verdict || verdictOf(p) === verdict);
+    document.getElementById("p-list").innerHTML = keep.map(predCard).join("")
+      || `<div class="empty"><strong>Nothing here.</strong>No predictions match this filter yet.</div>`;
+    P.markNew();
+  }
+  function setVerdict(s) {
+    verdict = s;
+    pp.querySelectorAll("#p-status .chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.s === s)));
+    drawPredictions();
+  }
+  if (preds.length) {
+    pp.querySelectorAll("#p-status .chip").forEach((c) => c.addEventListener("click", () => setVerdict(c.dataset.s)));
+    drawPredictions();
+  }
 
   // ------------------------------------------------------------ questions, grouped by the chapter that raised them
   const qs = D.questions.filter((q) => P.visible(q.h));
@@ -139,7 +165,8 @@
   // ------------------------------------------------------------ tabs
   const avg = preds.length ? Math.round(preds.reduce((k, p) => { const c = p.confidence.filter((x) => P.visible(x.h)); return k + (c[c.length - 1] || p.confidence[0]).p; }, 0) / preds.length) : 0;
   const TABS = [
-    ["predictions", "Predictions", preds.length, preds.length ? `average confidence ${avg}%` : "none yet", "#5fb0ff"],
+    ["predictions", "Predictions", preds.length, preds.length ? [`average confidence ${avg}%`,
+      ...VERDICTS.filter(([k]) => k !== "open" && nVerdict[k]).map(([k, label]) => `${nVerdict[k]} ${label === "Called it" ? "called" : label.toLowerCase()}`)].join(" · ") : "none yet", "#5fb0ff"],
     ["questions", "Questions", nOpen + nPartial, `unresolved · ${nPartial} partial · ${nAnswered} answered`, "#b993ff"],
     ["deep-end", "The Deep End", un.length, "sealed forever", "#ea5f6f"],
   ];
@@ -172,6 +199,7 @@
     const q = qs.find((x) => x.id === id), p = preds.find((x) => x.id === id);
     if (!q && !p) return false;
     show(q ? "questions" : "predictions");
+    if (p && !document.getElementById(id)) setVerdict("");
     if (q && !document.getElementById(id)) {
       status = ""; topic = "";
       qp.querySelectorAll("#q-status .chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.s === "")));

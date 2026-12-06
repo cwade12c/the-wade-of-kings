@@ -173,6 +173,13 @@
     if (q.ph != null && q.ph <= h) return "partial";
     return "open";
   };
+  // A prediction's verdict at h: called, missed or moot once its resolution is read; partly called
+  // from its partial_at (a partial stays open to a later verdict, and on Wade's mind); else open.
+  const predictionStatus = (p, h = limit()) => {
+    if (["called", "missed", "moot"].includes(p.status) && p.rh != null && p.rh <= h) return p.status;
+    if (p.ph != null && p.ph <= h) return "partial";
+    return "open";
+  };
   // On Wade's mind at h: his open questions and predictions, in id order, every one alike (The
   // Unfolding's lens and Theories' "See on the map" share it). The Deep End has no "about".
   const openAt = (x, h, done) => x.h !== null && x.h <= h && !(x.status !== "open" && x[done] !== null && x[done] <= h);
@@ -999,7 +1006,7 @@
 
   window.P = {
     data: DATA, esc, units, unitById, entities, entityById, H, TYPES, FOLDERS, FOLDER_COLOR, NAV, icon,
-    friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
+    friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, predictionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, faceAt, portrait, facesOn, setFaces, facesVisit: () => facesVisit, facesSwitch, facesCredit, seg, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
     BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt, mindAt, mindMarks, mindPins, pinOf,
