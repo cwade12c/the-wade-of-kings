@@ -222,6 +222,8 @@
     {"n": "Teleb", "w": "light green", "g": "colour", "c": "wok:26", "note": "Dalinar's highofficer on duty, an Oldblood with light green eyes."},
     {"n": "Axies", "w": "deep blue", "g": "colour", "c": "wok:i5", "note": "An Aimian, with crystalline deep blue eyes and deep blue nails."},
     {"n": "Moash", "w": "dark green", "g": "colour", "c": "wok:30", "note": "A narrow-faced bridgeman, now a subsquad leader; dark green eyes and black-flecked brown hair."},
+    {"n": "Roshone", "w": "green", "g": "light", "c": "wok:37", "note": "Hearthstone's citylord; in the dark, his brilliant green eyes almost seem to glow."},
+    {"n": "Barm", "w": "brown", "g": "colour", "c": "wok:37", "note": "Roshone's chef, once Wistiow's; he barely spares Kal a brown-eyed glance."},
   ].filter((p) => seen(p.c));
 
   // ------------------------------------------------------------ hero
@@ -333,6 +335,10 @@
     {"h": "A lighteyed name", "t": "Kabsal says Shallan's name is one letter off perfect symmetry: “an ideal name for a lighteyed woman. Not too holy, but ever so close.”", "c": "wok:33", "b": "said: Kabsal"},
     {"h": "Right of responsibility", "t": "Sadeas executes Lamaril himself, saying the ultimate responsibility falls on the lighteyes. In a disaster, Kaladin says, the lighteyes are supposed to take most of the blame, and they obey old precepts like that “when it suits them.”", "c": "wok:34", "b": "said: Syl, Kaladin"},
     {"h": "Enforcement", "t": "Since the War of Loss, the devotaries teach morals but don't enforce them: “Enforcement was for the lighteyes.” In Kharbranth, the captain of the watch is cousin to a very influential lighteyes, and the watch does nothing about the murders.", "c": "wok:36"},
+    {"h": "A place at the table", "t": "Shown to a side table, Lirin sits down at Roshone's own instead, citing his second nahn and a personal invitation. Roshone clenches his teeth but does not object.", "c": "wok:37"},
+    {"h": "Essential callings", "t": "Surgeons and their apprentices, serving an essential function in towns, are afforded special protection, even from lighteyes.", "c": "wok:37"},
+    {"h": "Inheritance and marriage", "t": "Lirin says the new citylord wouldn't let a darkeyes take Laral's inheritance through marriage.", "c": "wok:37", "b": "said: Lirin"},
+    {"h": "Looking the part", "t": "Laral now wears a stylish lighteyed woman's dress, her hair dyed black to hide the blond. She looks like a lighteyes.", "c": "wok:37"},
   ].filter((f) => seen(f.c));
   document.getElementById("customs").innerHTML = CUSTOMS.map((f) => `<div class="custom"><h4>${f.h}</h4><p>${f.t} ${cite(f.c)}${basis(f.b)}</p></div>`).join("");
 
