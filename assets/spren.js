@@ -1,5 +1,7 @@
-/* The spren we've met: one registry and one small 2D light engine, shared by Dispatch #012, the
-   Codex, The Unfolding and the Journal (playbooks/spren.md). Load after palanaeum.js.
+/* The spren we've met: one registry and one small 2D light engine, for the spren pages to come
+   (playbooks/spren.md). Load after palanaeum.js. No page loads it yet. The registry (P.SPREN,
+   P.sprenAt) is the source of truth; the code-drawn vignettes are superseded by painted plates
+   (playbooks/spren.md → Where we are) and kept only until the painted folio replaces them.
 
    P.SPREN holds every specimen the page calls a spren (or wonders whether it is one), each fact
    stamped with the unit it enters the book. Nothing here is read without passing through
