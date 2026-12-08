@@ -921,5 +921,5 @@
     if (res.tier === "doubted") return `${open("doubted")}<rect width="100" height="100" rx="14" fill="#121922"/><g fill="none" stroke="#7d8899" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round">${art}${PLINTH}</g></svg>`;
     return `${open("joke")}<path d="M0 14a14 14 0 0 1 14-14h60l20 20 6 6v60a14 14 0 0 1-14 14H14A14 14 0 0 1 0 86z" fill="#1e2937"/><g fill="none" stroke="#f0c36a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${art}${CORNER}</g></svg>`;
   }
-  Object.assign(P, { SPREN, SPREN_TIERS: TIERS, sprenAt, sprenForEntity, sprenVignette, sprenStatic, sprenRecipes: Object.keys(R) });
+  Object.assign(P, { SPREN, SPREN_TIERS: TIERS, sprenAt, sprenForEntity, sprenVignette, sprenStatic, sprenRecipes: Object.keys(R), sprenGlow: glowSprite });
 })();
