@@ -199,6 +199,10 @@
       q: "“Don’t make the same mistake I did, son.”" },
     { u: "wok:37", y: 5.5, ago: "5½ yrs ago", age: "Kal, 15", ageC: "wok:37", where: "Roshone's manor, at dinner",
       q: "“I’m not an errand boy, I’m a surgeon.”" },
+    { u: "wok:41", y: 5.5, ago: "5½ yrs ago", age: "Kal, 15", ageC: "wok:37", where: "Lirin's surgery room, after the whitespine hunt",
+      q: "“Because, son. We have to be better than they are.”" },
+    { u: "wok:44", y: 5, ago: "5 yrs ago", age: "Kal, two months from leaving", ageC: "wok:44", where: "Hearthstone in the Weeping: a rooftop, then the square",
+      q: "“Your life is your own, son.”" },
   ].filter((s) => seen(s.u));
   const NOW = { u: "now", q: "“You can’t put a price on a person’s life,” Kaladin said. One of his father’s sayings.", qc: "wok:17" };
   const flashIds = new Set(SCENES.map((s) => s.u));
@@ -213,6 +217,7 @@
     { id: "boys", name: "The older boys", note: "Boys of the town, all older than Kal", c: ["wok:10", "wok:16"] },
     { id: "town", name: "Townsfolk", note: "Others of the town, all of fourth or fifth nahn", c: "wok:16" },
     { id: "fall", name: "The day Miasal fell", note: "The crowd around Kal, seven years ago", c: "wok:20" },
+    { id: "square", name: "The square in the Weeping", note: "Volunteers and names on Roshone's list, five years ago", c: "wok:44" },
   ];
   const PEOPLE = [
     { id: "lirin", g: "house", tie: { t: "His father, the town surgeon, who is training him", type: "family", c: "wok:10" }, facts: [
@@ -230,6 +235,10 @@
       { t: "Uncovers his goblet of spheres before the masked men at the door and dares them to rob him; they fade into the night", c: "wok:31" },
       { t: "Sits at Roshone’s own table by right of his second nahn and won’t eat; on the ride home he says he gave Roshone nothing and only pretended to bend", c: "wok:37" },
       { t: "Admits he took Wistiow’s spheres, believing Wistiow would have given them had he been lucid", c: "wok:37", b: "said: Lirin" },
+      { t: "Judges Rillir beyond saving and works on Roshone; his knife pauses beside Roshone’s femoral artery, then he saves him", c: "wok:41" },
+      { t: "Tells Kal he couldn’t have let Roshone bleed: “Somebody has to start”; “We have to be better than they are”", c: "wok:41", b: "said: Lirin" },
+      { t: "Spends the hoarded spheres one by one so Roshone will think he’s winning", c: "wok:44", b: "said: Hesina" },
+      { t: "Claims exemption from conscription for himself and Kal by law; when Kal volunteers, he cries, “I’ve lost both of you”", c: "wok:44" },
     ] },
     { id: "hesina", g: "house", tie: { t: "His mother", type: "family", c: "wok:10" }, facts: [
       { t: "When a wound is life-threatening, Lirin works with her as his assistant", c: "wok:10" },
@@ -241,6 +250,8 @@
       { t: "Admits she hoped Kal might marry Laral; a surgeon of the right rank could draw a poorer noble family", c: "wok:25", b: "said: Hesina" },
       { t: "Teased Kal “in her clever, witty way”", c: "wok:27" },
       { t: "Helped Lirin take Wistiow’s spheres", c: "wok:37", b: "said: Lirin" },
+      { t: "Rarely assists in surgery anymore; she fetches water for the wounded lighteyes and pulls Tien away", c: "wok:41" },
+      { t: "Sits on the roof with her sons in the rain, explains the sphere ruse, and tells Kal, “Your life is your own”; he could be an ardent or a stormwarden", c: "wok:44" },
     ] },
     { id: "tien", g: "house", tie: { t: "His younger brother, two years his junior", type: "family", c: ["wok:10", "wok:16"] }, facts: [
       { t: "At ten he looks half his age; other kids call him a runt", c: "wok:16" },
@@ -251,6 +262,9 @@
       { t: "Picks out a viewing spot for the family; Kal is furious when other boys laugh at him", c: "wok:25" },
       { t: "Learning carpentry from Ral; he can’t stand the sight of blood. He leaves a favourite rock on Kal’s chair for him", c: "wok:31" },
       { t: "At thirteen he has grown, but is still small for his age", c: "wok:37" },
+      { t: "Faints at the sight of blood; Hesina pulls him away from the surgery", c: "wok:41" },
+      { t: "Carves Kal a wooden horse in Ral’s shop and gets in trouble for it; he likes the rain, and cheers Kal up on the roof", c: "wok:44" },
+      { t: "Named on Roshone’s conscription list: thirteen, not exempt. Amaram promises to make him a runner; Kal volunteers so he won’t go alone", c: "wok:44" },
     ] },
     { id: "wistiow", g: "manor", tie: { t: "The citylord; he left spheres to pay for Kal’s surgical training", type: "support", b: "said: Lirin", c: "wok:16" }, facts: [
       { t: "“Stuffy old Wistiow,” to ten-year-old Kal", c: "wok:10" },
@@ -269,6 +283,8 @@
       { t: "Since her father died, her nurse won’t let Kal see her", c: "wok:25" },
       { t: "Now in a stylish lighteyed woman’s dress, her hair dyed black to hide the blond. In Roshone’s kitchens she tells Kal, “Do as you’re told”", c: "wok:37" },
       { t: "Lirin expects her engagement to Rillir before the year is out", c: "wok:37", b: "said: Lirin" },
+      { t: "Screams at the surgery door as Rillir is treated, until Roshone’s guards pull her away", c: "wok:41" },
+      { t: "Wears a bride’s prayer on her sleeve: she is to marry Roshone himself", c: "wok:44" },
     ] },
     { id: "roshone", g: "manor", tie: { t: "The new citylord; Kal hopes he’ll be a real lighteyed hero", c: "wok:25" }, facts: [
       { t: "Arrives unannounced with a black carriage, a dozen wagons and his own honour guard", c: "wok:25" },
@@ -276,16 +292,31 @@
       { t: "Tells Lirin, “You’re the one who let old Wistiow die,” and leaves without a speech", c: "wok:25" },
       { t: "Implies that if Lirin is too foolish to charge, he shouldn’t be paid; the next day people stop donating", c: "wok:31" },
       { t: "Offers Lirin “an…accommodation”: Roshone takes nine-tenths of the spheres, Lirin keeps the rest", c: "wok:37" },
+      { t: "Gored on a whitespine hunt he went looking for; he leaves Alds and Milp behind to rush his son home, and Lirin saves his life", c: "wok:41" },
+      { t: "Reclusive since his son died; heavier, on a wooden peg. He names Tien for conscription: “Well, now it turns against you”", c: "wok:44" },
     ] },
     { id: "rillir", g: "manor", tie: { t: "Roshone’s son and cityheir; orders Kal to fetch supper and mocks him", type: "hostile", c: "wok:37" }, facts: [
       { t: "Only two years older than Kal, though he seems a decade older; he speaks with a smooth city accent", c: "wok:37" },
       { t: "Complains about the oil lamps in the hallways and calls Laral “provincial”", c: "wok:37" },
+      { t: "Gored by a whitespine; Lirin judges him beyond saving, and he dies on the surgery table", c: "wok:41" },
     ] },
     { id: "barm", g: "manor", tie: { t: "Roshone’s chef, once Wistiow’s; he has a child’s meal brought out for Kal", type: "support", c: "wok:37" }, facts: [
       { t: "A tall, slender man with dark hair worn braided", c: "wok:37" },
     ] },
     { id: "miliv", g: "manor", tie: { t: "Kal suspects him of spreading the rumours about his family", c: "wok:25" }, facts: [
       { t: "Wistiow’s head steward, who never liked Lirin; his wife, Laral’s nurse, oversees Laral’s time", c: "wok:25" },
+    ] },
+    { id: "natir", g: "manor", tie: { t: "Roshone’s steward; receives Kal and Lirin at the mansion", type: "other", c: "wok:37" }, facts: [
+      { t: "Steward since Miliv died, brought in from Dalilak; tall, in a long black coat and bright purple cravat", c: "wok:37" },
+      { t: "Claps his slender hands to quiet the square for Roshone", c: "wok:44" },
+    ] },
+    { id: "alaxia", g: "manor", tie: { t: "Reads Roshone’s conscription list in the square", c: "wok:44" }, facts: [
+      { t: "Natir’s stern-looking wife", c: "wok:44" },
+    ] },
+    { id: "amaram", g: "manor", tie: { t: "Recruits Tien; accepts Kal as a volunteer", type: "command", c: "wok:44" }, facts: [
+      { t: "Highmarshal, in command of the princedom’s borders while the king and Sadeas are away; Roshone’s cousin", c: "wok:44" },
+      { t: "Lean and square-faced, clean-shaven, with light tan eyes, in a neatly pressed green uniform", c: "wok:44" },
+      { t: "Calls it “petty, small-town politics” but upholds Roshone’s choice; promises to keep Tien a runner for a year or two", c: "wok:44" },
     ] },
     { id: "jam", g: "boys", tie: { t: "Two years older; Kal and Tien go to see what he’s learned with the quarterstaff", type: "other", c: "wok:10" }, facts: [
       { t: "His father has started training him in the quarterstaff", c: "wok:10" },
@@ -296,6 +327,7 @@
       { t: "Says his father should have been given a Shardblade; Laral and Kal doubt it", c: "wok:16" },
       { t: "Kal draws blood from his hand, then freezes; Jost sweeps his legs", c: "wok:16" },
       { t: "Turns down Kal’s offer to worm for him in return for lessons: “You go be what you are, Kal. I’ll be what I am.”", c: "wok:16" },
+      { t: "Years later no longer Kal’s friend; the first to volunteer for Amaram’s army, over his mother’s protest", c: "wok:44" },
     ] },
     { id: "jest", g: "boys", tie: { t: "Takes the staff from Kal’s fingers after the fight", type: "hostile", c: "wok:16" }, facts: [
       { t: "Jost’s brother; Jost takes the second staff from him", c: "wok:16" },
@@ -310,6 +342,7 @@
     { id: "naget", g: "boys", tie: { t: "Tells Kal “you know things,” and asks him whether a darkeyes ever becomes a lighteyes", type: "other", c: "wok:16" }, facts: [
       { t: "Light-haired and spindly, the tallest of the boys", c: "wok:16" },
       { t: "Wants to know if it really happens, “not just in stories”", c: "wok:16" },
+      { t: "In the square with Jost five years ago; neither waves to Kaladin", c: "wok:44" },
     ] },
     { id: "khav", g: "boys", tie: { t: "Presses Kal about real darkeyes: “Like us”", type: "other", c: "wok:16" }, facts: [
       { t: "Low eyebrows and a perpetual scowl", c: "wok:16" },
@@ -326,6 +359,7 @@
     { id: "ral", g: "town", tie: { t: "Kal’s example of a son taking up his father’s trade", c: "wok:16", b: "said: Kal" }, facts: [
       { t: "Has just become the new town carpenter, as his father was", c: "wok:16", b: "said: Kal" },
       { t: "Teaches Tien carpentry", c: "wok:31" },
+      { t: "Took Tien though he didn’t need another apprentice, and is dissatisfied with his work; told Tien his carved horse should have been a chair", c: "wok:44" },
     ] },
     { id: "terith", g: "town", tie: { t: "Kal catches her gossiping about his father and gives her a sharp look", c: "wok:25" }, facts: [
       { t: "The baker’s wife: fat, with curly dark hair and brown eyes", c: "wok:25" },
@@ -342,9 +376,16 @@
     { id: "balsas", g: "town", tie: { t: "One of the masked men who come for his father’s spheres", type: "hostile", c: "wok:31" }, facts: [
       { t: "The man wearing the nice new coat", c: "wok:31" },
     ] },
+    { id: "alds", g: "town", tie: { t: "Hurt on the whitespine hunt; left behind by Roshone", c: "wok:41" }, facts: [] },
+    { id: "milp", g: "town", tie: { t: "Hurt on the whitespine hunt; left behind by Roshone", c: "wok:41" }, facts: [] },
+    { id: "waber", g: "town", tie: { t: "Gathers the town for Roshone’s meeting", c: "wok:44" }, facts: [
+      { t: "He and his boys put up a canopy in the square", c: "wok:44" },
+    ] },
+    { id: "callins", g: "town", tie: { t: "A farmer who asks Amaram what duty brings him", c: "wok:44" }, facts: [] },
     { id: "harl", g: "fall", tie: { t: "Miasal’s father; he shoves Kal aside when she dies", type: "other", c: "wok:20" }, facts: [
       { t: "Thick-shouldered; calls Kal a cremling until other men pull him back", c: "wok:20" },
       { t: "An hour later he is still wailing in the distance", c: "wok:20" },
+      { t: "Having lost his wife to the scarfever, he volunteers for Amaram’s army", c: "wok:44" },
     ] },
     { id: "miasal", g: "fall", tie: { t: "Kal stops her bleeding, but loses her", type: "support", c: "wok:20" }, facts: [
       { t: "Five years old; she falls far, breaking her leg, with a head wound", c: "wok:20" },
@@ -352,6 +393,11 @@
     ] },
     { id: "valama", g: "fall", tie: { t: "Comes back with a candle’s flame while Kal holds the artery closed", type: "support", c: "wok:20" }, facts: [] },
     { id: "alim", g: "fall", tie: { t: "Already sent to fetch Kal’s father while Kal tends Miasal", c: "wok:20" }, facts: [] },
+    { id: "abry", g: "square", tie: { t: "Volunteers for Amaram’s army after Jost", c: "wok:44" }, facts: [] },
+    { id: "agil", g: "square", tie: { t: "First on Roshone’s list: Agil, son of Marf", c: "wok:44" }, facts: [] },
+    { id: "caull", g: "square", tie: { t: "On Roshone’s list: Caull, son of Taleb", c: "wok:44" }, facts: [] },
+    { id: "habrin", g: "square", tie: { t: "On Roshone’s list: Habrin, son of Arafik", c: "wok:44" }, facts: [] },
+    { id: "jorna", g: "square", tie: { t: "On Roshone’s list: Jorna, son of Loats", c: "wok:44" }, facts: [] },
   ].map((p) => Object.assign(p, { e: P.entityById[p.id] })).filter((p) => p.e && P.visible(p.e.h));
   const KAL = { id: "kal", name: "Kal", facts: [
     { t: "Ten years old, already tall and lanky; he prefers Kal to Kaladin, which “sounded like a lighteyes’s name”", c: "wok:10" },
@@ -362,6 +408,8 @@
     { t: "Practises with a staff in secret; as a soldier he might win a Shardblade, become a lighteyes and marry Laral as her equal", c: "wok:25" },
     { t: "At fourteen and a half he is nearly as tall as his father, studying surgical folios that make the town mistrust Lirin", c: "wok:31" },
     { t: "At fifteen he has chosen to become a soldier. After the dinner at Roshone’s he decides on surgery instead, to learn to face lighteyes, and starts going by his full name, Kaladin", c: "wok:37" },
+    { t: "Helps his father save Roshone, then realises he would have let Roshone die, and that he could kill if he needed to", c: "wok:41" },
+    { t: "Hates the Weeping; Tien cheers him up on the roof. He chooses surgery, then volunteers for Amaram’s army so Tien won’t go alone, promising to bring him home in four years", c: "wok:44" },
   ] };
   const byId = Object.fromEntries(PEOPLE.map((p) => [p.id, p]));
   const shownGroups = GROUPS.filter((g) => PEOPLE.some((p) => p.g === g.id));
@@ -438,7 +486,7 @@
     for (let d = -89.75, acc = 0, prev = at(-90); d <= 270.001; d += 0.25) { const q = at(d); acc += Math.hypot(q[0] - prev[0], q[1] - prev[1]); prev = q; tab.push([acc, d]); }
     const per = tab[tab.length - 1][0];
     const angAt = (len) => { len = ((len % per) + per) % per; let lo = 0, hi = tab.length - 1; while (hi - lo > 1) { const mi = (lo + hi) >> 1; if (tab[mi][0] < len) lo = mi; else hi = mi; } return tab[hi][1]; };
-    const order = ["house", "manor", "town", "fall", "boys"].map(groupOf).filter((g) => shownGroups.includes(g));
+    const order = ["house", "manor", "town", "fall", "square", "boys"].map(groupOf).filter((g) => shownGroups.includes(g));
     const counts = order.map((g) => PEOPLE.filter((p) => p.g === g.id).length);
     const S = per / (counts.reduce((x, y) => x + y, 0) + GAP * order.length);
     let cur = -((counts[0] - 1) * S) / 2; // the first group centred at the top

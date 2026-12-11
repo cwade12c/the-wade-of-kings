@@ -237,6 +237,7 @@
       {"t": "Each of Dalinar's spanreeds carries a small infused ruby: it pulses when a message waits, and faint reddish smoke rises from it as the reed writes", "c": "wok:28"},
       {"t": "Uncovered at night, the gems on Jasnah's Soulcaster, larger than broams, blaze like torches: red, white and grey", "c": "wok:36"},
       {"t": "A single ruby broam casts a bloody light on Shallan's sketch; a small blinking ruby on her spanreed tells her a message waits", "c": "wok:39"},
+      {"t": "The stolen Soulcaster's gems bathe Shallan's face in white and red light, too bright to look at directly; each is worth ten or twenty broams", "c": "wok:42"},
     ]},
     { id: "emerald", name: "Emerald", light: "green", facts: [
       { t: "Emeralds are the most valuable, “for they could be used by Soulcasters to create food”", c: "wok:3" },
@@ -257,6 +258,7 @@
     { id: "topaz", name: "Topaz", light: "its light not yet described", facts: [
       {"t": "In Dalinar's vision, a Radiant holds a topaz entwined with a heliodor, set in a fine metal framework, each stone as big as a man's hand; she touches him and his pain is gone", "c": "wok:19"},
       {"t": "Gaz pays Lamaril a topaz mark, half what he owes in blackmail; Lamaril holds it up to the sunlight and looks through it", "c": "wok:30"},
+      {"t": "Topazes light the small sitting room of Jasnah's guest quarters in the Conclave", "c": "wok:42"},
     ]},
     { id: "heliodor", name: "Heliodor", light: seen("wok:i4") ? "pale yellow; a large one glows only gently" : "its light not yet described", facts: [
       {"t": "Entwined with a topaz in the healing Radiant's metal framework; she calls her healing Regrowth", "c": "wok:19"},
@@ -305,6 +307,8 @@
     {"t": "“Carry a sphere with you into the storm, the old saying said, and at least you’ll have light by which to see”", "c": "wok:34"},
     {"t": "A sphere left out in the storm gathers Stormlight. Teft's skymark comes out of the highstorm in Kaladin's hand dun, though it should have been fully infused", "c": "wok:35"},
     {"t": "Teft's three diamond spheres glow in his hand. Pressed into the unconscious Kaladin's, their glow fades as Stormlight rises off his skin; Teft means to trade the dun ones for spheres with Light in them", "c": "wok:38"},
+    {"t": "Shallan has to hide the stolen Soulcaster outside in a highstorm to infuse its gems", "c": "wok:42"},
+    {"t": "Spheres can't be infused during the Weeping, which has only one highstorm, in its middle. They all run out eventually: the spheres Lirin spends these days are dun", "c": "wok:44"},
   ].filter((f) => seen(f.c));
   document.getElementById("anat-facts").innerHTML = ANAT.map((f) => li(f, ART.GEMS.sapphire.glow)).join("");
   document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => {
@@ -398,6 +402,8 @@
     {"h": "A perfect copy", "t": "Shallan spends a large chunk of her money on gemstones matching Jasnah's and sets them in her father's broken Soulcaster, until the two look exactly identical.", "c": "wok:36"},
     {"h": "Soulcasting people", "t": "Jasnah turns four footpads to fire, quartz and smoke, two of them without touching them. Ardents are forbidden to use Soulcasters on people.", "c": "wok:36"},
     {"h": "Spheres or oil", "t": "Zircon spheres give the ceramics in the vestibule of Roshone's mansion a pale blue cast; the back rooms near the servant quarters burn oil lamps instead. Rillir calls oil lamps in the hallways provincial.", "c": "wok:37"},
+    {"h": "Armies on the march", "t": "Kabsal says armies subsist through Soulcasters: without them, warfare is virtually impossible, and you'd need hundreds of wagons of food every month.", "c": "wok:42", "b": "said: Kabsal"},
+    {"h": "Food in an emergency", "t": "Amaram says the gemstones the king has captured on the Plains can provide food for Alethkar in an emergency.", "c": "wok:44", "b": "said: Amaram"},
   ].filter((u) => seen(u.c));
   document.getElementById("uses").innerHTML = USES.map((u) => `<div class="use"><h3>${u.h}</h3><p>${u.t} ${cite(u.c)}</p></div>`).join("");
 
@@ -414,6 +420,8 @@
     {"t": "The Parshendi weave uncut gemstones, drilled through, into their beards; Stormlight infuses them, though they glow less brightly than cut stones would", "c": "wok:27"},
     {"t": "Dalinar wonders what will happen to the value of gemstones if the Alethi keep capturing gemhearts at this rate, and the scarcest, most desirable substance in the land becomes commonplace", "c": "wok:28"},
     {"t": "When the lanceryn died off during the scouring of Aimia, the Alethi thought they'd seen the last large gemhearts, until the chasmfiends", "c": "wok:36", "b": "said: Jasnah"},
+    {"t": "Sigzil guesses the Parshendi fight for gemhearts because they have Soulcasters too, and need the stones to make food", "c": "wok:40", "b": "said: Sigzil"},
+    {"t": "The greatshells in the sea off Marabethia have gemhearts too, not nearly as large as the chasmfiends'", "c": "wok:40", "b": "said: Sigzil"},
   ].filter((f) => seen(f.c));
   document.getElementById("strange").innerHTML = STRANGE.map((f) => li(f, "#b7b0e0")).join("");
 

@@ -184,6 +184,7 @@
     "deep dark green": { h: 140, s: 30, l: 20 }, "dark green": { h: 145, s: 34, l: 24 }, "green": { h: 120, s: 45, l: 50 },
     "yellow": { h: 50, s: 75, l: 58 }, "light grey": { h: 210, s: 8, l: 68 }, "sapphire": { h: 212, s: 90, l: 62 }, "violet": { h: 272, s: 50, l: 52 },
     "bright blue, almost white": { h: 205, s: 70, l: 84 }, "deep blue": { h: 222, s: 72, l: 38 }, "light tan": { h: 34, s: 42, l: 60 }, "light violet": { h: 272, s: 46, l: 64 }, "light green": { h: 120, s: 40, l: 62 },
+    "pale blue": { h: 206, s: 55, l: 70 },
   };
   const swatchCol = (w) => ART.hsl(T[w].h, T[w].s, Math.max(T[w].l, 45));
 
@@ -224,6 +225,11 @@
     {"n": "Moash", "w": "dark green", "g": "colour", "c": "wok:30", "note": "A narrow-faced bridgeman, now a subsquad leader; dark green eyes and black-flecked brown hair."},
     {"n": "Roshone", "w": "green", "g": "light", "c": "wok:37", "note": "Hearthstone's citylord; in the dark, his brilliant green eyes almost seem to glow."},
     {"n": "Barm", "w": "brown", "g": "colour", "c": "wok:37", "note": "Roshone's chef, once Wistiow's; he barely spares Kal a brown-eyed glance."},
+    {"n": "Rillir Roshone", "w": "blue", "g": "light", "c": "wok:41", "note": "Roshone's son, a young lighteyes; the whitespine's tusk slices open his blue eye."},
+    {"n": "Kabsal", "w": "deep blue", "g": "light", "c": "wok:42", "note": "The handsome, lighteyed ardent, regarding Shallan with deep blue eyes. Earnest eyes."},
+    {"n": "Hashal", "w": "pale blue", "g": "light", "c": "wok:43", "note": "Bridge Four's new captain's wife, who speaks for him; her eyes a pale blue."},
+    {"n": "Amaram", "w": "light tan", "g": "light", "c": "wok:44", "note": "Highmarshal, Roshone's cousin; a lean man with light tan eyes."},
+    {"n": "Lirin", "w": "dark brown", "g": "dark", "c": "wok:44", "note": "Kaladin's father, a surgeon of the second nahn; Amaram calls him \u201cdarkborn.\u201d"},
   ].filter((p) => seen(p.c));
 
   // ------------------------------------------------------------ hero
@@ -339,6 +345,13 @@
     {"h": "Essential callings", "t": "Surgeons and their apprentices, serving an essential function in towns, are afforded special protection, even from lighteyes.", "c": "wok:37"},
     {"h": "Inheritance and marriage", "t": "Lirin says the new citylord wouldn't let a darkeyes take Laral's inheritance through marriage.", "c": "wok:37", "b": "said: Lirin"},
     {"h": "Looking the part", "t": "Laral now wears a stylish lighteyed woman's dress, her hair dyed black to hide the blond. She looks like a lighteyes.", "c": "wok:37"},
+    {"h": "A brightlord without the eyes", "t": "Sigzil says that in other kingdoms other things make a man high-born. The bridgemen think Kaladin is a lighteyes raised abroad, for the way he leads.", "c": "wok:40", "b": "said: Sigzil"},
+    {"h": "Near-darkeyed", "t": "Hashal calls the last captain, Lamaril, \u201csome near-darkeyed mongrel\u201d, unlike her husband.", "c": "wok:43", "b": "said: Hashal"},
+    {"h": "Conscription", "t": "The citylord chooses which men to send to the army. Lirin and Kaladin, of the second nahn and serving an essential function, are exempt by law; Tien, a carpenter's third apprentice, is not.", "c": "wok:44"},
+    {"h": "Young recruits", "t": "In the cities, youths as young as eight and nine are accepted into the military. Lirin answers that those are lighteyed sons, trained as officers and not sent into battle.", "c": "wok:44"},
+    {"h": "Rising a nahn", "t": "Amaram tells the recruits that distinguishing themselves and rising to high rank could mean an increase of one nahn for them and their children.", "c": "wok:44", "b": "said: Amaram"},
+    {"h": "Marriage", "t": "Lighteyes marry much younger women all the time, Hesina says; their marriages are often about securing house loyalty.", "c": "wok:44", "b": "said: Hesina"},
+    {"h": "Mixed blood", "t": "Some would find Laral's dark hair sprinkled with foreigner blond unappealing, for its indication of mixed blood.", "c": "wok:44"},
   ].filter((f) => seen(f.c));
   document.getElementById("customs").innerHTML = CUSTOMS.map((f) => `<div class="custom"><h4>${f.h}</h4><p>${f.t} ${cite(f.c)}${basis(f.b)}</p></div>`).join("");
 
