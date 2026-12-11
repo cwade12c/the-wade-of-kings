@@ -50,9 +50,9 @@
    whichever chapter is on screen. */
 (function () {
   "use strict";
-  const LABEL_PX = 12.5;      // on-screen name size
+  const TEASER_PX = 12.5;      // on-screen name size
   const SUB_PX = 10.5;        // on-screen size of a tie's label under a name, in focus
-  const TERR_PX = 9.5;        // on-screen size of a territory's name
+  const TERR_PX = 13;        // on-screen size of a territory's name
   const AREA = 760000;        // layout room, the density that reads well on a desktop
   const SHAPES = { tall: 0.6, wide: 1.9 };   // the page's two map shapes (tools/layout/layout.mjs draws the same)
   const BOOST_AT = 0.9;       // zoomed out past this, spheres and lines stop shrinking…
@@ -106,6 +106,7 @@
   P.web = function (el, opts = {}) {
     const lim = opts.limit ?? P.limit();
     const page = opts.view !== undefined;   // the Unfolding page; the teaser stays as it was
+    const LABEL_PX = page ? 15 : TEASER_PX;
     const faint = (r) => !!(P.BASES[r.basis] || {}).faint;
     const g = P.webLayout.graph(P.data, lim, { implied: !!opts.implied, faint, layerOf: P.layerOf, mentionsAt: P.mentionsAt });
     const { nodes, byId, rels } = g;
@@ -165,12 +166,62 @@
     const ahead = src && src.horizon === lim ? src[shape] : null;
     const aspect = ahead ? ahead.aspect : page ? SHAPES[shape] : Math.max(0.6, Math.min(1.9, (box0.width || 1000) / (box0.height || 680)));
     const W = Math.sqrt(AREA * aspect), HGT = Math.sqrt(AREA / aspect);
+    // Redistribute the crowded middle of each axis into the empty margins. Blend the
+    // existing coordinate with its percentile, then round the corners of the chart.
+    // Only the current reader's map contributes. Do this once per spacing, never per
+    // chapter or lens, so a recognisable location stays put while reading or filtering.
+    function project(pos, spacious) {
+      if (!page || !nodes.length) return pos;
+      const points = nodes.map(n => ({
+        id: n.id, at: pos.get(n.id), r: BOOST_MAX * Math.max(n.rE, n.rMax) + (spacious ? 7 : 1),
+      }));
+      if (spacious) {
+        const span = Math.sqrt(Math.max(12, points.length) * 4800);
+        for (const [axis, key] of ["x", "y"].entries()) {
+          const line = points.slice().sort((a,b) => a.at[axis] - b.at[axis]);
+          const lo = line[0].at[axis], range = line[line.length - 1].at[axis] - lo || 1;
+          line.forEach((d,i) => {
+            d[key] = .38 * (d.at[axis] - lo) / range + .62 * (i + .5) / line.length - .5;
+          });
+        }
+        const ratio = shape === "wide" ? 2.12 : .7;
+        for (const d of points) {
+          const { x, y } = d;
+          d.x = W / 2 + span * Math.sqrt(ratio) * x * Math.sqrt(1 - 1.65 * y * y);
+          d.y = HGT / 2 + span / Math.sqrt(ratio) * y * Math.sqrt(1 - 1.65 * x * x);
+        }
+      } else points.forEach(d => { [d.x,d.y] = d.at; });
+
+      // Insert large disks first into a spatial hash. Move only a colliding disk.
+      // A deterministic spiral always reaches free space, including on a rounded map.
+      const cells = new Map(), out = new Map(), step = 2 * Math.max(...points.map(d => d.r));
+      points.sort((a,b) => b.r - a.r);
+      for (const d of points) {
+        for (let i = 0; ; i++) {
+          const dr = 3 * Math.sqrt(i), a = i * 2.399963;
+          const x = d.x + dr * Math.cos(a), y = d.y + dr * Math.sin(a);
+          const ix = Math.floor(x / step), iy = Math.floor(y / step);
+          let hit = false;
+          for (let j = ix-1; j <= ix+1 && !hit; j++) for (let k = iy-1; k <= iy+1 && !hit; k++) {
+            const q = cells.get(j * 65536 + k);
+            if (q) hit = q.some(p => (p.x-x)**2 + (p.y-y)**2 < (p.r+d.r)**2);
+          }
+          if (hit) continue;
+          const key = ix * 65536 + iy;
+          if (!cells.has(key)) cells.set(key, []);
+          cells.get(key).push({ x, y, r: d.r });
+          out.set(d.id, [x,y]);
+          break;
+        }
+      }
+      return out;
+    }
     const layouts = {};
     function layout(name) {   // read from the drawn-ahead map, else worked out the first time it's needed
       if (layouts[name]) return layouts[name];
       const pos = ahead && ahead[name];
       layouts[name] = pos && nodes.every((n) => pos[n.id]) ? new Map(nodes.map((n) => [n.id, pos[n.id]])) : P.webLayout.map(name, g, W, HGT);
-      return layouts[name];
+      return layouts[name] = project(layouts[name], name === "spacious");
     }
     const layoutName = () => (page && state.spacing[state.view] === "spacious" ? "spacious" : "compact");
     let current = layoutName();
@@ -235,7 +286,7 @@
       if (sprites.size > 900) sprites.clear();
       const lit = look === "lit" || look === "lit-sel";
       const sel = look.endsWith("-sel");
-      const pad = Math.ceil((lit ? 14 : 4) * u) + 2, half = rb + pad, size = half * 2;
+      const pad = Math.ceil((lit ? 14 : 4) * u) + (page ? 8 : 2), half = rb + pad, size = half * 2;
       const c = document.createElement("canvas");
       c.width = c.height = Math.ceil(size * dpr);
       const x = c.getContext("2d");
@@ -250,8 +301,19 @@
       };
       // the body: a radial light from the upper left, as the SVG gradients drew it
       const gr = x.createRadialGradient(-0.3 * R, -0.4 * R, 0, -0.3 * R, -0.4 * R, R);
-      if (lit) { gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.45, "#d8ecff"); gr.addColorStop(1, "#6f8fb3"); }
-      else { gr.addColorStop(0, "#3a4a5e"); gr.addColorStop(1, "#18212c"); }
+      if (lit) {
+        gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.45, "#d8ecff");
+        if (!page) gr.addColorStop(1, "#6f8fb3");
+      } else if (!page) { gr.addColorStop(0, "#3a4a5e"); gr.addColorStop(1, "#18212c"); }
+      if (page) {
+        if (lit) {
+          gr.addColorStop(.58, "#9feaff"); gr.addColorStop(.93, "#3e8dce"); gr.addColorStop(1, "#195793");
+        } else {
+          gr.addColorStop(0, square ? "#eac789" : "#c9e3f1");
+          gr.addColorStop(.46, square ? "#956f41" : "#5d8ca7");
+          gr.addColorStop(1, square ? "#382c22" : "#102942");
+        }
+      }
       shape();
       x.fillStyle = gr;
       if (lit) {   // a viewpoint's glow, blurred once here and never per frame
@@ -266,6 +328,19 @@
       x.strokeStyle = sel ? "#fff" : lit ? "#d8ecff" : square ? "#c9a46a" : "#ece4d2";
       x.globalAlpha = lit ? 1 : 0.8;
       x.stroke();
+      if (page && (lit || sel)) {
+        x.globalAlpha = .9; x.lineWidth = .85; x.strokeStyle = "#ffe1a6";
+        x.beginPath(); x.arc(0,0,R + 3,0,Math.PI*2); x.stroke();
+        if (R >= 6) {
+          x.globalAlpha = .55; x.setLineDash([1,2.6]);
+          x.beginPath(); x.arc(0,0,R+6,0,Math.PI*2); x.stroke();
+          x.fillStyle = "#ffe1a6"; x.globalAlpha = 1;
+          for (let j=0;j<4;j++) {
+            x.rotate(Math.PI/2); x.beginPath();
+            x.moveTo(R+1,0); x.lineTo(R+4,1.6); x.lineTo(R+8,0); x.lineTo(R+4,-1.6); x.fill();
+          }
+        }
+      }
       s = { c, half };
       sprites.set(key, s);
       return s;
@@ -304,20 +379,21 @@
           const q = (dC - (dC >= 0 ? 1 : -1) * R) / (2 * Math.max(0.15, f) * (1 - Math.min(0.85, f)));
           qx = mx - uy * q; qy = my + ux * q;
         }
-        const sr = s.r * (s.half ? 0.5 : 1) * S + 2, tr = t.r * (t.half ? 0.5 : 1) * S + 2;
+        const sr = s.r * ringScale(s) * S + 2, tr = t.r * ringScale(t) * S + 2;
         const sd = Math.hypot(qx - s.x, qy - s.y) || 1, td = Math.hypot(qx - t.x, qy - t.y) || 1;
         return [s.x + ((qx - s.x) / sd) * sr, s.y + ((qy - s.y) / sd) * sr, qx, qy, t.x + ((qx - t.x) / td) * tr, t.y + ((qy - t.y) / td) * tr];
       }
       const dx = t.x - s.x, dy = t.y - s.y, dist = Math.hypot(dx, dy) || 1;
       const ux = dx / dist, uy = dy / dist;
       let off = (l.idx - (l.total - 1) / 2) * 20 * S;
+      if (page && !off && !l.chord && !state.path) off = Math.min(dist * .105, 55 * S);
       if (s.id > t.id) off = -off; // offsets relative to the pair's canonical direction
       if (l.chord) {   // a chord in Everything keeps its own curve, but bends off the picked sphere it would cross
         const c = l.chord, R = c.r * S + 8 * S, mx = (s.x + t.x) / 2, my = (s.y + t.y) / 2;
         const along = (c.x - s.x) * ux + (c.y - s.y) * uy, dC = (c.x - mx) * -uy + (c.y - my) * ux;
         if (along > 0 && along < dist && Math.abs(off / 2 - dC) < R) off = 2 * (dC - (dC >= 0 ? 1 : -1) * R);
       }
-      const sr = s.r * (s.half ? 0.5 : 1), tr = t.r * (t.half ? 0.5 : 1);
+      const sr = s.r * ringScale(s), tr = t.r * ringScale(t);
       const sx = s.x + ux * (sr * S + 2), sy = s.y + uy * (sr * S + 2);
       const end = (l.type === "family" || l.type === "other" ? 2 : 7) * S;
       const tx = t.x - ux * (tr * S + end), ty = t.y - uy * (tr * S + end);
@@ -394,6 +470,7 @@
     }
 
     const major = (n) => P.isPov(n.id, lim) || n.degree >= 3;
+    const displayFont = '400 19px "Fell", Georgia, serif';
     const named = opts.labels !== "none";
     const plain = (n) => n.e.name.replace(/^The /, "");
     let namesReady = !document.fonts;   // names are drawn once the web font is in
@@ -402,6 +479,10 @@
       ctx.save();
       ctx.font = font(LABEL_PX);
       nodes.forEach((n) => { n.tw = ctx.measureText(plain(n)).width; });
+      if (page) {
+        ctx.font = displayFont;
+        nodes.forEach((n) => { n.displayW = ctx.measureText(plain(n)).width + 2; });
+      }
       ctx.restore();
     }
     measure();
@@ -566,7 +647,8 @@
 
     // ------------------------------------------------------------ name placement
     let T = d3.zoomIdentity, userMoved = false;
-    const pad = { top: 24, right: 24, bottom: 24, left: 24, ...(opts.pad || {}) };
+    const margins = () => typeof opts.pad === "function" ? opts.pad() : opts.pad;
+    const pad = { top: 24, right: 24, bottom: 24, left: 24, ...margins() };
     let curH = lim, pinned = new Set(), drawn = new Set(nodes.map((n) => n.id));
     let soft = new Set();     // Ripples' second ring: named before anyone else, where there's room
     const subs = new Map();   // in focus: id -> [text, colour] for the tie under a name
@@ -605,8 +687,9 @@
     // tonight's viewpoints, then other viewpoints, then the best-tied. The Cast: whoever is picked
     // and their ring, then viewpoints, then whoever is on the page in the chapter shown, then score.
     const nowPov = () => new Set((P.units[curH] || { pov: [] }).pov);
-    const rankEvery = (n, now) => (pinned.has(n.id) ? 1e6 : 0) + (now.has(n.id) ? 1e5 : 0) + (P.isPov(n.id, curH) ? 1e4 : 0) + n.degree;
-    const rankCast = (n) => (pinned.has(n.id) ? 1e6 : 0) + (soft.has(n.id) ? 5e5 : 0) + (P.isPov(n.id, curH) ? 1e5 : 0) + (P.onPage(n.e, curH) ? 1e4 : 0) - (n.srank ?? 9999);
+    const fixedName = n => pinned.has(n.id) && (!page || focus || treeLaid() || state.path || state.pair);
+    const rankEvery = (n, now) => (fixedName(n) ? 1e6 : 0) + (now.has(n.id) ? 1e5 : 0) + (P.isPov(n.id, curH) ? 1e4 : 0) + n.degree;
+    const rankCast = (n) => (fixedName(n) ? 1e6 : 0) + (soft.has(n.id) ? 5e5 : 0) + (P.isPov(n.id, curH) ? 1e5 : 0) + (P.onPage(n.e, curH) ? 1e4 : 0) - (n.srank ?? 9999);
     const boxHits = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
     const circleHits = (b, cx, cy, r) => {
       const dx = cx - Math.max(b[0], Math.min(cx, b[2])), dy = cy - Math.max(b[1], Math.min(cy, b[3]));
@@ -644,7 +727,8 @@
     // Map-style names: a budget that grows with the zoom, filled in priority order
     function budget(cw, ch) {
       const kFit = fitTransform(true).k;
-      return Math.max(8, Math.round(((cw * ch) / 17000) * Math.pow(T.k / kFit, 2)));
+      const scale = Math.max(1, T.k / kFit);
+      return Math.max(6, Math.round((cw * ch / 47500) * Math.min(2.4, Math.pow(scale, .95))));
     }
     // the page's own buttons and readout, as boxes in the map's screen space: names keep off them
     // (ring: also what a phone's ring keeps off, the band above the tabs' foot and the card)
@@ -671,17 +755,14 @@
       const shownN = nodes.filter((n) => n.h <= curH && drawn.has(n.id));
       const spheres = grid();
       shownN.forEach((n) => {
-        const cx = T.applyX(n.x), cy = T.applyY(n.y), cr = n.r * S * k + 3;
+        const cx = T.applyX(n.x), cy = T.applyY(n.y), cr = n.r * S * k * ringScale(n) + 3;
         spheres.add({ cx, cy, cr, n }, [cx - cr, cy - cr, cx + cr, cy + cr]);
       });
-      const gap = 4, placed = boxes();
-      avoidBoxes().forEach((b) => placed.add(b));
-      // a ring laid out anew on a phone keeps its names off the band above the tabs and the card;
-      // a ring that fits keeps today's places, but no forced name of it lands there (R.4)
-      const ringOff = focus && cw < 560 ? avoidBoxes(true) : [];
-      if (focus && (cast() || phoneRinged)) ringOff.forEach((b) => placed.add(b));
-      // (a ring that fits only keeps off the band, the first of them: under the card it's as today)
-      const anew = focus && (cast() || phoneRinged), keepOff = anew ? ringOff.concat(avoidBoxes()) : ringOff.slice(0, 1);
+      const gap = page ? 8 : 4, placed = boxes(), controls = avoidBoxes();
+      controls.forEach((b) => placed.add(b));
+      const ringOff = focus && cw <= 760 ? avoidBoxes(true) : [];
+      ringOff.forEach(b => placed.add(b));
+      const keepOff = ringOff.concat(controls);
       const offLimits = (c, w, hh) => c.x0 < 2 || c.x0 + w > cw - 2 || keepOff.some((b) => c.x0 < b[2] && b[0] < c.x0 + w && c.y0 < b[3] && b[1] < c.y0 + hh);
       const sphereCost = (b, self) => {
         let hits = 0;
@@ -694,13 +775,25 @@
         return pov ? Infinity : hits;
       };
       placePathLabels(placed);
-      placeTerrNames(placed, spheres, cw);
       nodes.forEach((n) => { n.lab = null; });
       const now = nowPov();
       const castNow = cast();
       const lit = lightSet();   // under a lens, the budget fills from lit names only
-      const order = castNow ? shownN.slice().sort((a, b) => rankCast(b) - rankCast(a)) : shownN.slice().sort((a, b) => rankEvery(b, now) - rankEvery(a, now));
-      const B = castNow ? budget(cw, ch) : Infinity;
+      // Sort only the visible candidates. While focused the ring is the only
+      // layer with lettering. The rest of the sky remains available to pick.
+      const order = page ? shownN.filter(n => {
+        if (focus && !pinned.has(n.id) && !soft.has(n.id)) return false;
+        return T.applyX(n.x) >= 0 && T.applyX(n.x) <= cw && T.applyY(n.y) >= 0 && T.applyY(n.y) <= ch;
+      }) : shownN.slice();
+      for (const n of order) {
+        n.priority = (castNow ? rankCast(n) : rankEvery(n, now)) +
+          (page && now.has(n.id) ? 2e5 : 0) + (state.selected === n ? 4e6 : 0) +
+          (page && focus && n.alpha === 1 ? 2e6 : 0);
+      }
+      order.sort((a,b) => b.priority - a.priority);
+      const B = page && !focus ? Math.max(lit ? 12 : 0, budget(cw, ch)) : Infinity;
+      const capacity = ch < 340 ? 6 : cw < 600 ? (soft.size ? 9 : 13) : cw < 1040 ? 19 : 31;
+      const ringBudget = focus && page ? Math.round(capacity * Math.max(1, T.k)) : Infinity;
       let count = 0;
       // a family tree (F.2): each member's name centred under its sphere, always; nobody else's
       // name lands on the tree's box
@@ -708,40 +801,42 @@
       const tbox = tl ? (({ cx, cy, res }) => [T.applyX(cx - res.w / 2), T.applyY(cy - res.h / 2), T.applyX(cx + res.w / 2), T.applyY(cy + res.h / 2)])(tree.a) : null;
       let tboxIn = false;
       for (const n of order) {
+        if (count >= ringBudget) break;
         const tm = !!tl && tl.has(n.id);
         if (tbox && !tm && !tboxIn) { placed.add(tbox); tboxIn = true; }
-        const forced = pinned.has(n.id) || tm;
+        const forced = fixedName(n) || tm;
         if (ringFirst && !forced && !soft.has(n.id)) { placeMore = true; break; }
         if (!forced && !soft.has(n.id) && count >= B) break;
         if (lit && !forced && !lit.has(n.id)) continue;
         // the territory carries the group's name (not while it's picked, or one of an open pair)
-        if (castNow && terrOf.has(n.id) && !tl && state.selected !== n && !(state.pair && (state.pair.a === n.id || state.pair.b === n.id))) continue;
+        if (castNow && !focus && terrOf.has(n.id) && !tl && state.selected !== n && !(state.pair && (state.pair.a === n.id || state.pair.b === n.id))) continue;
         const want = forced || castNow || (opts.labels === "pov" ? P.isPov(n.id, curH) : opts.labels === "major" ? major(n) : true);
         if (!want) continue;
-        const sx = T.applyX(n.x), sy = T.applyY(n.y), r = n.r * S * k;
-        const full = subs.get(n.id);
+        const sx = T.applyX(n.x), sy = T.applyY(n.y), r = n.r * S * k * ringScale(n) + (page && n.lit ? 4 : 0);
+        const full = page && (pinned.size > (cw < 700 ? 5 : 13) || soft.size) && !meets(focus) ? null : subs.get(n.id);
         const important = forced || now.has(n.id) || P.isPov(n.id, curH) || n.degree >= 4;
         // the spots around the sphere for a box w × hh, in preference order
         const spots = (st, only) => {
-          const w = Math.max(n.tw || n.e.name.length * LABEL_PX * 0.55, st ? st[0].length * SUB_PX * (castNow ? 0.6 : 0.52) : 0);
-          const hh = LABEL_PX * 1.15 + (st ? SUB_PX * 1.3 : 0);
-          const mid = sy - LABEL_PX * 0.575;   // the name's line sits level with the sphere
-          const d = r * 0.72;   // the diagonal spots tuck in at the sphere's shoulders
+          const w = Math.max((page && n.lit && !focus && !tl ? n.displayW : n.tw) || n.e.name.length * LABEL_PX * 0.55, st ? st[0].length * SUB_PX * (castNow ? 0.6 : 0.52) : 0);
+          const hh = (page && n.lit && !focus && !tl ? 21 : LABEL_PX) * 1.15 + (st ? SUB_PX * 1.3 : 0);
+          const mid = sy - (page && n.lit && !focus && !tl ? 21 : LABEL_PX) * 0.575;   // the name's line sits level with the sphere
+          const d = r * 0.72 + (page ? 5 : 0);   // the diagonal spots tuck in at the sphere's shoulders
           const cands = {
             r: { k: "r", x0: sx + r + gap, y0: mid },
             l: { k: "l", x0: sx - r - gap - w, y0: mid },
-            b: { k: "b", x0: sx - w / 2, y0: sy + r + 1 },
-            t: { k: "t", x0: sx - w / 2, y0: sy - r - 1 - hh },
+            b: { k: "b", x0: sx - w / 2, y0: sy + r + (page ? 7 : 1) },
+            t: { k: "t", x0: sx - w / 2, y0: sy - r - (page ? 7 : 1) - hh },
             tr: { k: "tr", x0: sx + d + 1, y0: sy - d - hh + 2 },
             tl: { k: "tl", x0: sx - d - 1 - w, y0: sy - d - hh + 2 },
             br: { k: "br", x0: sx + d + 1, y0: sy + d - 2 },
             bl: { k: "bl", x0: sx - d - 1 - w, y0: sy + d - 2 },
           };
           const base = n.flip ? ["l", "r", "tl", "tr", "b", "t", "bl", "br"] : ["r", "l", "tr", "tl", "b", "t", "br", "bl"];
-          const ord = n.pref ? [n.pref, ...base.filter((x) => x !== n.pref)] : base;
+          const pref = n.pref || (page && n.lit ? "b" : null);
+          const ord = pref ? [pref, ...base.filter((x) => x !== pref)] : base;
           // in The Cast (and a phone's crowded ring) a ring name may also stand a little further
           // out, its own side first; on a phone, so may one more step's
-          if ((castNow || phoneRinged) && (forced || (soft.has(n.id) && cw < 560))) {
+          if ((castNow || focus) && (forced || (soft.has(n.id) && cw < 560))) {
             const far = { r: [16, 0], l: [-16, 0], t: [0, -14], b: [0, 14] };
             const sides = n.pref && far[n.pref] ? [n.pref, ...Object.keys(far).filter((x) => x !== n.pref)] : Object.keys(far);
             sides.forEach((x) => { cands[`${x}2`] = { k: x, x0: cands[x].x0 + far[x][0], y0: cands[x].y0 + far[x][1] }; ord.push(`${x}2`); });
@@ -750,28 +845,34 @@
           const cost = (c) => {
             const b = [c.x0 - 1, c.y0, c.x0 + w + 1, c.y0 + hh];
             if (b[0] < 2 || b[2] > cw - 2 || placed.hits(b)) return Infinity;
-            if ((castNow || phoneRinged) && (b[1] < 2 || b[3] > ch - 2)) return Infinity;
+            if (page && (b[1] < 2 || b[3] > ch - 2)) return Infinity;
             return sphereCost(b, n);
           };
           if (only) ord.splice(0, ord.length, ...ord.filter((o) => only.includes(o)));
-          const costs = ord.map((o) => cost(cands[o]));
-          const best = Math.min(...costs);
+          let best = Infinity, at = null;
+          for (const o of ord) {
+            const v = cost(cands[o]);
+            if (v < best) { best = v; at = cands[o]; }
+            if (best === 0) break;
+          }
           // a clear spot if there is one; important names may sit over a sphere or two
-          const pick = best === 0 || (important && best <= 2) ? cands[ord[costs.indexOf(best)]] : null;
+          const pick = best === 0 || (important && best <= (page ? (n.lit && !focus ? 5 : focus ? 0 : 1) : 2)) ? at : null;
           return { pick, w, hh, st, cands, ord };
         };
-        // A ring name must show, and in The Cast it points outward: on its own side with its tie
-        // beneath, else on its own side without the tie (the card lists it), else anywhere with
-        // the tie, else anywhere without; failing all that, the bare name takes the spot that's
-        // least in the way: on screen first, then over the fewest names, then spheres. Everything
-        // keeps its first choice, except in a phone's crowded ring (R.4), whose names are placed
-        // as The Cast's are.
-        const ringLike = castNow || phoneRinged;
+        // Prefer the outer edge and a second line for a tie. Drop that
+        // line before the name, and keep the selected name visible.
+        const ringLike = castNow || focus;
         const own = ringLike && forced && n.pref ? [n.pref, `${n.pref}2`] : null;
         let s = tm ? spots(null, ["b"]) : own ? spots(full, own) : spots(full);
         if (tm && !s.pick) s.pick = s.cands.b;
         if (own && !s.pick && full) s = spots(null, own);
         if (own && !s.pick) s = spots(full);
+        // Crowded rings must never stamp one name on another. Keep the sphere
+        // and its whole record accessible even when there isn't space for the ink.
+        if (page && forced && !s.pick && !tm) {
+          if (full) s = spots(null);
+          if (!s.pick && state.selected !== n && !state.path) continue;
+        }
         if (!s.pick && forced && ringLike) {
           const bare = full ? spots(null) : null;
           if (bare) s = bare;
@@ -795,10 +896,12 @@
         const a = /r$/.test(pick.k) ? "start" : /l$/.test(pick.k) ? "end" : "middle";
         const xs = a === "start" ? pick.x0 : a === "end" ? pick.x0 + w : pick.x0 + w / 2;
         // kept as offsets from the sphere on screen, so the name rides along while the map moves
-        n.lab = { a, dx: xs - sx, dy: pick.y0 + LABEL_PX * 0.86 - sy, st: s.st, box: [pick.x0 - sx, pick.y0 - sy, w, hh] };
-        placed.add([pick.x0 - 2, pick.y0, pick.x0 + w + 2, pick.y0 + hh]);
+        n.lab = { a, dx: xs - sx, dy: pick.y0 + (page && n.lit && !focus && !tl ? 17 : LABEL_PX * 0.86) - sy, st: s.st, box: [pick.x0 - sx, pick.y0 - sy, w, hh] };
+        const air = !page ? 0 : focus ? 8 : tl || state.path ? 3 : cw < 600 ? 10 : 15;
+        placed.add([pick.x0 - 2 - air, pick.y0 - air, pick.x0 + w + 2 + air, pick.y0 + hh + air]);
         count += 1;
       }
+      if (!focus && !state.path) placeTerrNames(placed, spheres, cw); else terrs.forEach(t => t.lab = null);
       nodes.forEach((n) => {
         if (n.lab) { n.shownLab = n.lab; n.la.set(1); } else n.la.set(0);
       });
@@ -815,7 +918,7 @@
     function placeTerrNames(placed, spheres, cw) {
       if (!page) return;
       const hh = TERR_PX * 1.25;
-      const order = terrs.filter((t) => t.path).sort((a, b) => (a.area || 0) - (b.area || 0));
+      const order = terrs.filter((t) => t.path && t.op.to > .3).sort((a, b) => (a.area || 0) - (b.area || 0));
       terrs.forEach((t) => { t.lab = null; });
       for (const t of order) {
         const sp = t.pts.map(([x, y]) => [T.applyX(x), T.applyY(y)]);
@@ -832,7 +935,7 @@
           ];
           for (const [bx, by] of cands) {
             const b = [bx, by, bx + w, by + hh];
-            if (b[0] < 2 || b[2] > cw - 2 || placed.hits(b)) continue;
+            if (b[0] < 2 || b[2] > cw - 2 || b[1] < 2 || b[3] > stageSize()[1] - 2 || placed.hits(b)) continue;
             if (!spheres.near(b, (s) => circleHits(b, s.cx, s.cy, s.cr))) { pick = b; break; }
           }
         }
@@ -859,10 +962,14 @@
     // { base: true } fits the resting map, ignoring a focus ring.
     function fitTransform(base) {
       const [cw, ch] = stageSize();
-      const ns = page ? nodes.filter((n) => inView(n)) : nodes;
+      const ns = page ? nodes.filter(n => n.h <= state.h && drawn.has(n.id)) : nodes;
       if (!ns.length) return d3.zoomIdentity;
-      const xs = ns.map((n) => (base ? n.bx : n.x)), ys = ns.map((n) => (base ? n.by : n.y));
-      const x0 = Math.min(...xs) - 30, x1 = Math.max(...xs) + 30, y0 = Math.min(...ys) - 22, y1 = Math.max(...ys) + 22;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const n of ns) {
+        const x = base ? n.bx : n.x, y = base ? n.by : n.y;
+        x0 = Math.min(x0, x - 30); x1 = Math.max(x1, x + 30);
+        y0 = Math.min(y0, y - 22); y1 = Math.max(y1, y + 22);
+      }
       const k = Math.min((cw - pad.left - pad.right) / (x1 - x0), (ch - pad.top - pad.bottom) / (y1 - y0), 2.2);
       const tx = pad.left + (cw - pad.left - pad.right - (x1 - x0) * k) / 2 - x0 * k;
       const ty = pad.top + (ch - pad.top - pad.bottom - (y1 - y0) * k) / 2 - y0 * k;
@@ -873,10 +980,11 @@
     function fitNodes(ns) {
       const [cw, ch] = stageSize(), fb = box();
       const L = Math.max(pad.left, fb.x), Tp = Math.max(pad.top, fb.y);
-      const R = Math.min(cw - pad.right, fb.x + fb.w) - 60, Bt = Math.min(ch - pad.bottom, fb.y + fb.h);
+      const R = Math.min(cw - pad.right, fb.x + fb.w) - (cw < 600 ? 16 : 60);
+      const Bt = Math.min(ch - pad.bottom, fb.y + fb.h - (state.path ? 28 : 0));
       const xs = ns.map((n) => n.bx), ys = ns.map((n) => n.by);
       const x0 = Math.min(...xs) - 24, x1 = Math.max(...xs) + 24, y0 = Math.min(...ys) - 22, y1 = Math.max(...ys) + 36;
-      const k = Math.max(0.25, Math.min((R - L) / (x1 - x0), (Bt - Tp) / (y1 - y0), 1.8));
+      const k = Math.max(0.05, Math.min((R - L) / (x1 - x0), (Bt - Tp) / (y1 - y0), 1.8));
       return d3.zoomIdentity.translate(L + (R - L - (x1 - x0) * k) / 2 - x0 * k, Tp + (Bt - Tp - (y1 - y0) * k) / 2 - y0 * k).scale(k);
     }
     function fitLit(ms) {
@@ -890,14 +998,15 @@
     const sel$ = d3.select(canvas);
     let zoom = null;
     if (opts.zoom) {
-      zoom = d3.zoom().scaleExtent([0.25, 6]).on("zoom", (ev) => {
+      zoom = d3.zoom().extent(() => [[0, 0], stageSize()]).scaleExtent([page ? 0.05 : 0.25, 6]).on("zoom", (ev) => {
         applyZoom(ev.transform, true);
-        if (ev.sourceEvent) { userMoved = true; hideTip(); }
+        if (ev.sourceEvent) { sel$.interrupt("cam"); userMoved = true; hideTip(); }
       }).on("end", () => layoutLabels());
       sel$.call(zoom).on("dblclick.zoom", null);
     }
     function setT(t, ms = 0) {
       if (zoom) {
+        sel$.interrupt("cam");
         const sel = ms && !P.reducedMotion ? sel$.transition("cam").duration(ms).ease(d3.easeCubicInOut) : sel$;
         sel.call(zoom.transform, t);
       } else applyZoom(t);
@@ -905,9 +1014,9 @@
     // On a small screen the whole web at once is too small to read, so it can open closer in,
     // centred on the names given (the chapter's viewpoints); the fit button shows everything.
     function startTransform() {
-      const fit = fitTransform(true), ini = opts.initial;
+      const fit = fitTransform(true), ini = typeof opts.initial === "function" ? opts.initial() : opts.initial;
       if (!ini || fit.k >= ini.k) return fit;
-      const focusOnly = (ini.focus || []).map((id) => byId[id]).filter((n) => n && n.h <= lim);
+      const focusOnly = (ini.focus || []).map((id) => byId[id]).filter((n) => n && n.h <= state.h && drawn.has(n.id));
       if (!focusOnly.length) return fit;
       const [bw, bh] = stageSize();
       const fx = focusOnly.reduce((a, n) => a + n.bx, 0) / focusOnly.length, fy = focusOnly.reduce((a, n) => a + n.by, 0) / focusOnly.length;
@@ -952,117 +1061,16 @@
 
     // ------------------------------------------------------------ focus: a ring around whoever is picked
     let focus = null, before = null;
-    let phoneRinged = false;   // the focus is Everything's ring as a phone lays it out (R.4)
     const box = () => {
       const [bw, bh] = stageSize();
       const f = opts.focusBox ? opts.focusBox() : null;
       return f || { x: pad.left, y: pad.top, w: bw - pad.left - pad.right, h: bh - pad.top - pad.bottom };
     };
-    function focusLayout(n) {
-      // a phone's box starts under the tabs; a ring that fits is laid out in today's box (y0, h0),
-      // so it's drawn as it was
-      const now = box(), fb = now.y0 === undefined ? now : { ...now, y: now.y0, h: now.h0 };
-      const k = Math.max(0.75, Math.min(1.35, T.k));
-      const near = [...neighbours(n)].filter((id) => id !== n.id).map((id) => byId[id]);
-      const N = near.length;
-      // an ellipse that fills the free space, leaving room around it for names
-      const narrow = fb.w < 560;
-      let rx = Math.max(80, Math.min(300, fb.w / 2 - (narrow ? 72 : 140)));
-      let ry = Math.max(80, Math.min(260, fb.h / 2 - 46));
-      const need = (N * 46) / (2 * Math.PI);   // enough perimeter that neighbours never crowd
-      if (Math.min(rx, ry) < need && stageSize()[0] < 560) return phoneRing(n, near, now, k);
-      if (Math.min(rx, ry) < need) { rx = Math.max(rx, need); ry = Math.max(ry, need); }
-      const RX = rx / k, RY = ry / k;
-      // keep everyone's rough bearing: sort by the angle they sat at, then space evenly,
-      // turned so the total movement is as small as it can be
-      const ang = near.map((m) => Math.atan2(m.by - n.by, m.bx - n.bx));
-      const order = near.map((m, i) => i).sort((a, b) => ang[a] - ang[b]);
-      const step = (Math.PI * 2) / Math.max(1, N);
-      let sx = 0, sy = 0;
-      order.forEach((i, j) => { sx += Math.cos(ang[i] - j * step); sy += Math.sin(ang[i] - j * step); });
-      const t0 = N ? Math.atan2(sy, sx) : 0;
-      const target = new Map();
-      target.set(n.id, [n.bx, n.by]);
-      nodes.forEach((m) => { m.pref = null; });
-      order.forEach((i, j) => {
-        const m = near[i], th = t0 + j * step, c = Math.cos(th), s = Math.sin(th);
-        target.set(m.id, [n.bx + c * RX, n.by + s * RY]);
-        m.pref = Math.abs(c) > 0.5 ? (c > 0 ? "r" : "l") : s > 0 ? "b" : "t";
-      });
-      n.pref = "t";
-      // everyone else inside (or just outside) the ring drifts outward, keeping their bearing
-      nodes.forEach((m) => {
-        if (target.has(m.id)) return;
-        const dx = m.bx - n.bx, dy = m.by - n.by;
-        const e = Math.hypot(dx / RX, dy / RY);
-        if (e >= 1.5 || e === 0) return;
-        const f = (1.5 + e * 0.35) / e;
-        target.set(m.id, [n.bx + dx * f, n.by + dy * f]);
-      });
-      const cam = d3.zoomIdentity.translate(fb.x + fb.w / 2 - n.bx * k, fb.y + fb.h / 2 - n.by * k).scale(k);
-      return { target, cam };
-    }
-    // Everything's ring on a phone, when today's would run off the stage (Room on a phone, R.4): an
-    // ellipse as wide as the box allows with room for names and as tall as it allows; names spaced
-    // evenly along its rim, in the order today's ring gives them; when the rim can't give each
-    // name 46 px, every second one steps out by RIPPLE.room (and the ellipse grows, if it must,
-    // until two tracks give each name its 46 px); the camera then fits the whole ring inside the box.
-    function phoneRing(n, near, fb, k) {
-      phoneRinged = true;
-      const N = near.length;
-      const rx0 = fb.w / 2 - 72, ry0 = fb.h / 2 - 46;
-      // staggered, the outer names keep to that ellipse and the inner ones sit RIPPLE.room inside it
-      const stagger = rim(rx0, ry0) / N < 46, out = stagger ? RIPPLE.room : 0;
-      let rx = rx0 - out, ry = ry0 - out;
-      if (stagger) { const g = Math.max(1, (46 * N) / (2 * rim(rx, ry))); rx *= g; ry *= g; }
-      const f = Math.min(1, rx0 / (rx + out), ry0 / (ry + out));
-      const kk = k * f, RX = rx / k, RY = ry / k, OUT = out / k;
-      // the order round the ring, and its turn, as today's ring works them out
-      const ang = near.map((m) => Math.atan2(m.by - n.by, m.bx - n.bx));
-      const order = near.map((m, i) => i).sort((a, b) => ang[a] - ang[b]);
-      const step = (Math.PI * 2) / Math.max(1, N);
-      let sx = 0, sy = 0;
-      order.forEach((i, j) => { sx += Math.cos(ang[i] - j * step); sy += Math.sin(ang[i] - j * step); });
-      const t0 = N ? Math.atan2(sy, sx) : 0;
-      // equal steps of rim from t0: the rim's length at each of M angles, then read back
-      const M = 720, len = new Float64Array(M + 1);
-      for (let i = 1; i <= M; i++) {
-        const a = t0 + ((i - 0.5) / M) * Math.PI * 2;
-        len[i] = len[i - 1] + Math.hypot(rx * Math.sin(a), ry * Math.cos(a)) * ((Math.PI * 2) / M);
-      }
-      const at = (d) => {
-        let lo = 0, hi = M;
-        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (len[mid] <= d) lo = mid; else hi = mid; }
-        return t0 + ((lo + (d - len[lo]) / Math.max(1e-9, len[lo + 1] - len[lo])) / M) * Math.PI * 2;
-      };
-      const target = new Map();
-      target.set(n.id, [n.bx, n.by]);
-      nodes.forEach((m) => { m.pref = null; });
-      order.forEach((i, j) => {
-        const m = near[i], th = at((j * len[M]) / N), c = Math.cos(th), s = Math.sin(th);
-        const o = stagger && j % 2 ? OUT : 0;
-        target.set(m.id, [n.bx + c * (RX + o), n.by + s * (RY + o)]);
-        m.pref = Math.abs(c) > 0.5 ? (c > 0 ? "r" : "l") : s > 0 ? "b" : "t";
-      });
-      n.pref = "t";
-      // everyone else inside (or just outside) the ring drifts outward, keeping their bearing
-      const ox = RX + OUT, oy = RY + OUT;
-      nodes.forEach((m) => {
-        if (target.has(m.id)) return;
-        const dx = m.bx - n.bx, dy = m.by - n.by;
-        const e = Math.hypot(dx / ox, dy / oy);
-        if (e >= 1.5 || e === 0) return;
-        const g = (1.5 + e * 0.35) / e;
-        target.set(m.id, [n.bx + dx * g, n.by + dy * g]);
-      });
-      const cam = d3.zoomIdentity.translate(fb.x + fb.w / 2 - n.bx * kk, fb.y + fb.h / 2 - n.by * kk).scale(kk);
-      return { target, cam };
-    }
     // ---- Ripples (The Cast): people and groups in a ring grouped by kind of tie, and one more step
     let ring2 = new Map();   // second-ring id -> the first-ring people who connect them
     let ring2Count = 0;      // how many one more step would add, on or off
     let ring2Rest = [];      // on a phone, those one more step adds that its ring has no room for
-    const stepOn = () => state.step ?? (stageSize()[0] >= 900);
+    const stepOn = () => state.step ?? false;
     // the pair's top tie on show, as a place in the merge priority (stated before implied)
     function topTie(n, m) {
       let best = Infinity;
@@ -1082,9 +1090,11 @@
       calls.secondRing += 1;
       const out = new Map();
       ring2Kept = { key, out };
-      links.forEach((l) => {
-        if (!shown(l)) return;
-        [[l.source, l.target], [l.target, l.source]].forEach(([a, b]) => {
+      ring1.forEach((id) => {
+        const a = byId[id];
+        adj.get(id).forEach((l) => {
+          if (!shown(l)) return;
+          const b = l.source === a ? l.target : l.source;
           if (!ring1.has(a.id) || ring1.has(b.id) || b === n || !ALWAYS.has(b.layer) || !atRest(b)) return;
           if (!out.has(b.id)) out.set(b.id, new Set());
           out.get(b.id).add(a);
@@ -1097,18 +1107,22 @@
     function rippleLayout(n) {
       const fb = box();
       const near = ringOf(n).filter((m) => m !== n);
-      near.forEach((m) => { m.tie = topTie(n, m); });
-      near.sort((a, b) => a.tie - b.tie || (b.score ?? 0) - (a.score ?? 0) || a.e.name.localeCompare(b.e.name));
-      const all = secondRing(n, new Set(near.map((m) => m.id)));
+      if (cast()) {
+        near.forEach(m => { m.tie = topTie(n, m); });
+        near.sort((a,b) => a.tie - b.tie || (b.score ?? 0) - (a.score ?? 0) || a.e.name.localeCompare(b.e.name));
+      } else {
+        // Everything keeps the angular order of the resting map, clockwise from north.
+        const bearing = m => (Math.atan2(m.bx - n.bx, n.by - m.by) + 2*Math.PI) % (2*Math.PI);
+        near.sort((a,b) => bearing(a) - bearing(b));
+      }
+      const all = cast() ? secondRing(n, new Set(near.map(m => m.id))) : new Map();
       ring2Count = all.size;
       ring2 = stepOn() ? all : new Map();
       ring2Rest = [];
-      const N = near.length, need = Math.max(100, (N * 40) / (2 * Math.PI));
-      // a tall stage keeps 120 px above and below for the second ring and its names; with no
-      // second ring out, 56 px is room enough for a name and its tie
-      let rx, ry;
-      if (fb.h >= fb.w) { rx = Math.min(fb.w / 2 - 92, need); ry = Math.max(rx * 1.35, Math.min(fb.h / 2 - (ring2.size ? 120 : 56), 230)); }
-      else { ry = Math.min(fb.h / 2 - 92, need); rx = Math.max(ry * 1.35, Math.min(fb.w / 2 - 120, 230)); }
+      const N = near.length;
+      const inset = ring2.size ? (fb.w < 500 ? 33 : 64) : 0;
+      const rx = Math.max(50, Math.min(fb.w / 2 - (fb.w < 500 ? 55 : 112) - inset, N > 8 ? 380 : 204));
+      const ry = Math.max(50, Math.min(fb.h / 2 - 38 - inset, N > 8 ? 312 : 156));
       // On a phone the second ring holds as many as its rim gives RIPPLE.room each: the highest
       // by the Rank by rule on (counted at the chapter shown), ties broken by name. The rest stay
       // where they are, at rest, and the card lists them (Room on a phone, R.4).
@@ -1122,11 +1136,25 @@
         }
       }
       const target = new Map([[n.id, [n.bx, n.by]]]);
-      nodes.forEach((m) => { m.pref = null; m.half = false; });
+      nodes.forEach((m) => { m.pref = null; m.half = false; m.rimScale = 1; });
       n.pref = "t";
-      const th = new Map();
+      // Space neighbours by the length of rim they occupy. Equal angles
+      // bunch large spheres at the narrow ends of an ellipse.
+      const th = new Map(), arc = [0], da = Math.PI / 96;
+      for (let i = 0; i < 192; i++) {
+        const a = (i + .5) * da;
+        arc.push(arc[i] + da * Math.hypot(rx * Math.cos(a), ry * Math.sin(a)));
+      }
+      const lengths = near.map(m => 2 * m.r * (m.square ? 1.3 : 1) + 8);
+      const perimeter = arc[192], total = lengths.reduce((a,b) => a+b, 0);
+      let walk = 0, i = 1;
       near.forEach((m, j) => {
-        const a = -Math.PI / 2 + ((j + 0.5) / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        const mid = (walk + lengths[j] / 2) / total * perimeter;
+        walk += lengths[j];
+        while (i < 192 && arc[i] < mid) i++;
+        const turns = N > 2 ? (i - (arc[i] - mid) / (arc[i] - arc[i-1])) * da : (j + .5) / N * Math.PI * 2;
+        const a = -Math.PI / 2 + turns, c = Math.cos(a), s = Math.sin(a);
+        m.rimScale = N > 2 ? Math.min(1, perimeter / total) : 1;
         th.set(m.id, a);
         target.set(m.id, [n.bx + c * rx, n.by + s * ry]);
         m.pref = outward(c, s);
@@ -1137,20 +1165,15 @@
         via.forEach((m) => { sx += Math.cos(th.get(m.id)); sy += Math.sin(th.get(m.id)); });
         return { m: byId[id], a: Math.atan2(sy, sx) };
       }).sort((p, q) => p.a - q.a || p.m.e.name.localeCompare(q.m.e.name));
-      const gap = (Math.PI * 2) / Math.max(two.length, 26);
-      for (let pass = 0; pass < 30 && two.length > 1; pass++) {
-        let moved = false;
-        two.forEach((p, i) => {
-          const q = two[(i + 1) % two.length];
-          let d = q.a - p.a;
-          if (i === two.length - 1) d += Math.PI * 2;
-          if (d >= gap - 1e-6) return;
-          const push = (gap - d) / 2;
-          p.a -= push; q.a += push; moved = true;
-        });
-        if (!moved) break;
+      // Reserve distinct positions even when most second-degree ties point
+      // in the same direction. Rotate the sequence to preserve the mean bearing.
+      if (two.length > 1) {
+        const step = 2 * Math.PI / two.length;
+        const phase = two.reduce((sum,p,i) => sum + p.a - i * step, 0) / two.length;
+        two.forEach((p,i) => { p.a = phase + i * step; });
       }
-      const RX2 = rx + RIPPLE.gap2, RY2 = ry + RIPPLE.gap2;
+      const ringGap = fb.w < 500 ? 48 : RIPPLE.gap2;
+      const RX2 = rx + ringGap, RY2 = ry + ringGap;
       two.forEach(({ m, a }) => {
         const c = Math.cos(a), s = Math.sin(a);
         target.set(m.id, [n.bx + c * RX2, n.by + s * RY2]);
@@ -1215,9 +1238,8 @@
       focus = n;
       tieSubs(n);
       ring2 = new Map(); soft = new Set(); ring2Rest = [];
-      nodes.forEach((m) => { m.half = false; });
-      phoneRinged = false;
-      const { target, cam } = cast() ? rippleLayout(n) : focusLayout(n);
+      nodes.forEach((m) => { m.half = false; m.rimScale = 1; });
+      const { target, cam } = rippleLayout(n);
       ringFirst = true;
       traceAfter = cast();
       treeOp.set(0, 150);   // a family tree waits behind the ring (F.2)
@@ -1230,10 +1252,9 @@
     function leaveFocus() {
       if (!focus) return;
       focus = null;
-      phoneRinged = false;
       subs.clear();
       ring2 = new Map(); soft = new Set(); ring2Rest = [];
-      nodes.forEach((m) => { m.pref = null; m.half = false; });
+      nodes.forEach((m) => { m.pref = null; m.half = false; m.rimScale = 1; });
       refresh();
       paintHalf();
       if (tree) placeTree(FOCUS_MS, { cam: false });   // back to the family tree, if one is out
@@ -1243,7 +1264,8 @@
       if (opts.onRing) opts.onRing();
     }
     // the second ring's spheres are drawn at half size
-    function paintHalf() { nodes.forEach((n) => n.hs.set(n.half ? 0.5 : 1)); }
+    function ringScale(n) { return n.half ? .5 : (n.rimScale || 1); }
+    function paintHalf() { nodes.forEach((n) => n.hs.set(ringScale(n))); }
 
     // ------------------------------------------------------------ family trees (Family trees, F.2)
     // A family Kin & crews lights, arranged as a small tree when the reader asks (setTree): its
@@ -1359,6 +1381,7 @@
         const b = canvas.getBoundingClientRect(), key = `${Math.round(b.width)}x${Math.round(b.height)}`;
         if (key === last || !b.width) return;
         last = key;
+        Object.assign(pad, margins());
         fitCanvas();
         invalidate();
         if (focus) enterFocus(focus, 0);
@@ -1448,7 +1471,8 @@
       tip.innerHTML = html;
       const w = tip.offsetWidth || 260;
       tip.style.left = `${Math.max(8, Math.min(evt.clientX - b.left + 14, b.width - w - 8))}px`;
-      tip.style.top = `${evt.clientY - b.top + 16}px`;
+      const y = evt.clientY - b.top, h = tip.offsetHeight;
+      tip.style.top = `${y + h + 24 > b.height ? Math.max(8,y - h - 12) : y + 16}px`;
       tip.classList.add("on");
     }
     const hideTip = () => tip && tip.classList.remove("on");
@@ -1462,20 +1486,15 @@
     // a sphere: within its own radius, or within 22 px of its centre on a touch screen
     function nodeAt(x, y, touch) {
       const reach = touch ? 22 : 6;
-      const qt = d3.quadtree().x((n) => T.applyX(n.x)).y((n) => T.applyY(n.y))
-        .addAll(nodes.filter((n) => drawn.has(n.id) && n.h <= state.h));
-      let best = null, bestD = Infinity, R = reach;
-      qt.data().forEach((n) => { R = Math.max(R, n.r * S * T.k); });
-      qt.visit((q, x0, y0, x1, y1) => {
-        if (!q.length) {
-          for (let d = q; d; d = d.next) {
-            const n = d.data, rs = n.r * S * T.k * (n.half ? 0.5 : 1);
-            const dd = Math.hypot(T.applyX(n.x) - x, T.applyY(n.y) - y);
-            if (dd <= Math.max(rs, reach) && dd - rs < bestD) { best = n; bestD = dd - rs; }
-          }
-        }
-        return x0 > x + R || x1 < x - R || y0 > y + R || y1 < y - R;
-      });
+      let best = null, bestD = Infinity;
+      for (const n of nodes) {
+        if (!drawn.has(n.id) || n.h > state.h) continue;
+        const rs = n.r * S * T.k * ringScale(n), hit = Math.max(rs, reach);
+        const dx = T.applyX(n.x) - x, dy = T.applyY(n.y) - y;
+        if (Math.abs(dx) > hit || Math.abs(dy) > hit) continue;
+        const dd = Math.hypot(dx, dy);
+        if (dd <= hit && dd - rs < bestD) { best = n; bestD = dd - rs; }
+      }
       return best;
     }
     // a line, for the hover tip: within 7 px of it (at this zoom), the nearest. { tap: true }
@@ -1649,10 +1668,19 @@
     // a tap's first answer: a sphere when it lands on the sphere itself, else whichever of the sphere
     // (by its finger's reach) and a diamond is nearer, so a diamond on a small sphere's rim answers
     function pickAt(x, y, touch) {
-      const n = nodeAt(x, y, touch), mk = opts.onMind ? markAt(x, y, touch) : null;
+      const mk = opts.onMind ? markAt(x, y, touch) : null;
+      if (page && !mk) {
+        for (const n of nodes) {
+          if (!n.lab || n.lg < .25 || !drawn.has(n.id) || n.h > state.h) continue;
+          const [dx,dy,w,h] = n.lab.box;
+          const ax = x - T.applyX(n.x) - dx, ay = y - T.applyY(n.y) - dy;
+          if (ax >= 0 && ax <= w && ay >= 0 && ay <= h) return { n };
+        }
+      }
+      const n = nodeAt(x, y, touch);
       if (!mk) return n ? { n } : null;
       if (!n) return { mk };
-      const rs = n.r * S * T.k * (n.half ? 0.5 : 1), dd = Math.hypot(T.applyX(n.x) - x, T.applyY(n.y) - y);
+      const rs = n.r * S * T.k * ringScale(n), dd = Math.hypot(T.applyX(n.x) - x, T.applyY(n.y) - y);
       return dd <= rs || dd - rs <= Math.hypot(mk.x - x, mk.y - y) ? { n } : { mk };
     }
     const markOut = (m, id) => ({ names: m.names.slice(), entries: m.entries.map((x) => x.id), id: id || m.entries[0].id });
@@ -2034,12 +2062,13 @@
         b.geoms.push(G);
       }
       for (const b of batches.values()) {
-        const l = b.l, hex = P.TYPES[l.type].hex;
+        const l = b.l, hex = page ? TINT[l.type] : P.TYPES[l.type].hex;
+        const strength = !page ? 1 : l.hot ? .78 : state.path || state.lens ? .82 : Math.min(.73, .19 + T.k * .27);
         c.save();
         c.strokeStyle = c.fillStyle = hex;
-        if (l.hot) { c.shadowColor = hex; c.shadowBlur = 4 * T.k * dpr; }
-        c.globalAlpha = b.a * (faint(l) ? 0.5 : 1);
-        c.lineWidth = width(l) * S;
+        if (l.hot && (!page || pinned.size < 12)) { c.shadowColor = hex; c.shadowBlur = 4 * T.k * dpr; }
+        c.globalAlpha = strength * b.a * (faint(l) ? 0.5 : 1);
+        c.lineWidth = width(l) * S * (!page ? 1 : l.hot ? .72 : .64);
         c.lineCap = "round";
         c.setLineDash(dashOf(l));
         c.beginPath();
@@ -2049,7 +2078,7 @@
           const m = (markerSize * width(l) * S) / 12;
           const strokes = new Path2D(), dots = new Path2D();
           b.items.forEach((x, i) => addMarker(strokes, dots, x, b.geoms[i]));
-          c.globalAlpha = b.a;
+          c.globalAlpha = b.a * strength;
           c.setLineDash([]);
           c.lineCap = "butt";
           if (l.type === "support") c.fill(dots);
@@ -2072,7 +2101,7 @@
         const a = l.fl.now() * l.op.now();
         if (a <= 0.01) continue;
         if (!P.reducedMotion) pulsing = true;
-        c.globalAlpha = a * 0.55;
+        c.globalAlpha = a * (page ? .3 : .55);
         c.lineWidth = flowWidth(l) * S;
         c.beginPath();
         trace2(c, l, geom(l));
@@ -2087,12 +2116,12 @@
         for (const t of terrOrder) {
           const a = t.op.now();
           if (!t.path || a <= 0) continue;
-          c.globalAlpha = a;
-          c.fillStyle = "rgba(217, 183, 126, 0.07)";
+          c.globalAlpha = focus ? a * .15 : a;
+          c.fillStyle = "rgba(217, 183, 126, 0.035)";
           c.fill(t.path, "evenodd");
           c.setLineDash([3 / T.k, 4 / T.k]);
           c.lineWidth = 1.1 / T.k;
-          c.strokeStyle = "rgba(217, 183, 126, 0.42)";
+          c.strokeStyle = "rgba(217, 183, 126, 0.32)";
           c.stroke(t.path);
         }
         c.setLineDash([]);
@@ -2142,7 +2171,7 @@
             const e = EASE_IN_OUT(p < 0.5 ? p * 2 : 2 - p * 2);
             o = 0.35 + 0.4 * e; sc = 0.85 + 0.27 * e;
           }
-          const R = n.r * 2.6 * u * sc;
+          const R = n.r * (page ? 3.9 : 2.6) * u * sc * ringScale(n);
           c.globalAlpha = n.alpha * o;
           c.drawImage(HALO, sx - R, sy - R, R * 2, R * 2);
         }
@@ -2182,10 +2211,11 @@
             else { const e = EASE_SPRING((t - 0.4) / 0.6); sc *= 1.45 - 0.45 * e; flash = 1 - e; }
           }
         }
-        const rs = n.r * u * sc;
+        const quiet = page && !n.lit && !n.lab && !focus && !state.path && !state.lens && !treeLaid() && n !== kb;
+        const rs = n.r * u * sc * (quiet ? .74 : 1);
         if (rs <= 0.05) continue;
         const sx = T.applyX(n.x), sy = T.applyY(n.y);
-        c.globalAlpha = n.alpha;
+        c.globalAlpha = n.alpha * (quiet ? .67 : 1);
         if (flash > 0) {
           const R = rs + 16 * u;
           c.globalAlpha = n.alpha * flash;
@@ -2215,9 +2245,11 @@
         if (x < -300 || x > cw + 300 || y < -30 || y > ch + 30) continue;
         c.globalAlpha = a;
         c.textAlign = lab.a === "start" ? "left" : lab.a === "end" ? "right" : "center";
-        c.font = font(LABEL_PX);
-        c.lineWidth = 4;
-        c.fillStyle = major(n) ? INK.name : INK.minor;
+        const featured = page && n.lit && !focus && !treeLaid();
+        c.font = featured ? displayFont : font(LABEL_PX);
+        c.lineWidth = page ? 5 : 4;
+        c.strokeStyle = page ? "#061320f5" : INK.halo;
+        c.fillStyle = page ? (featured ? "#fff0cd" : n.lit || pinned.has(n.id) ? "#f6f1df" : "#d1deed") : major(n) ? INK.name : INK.minor;
         c.strokeText(plain(n), x, y);
         c.fillText(plain(n), x, y);
         if (lab.st) {
@@ -2245,7 +2277,14 @@
 
     const api = {
       nodes, links,
-      setHorizon(h, o = {}) { const prev = state.h; state.h = h; apply(prev, o.sweepMs); },
+      setHorizon(h, o = {}) {
+        const prev = state.h;
+        state.h = h;
+        apply(prev, o.sweepMs);
+        if (page && h >= 0 && h !== prev && !userMoved && !focus && !tree && !state.path && !state.lens) {
+          setT(startTransform(), o.jump ? GLIDE_MS : 0);
+        }
+      },
       setTypes(types) { state.types = new Set(types); apply(); },
       setStyles(styles) { state.styles = new Set(styles); apply(); },
       setView(v) {
@@ -2268,12 +2307,14 @@
       // names; { auto: true } (a new chapter under the same lens) re-fits only if the reader
       // hasn't panned or zoomed since the last fit.
       setLens(l, o = {}) {
+        const cleared = state.lens && !l;
         state.lens = l ? { kind: l.kind, ids: new Set(l.ids), ring: l.ring ? new Set(l.ring) : null,
           pairs: l.pairs ? new Set(l.pairs) : null, with: l.with || null, word: l.word || null, since: l.since ?? null, mind: l.mind || null } : null;
         remark();
         if (focus) tieSubs(focus);   // the ring's labels follow the lens; nobody moves
         focusOn(state.selected);
         if (state.lens && !focus && !state.path && !treeLaid() && (!o.auto || !userMoved)) fitLit(LENS_MS);
+        if (cleared && !focus && !state.path && !treeLaid() && !userMoved) setT(startTransform(), LENS_MS);
       },
       // Family trees (F.2): { ids, rows } (a family's members, Kin & crews' has, and the family
       // rows among them, as in links), or null to let the tree go. The members glide into the
@@ -2443,7 +2484,7 @@
         nodes: nodes.filter((n) => drawn.has(n.id) && n.h <= state.h).map((n) => ({ id: n.id, x: n.x, y: n.y, bx: n.bx, by: n.by, r: n.r, label: !!n.lab,
           alpha: n.alpha, name: n.lg, sub: subs.has(n.id) ? subs.get(n.id)[0] : null, score: n.score,
           // on screen: the sphere's centre and radius, and the name's box [x, y, w, h] when it has one
-          sx: T.applyX(n.x), sy: T.applyY(n.y), sr: n.r * S * T.k * (n.half ? 0.5 : 1),
+          sx: T.applyX(n.x), sy: T.applyY(n.y), sr: n.r * S * T.k * ringScale(n),
           box: n.lab && n.lab.box ? [T.applyX(n.x) + n.lab.box[0], T.applyY(n.y) + n.lab.box[1], n.lab.box[2], n.lab.box[3]] : null })),
         // each line of the view shown, with the opacity it's heading for
         lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null, basis: basisOf(l), said_by: l.said_by || null })),
@@ -2474,7 +2515,7 @@
     apply();
     if (nodes.length) setT(startTransform());
     if (document.fonts) {
-      Promise.all([document.fonts.load(font(LABEL_PX)), document.fonts.load(font(SUB_PX, 700))]).catch(() => {}).then(() => {
+      Promise.all([document.fonts.load(font(LABEL_PX)), document.fonts.load(font(SUB_PX, 700)), ...(page ? [document.fonts.load(displayFont)] : [])]).catch(() => {}).then(() => {
         namesReady = true;
         measure();
         terrs.forEach((t) => { t.caps = null; smallCaps(t); });
