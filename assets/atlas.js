@@ -96,21 +96,42 @@ P.askFirst(function atlas() {
     bluth: "#bbdc89",
     tvlakv: "#e8acf4",
   };
+  // Everyone else takes a hue from their id alone, spaced evenly to the eye
+  // (OKLCH), at one of three lightnesses, and never from the yellow-gold band
+  // (OKLCH 50° to 125°) kept for the scene. A ten-colour palette gave Bridge
+  // Four identical inks. The seed was chosen once, at ch 44, so that
+  // travellers who share a stop differ by at least ΔE 12 and every codex entry
+  // stays ΔE 20 or more from gold. Keep the seed: changing it repaints everyone.
   function color(id) {
     if (Object.hasOwn(inks, id)) return inks[id];
-    const hash = Array.from(id).reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0, 0);
-    return [
-      "#a0bfff",
-      "#93deb6",
-      "#edb2fa",
-      "#fca8b1",
-      "#9edff9",
-      "#df9bec",
-      "#97e8db",
-      "#c3d98a",
-      "#a1a2f8",
-      "#fcb198",
-    ][hash % 10];
+    const n = Array.from(id).reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0, 19789);
+    const L = [0.73, 0.8, 0.87][(n >>> 10) % 3],
+      H = (((125 + (n % 285)) % 360) * Math.PI) / 180;
+    // Lower the chroma until the colour fits in sRGB.
+    for (let C = 0.15; C >= 0; C -= 0.005) {
+      const a = C * Math.cos(H),
+        b = C * Math.sin(H);
+      const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3,
+        m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3,
+        s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+      const rgb = [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+      ];
+      if (rgb.every((v) => v >= -0.0001 && v <= 1.0001))
+        return (
+          "#" +
+          rgb
+            .map((v) =>
+              Math.round(255 * Math.min(1, Math.max(0, v > 0.0031308 ? 1.055 * v ** (1 / 2.4) - 0.055 : 12.92 * v)))
+                .toString(16)
+                .padStart(2, "0")
+            )
+            .join("")
+        );
+    }
+    return "#d8ecff";
   }
   const swatch = (id) => '<span class="ink" style="--ink:' + color(id) + '"></span>';
   const unitInk = (u) => (u.pov.length ? color(u.pov[0]) : "#d8ecff");
@@ -1370,5 +1391,5 @@ P.askFirst(function atlas() {
     plot();
     drawTime();
   });
-  $("atlas").debug = () => ({ h, lim, picks, places, stops, people, shown, playing, ...chart.debug() });
+  $("atlas").debug = () => ({ h, lim, picks, places, stops, people, shown, playing, ink: color, ...chart.debug() });
 });
