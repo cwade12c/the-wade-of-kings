@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#061421">
 <title>The Atlas · The Wade of Kings</title>
 <link rel="stylesheet" href="assets/palanaeum.css?v=atlas">
-<link rel="stylesheet" href="assets/atlas.css">
+<link rel="stylesheet" href="assets/atlas.css?v=2">
 <link rel="preload" as="image" href="assets/atlas-relief.webp">
 </head>
 <body data-page="atlas" data-ask>
@@ -14,7 +14,7 @@
  <div class="spread">
   <section id="chart" aria-label="Interactive map">
    <div class="ocean" aria-hidden="true"></div>
-   <div id="surface" tabindex="0" role="group" aria-label="World chart. Drag to pan or use arrow keys. Plus and minus zoom. Home fits the world. Use Places for a list.">
+   <div id="surface" tabindex="0" role="group" aria-label="World chart. Drag to pan or use arrow keys. Plus and minus zoom. Home fits the world. Use Places or Routes for keyboard access.">
     <img id="land" draggable="false" alt="" src="assets/atlas-relief.webp">
     <canvas id="survey" aria-hidden="true"></canvas>
    </div>
@@ -22,19 +22,30 @@
    <button id="locator" aria-label="Return to world map" title="Return to world map" hidden><b></b></button>
    <div id="tools">
     <div id="wordmark"><span class="eyebrow">The Atlas</span><h1 id="world"></h1></div>
+    <div id="ribbon">
+     <div id="scope" role="group" aria-label="Time shown on map">
+      <button id="inside" aria-pressed="false">This chapter</button>
+      <button id="through" aria-pressed="true">So far</button>
+     </div>
+     <button id="routes" aria-haspopup="dialog"><i data-icon="trail"></i><span>Routes <b></b></span><small hidden></small></button>
+    </div>
     <div class="choices">
      <button id="people" title="Choose one or more travellers" aria-haspopup="dialog"><i data-icon="people"></i><span>Everyone</span><i data-icon="down"></i></button>
      <button id="places" aria-label="Places" title="Places" aria-haspopup="dialog"><i data-icon="search"></i><span>Places</span></button>
      <button id="layers" aria-label="Map layers and key" title="Map layers and key" aria-haspopup="dialog"><i data-icon="layers"></i><span>Layers</span></button>
     </div>
    </div>
+   <div id="empty" hidden></div>
    <div id="zoom">
     <button id="in" aria-label="Zoom in" title="Zoom in (+)"><i data-icon="plus"></i></button>
     <button id="out" aria-label="Zoom out" title="Zoom out (−)"><i data-icon="minus"></i></button>
     <button id="fit" aria-label="Fit world" title="Fit world (Home)"><i data-icon="fit"></i></button>
     <button id="wide" aria-label="Expand map" title="Expand map" aria-pressed="false"><i data-icon="expand"></i></button>
    </div>
-   <button id="key" aria-label="How to read this map"><b></b>This chapter <b></b>Earlier stop <b></b>Approximate</button>
+   <div id="legend">
+    <button id="key" aria-label="How to read the map" aria-haspopup="dialog"><b></b>Scene <b></b>Earlier <span class="sample"></span>Stops <span class="sample direct"></span>Travel <i data-icon="help"></i></button>
+    <button id="recall" aria-pressed="false" title="Toggle recalled connections"><span class="sample dotted"></span>Recalled <strong>Off</strong></button>
+   </div>
    <button id="locate" title="Go to this chapter’s scene"><i data-icon="locate"></i><span>Find scene</span></button>
    <div id="tip" role="tooltip" hidden></div>
   </section>
@@ -64,9 +75,9 @@
  <div id="filters"></div><div id="results"></div><div id="apply"></div>
 </dialog>
 <script src="data/palanaeum.js"></script>
-<script src="data/atlas.js"></script>
-<script src="assets/palanaeum.js?v=atlas"></script>
-<script src="assets/atlas-map.js"></script>
-<script src="assets/atlas.js"></script>
+<script src="data/atlas.js?v=2"></script>
+<script src="assets/palanaeum.js?v=atlas2"></script>
+<script src="assets/atlas-map.js?v=2"></script>
+<script src="assets/atlas.js?v=2"></script>
 </body>
 </html>

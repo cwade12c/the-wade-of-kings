@@ -12,6 +12,7 @@ P.askFirst(function atlas() {
   const names = P.entName,
     byName = (a, b) => names(a).localeCompare(names(b));
   const glyphs = {
+    help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.8Q12 12 12 14M12 17h.01",
     people:
       "M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 4a3 3 0 0 1 0 6m1 3q5 0 5 6",
     layers: "m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
@@ -47,7 +48,7 @@ P.askFirst(function atlas() {
   const kind = {
     seen: "On the page",
     memory: "Flashback",
-    earlier: "Recalled journey",
+    earlier: "Recalled visit",
     vision: "In a vision",
     message: "By spanreed",
   };
@@ -62,9 +63,9 @@ P.askFirst(function atlas() {
   const layers = {
     labels: true,
     routes: true,
-    past: true,
+    past: params.get("recalled") === "1",
     background: true,
-    single: false,
+    single: params.get("scope") === "chapter",
     night: false,
     follow: !P.reducedMotion,
   };
@@ -80,11 +81,47 @@ P.askFirst(function atlas() {
   const pin = (id) => places[anchor(id)]?.xy;
   const name = (id) => places[id]?.name || "Unplaced scene";
   const meet = (s) => s.who.filter((id) => picks.includes(id));
-  const portrait = (id, size = 32) => P.portrait(E[id], { h, size }) || P.sigil(E[id], { h, size });
-  const color = (id) =>
-    P.isPov(id, h)
-      ? P.povColor(id, h)
-      : ["#ffa693", "#8ff1db", "#e5bbff", "#ffd68b", "#96d5ff"][Math.max(0, picks.indexOf(id)) % 5];
+  // Color identifies a traveller, even before a first viewpoint. Never consult
+  // later chapters or the order of a selection when assigning it.
+  const inks = {
+    kaladin: "#5fb0ff",
+    shallan: "#b993ff",
+    lirin: "#ffa693",
+    jasnah: "#72e7ee",
+    rock: "#f69ac5",
+    szeth: "#83e5b0",
+    dalinar: "#a5aaff",
+    navani: "#eeb5f6",
+    elhokar: "#e6968b",
+    bluth: "#bbdc89",
+    tvlakv: "#e8acf4",
+  };
+  function color(id) {
+    if (Object.hasOwn(inks, id)) return inks[id];
+    const hash = Array.from(id).reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) >>> 0, 0);
+    return [
+      "#a0bfff",
+      "#93deb6",
+      "#edb2fa",
+      "#fca8b1",
+      "#9edff9",
+      "#df9bec",
+      "#97e8db",
+      "#c3d98a",
+      "#a1a2f8",
+      "#fcb198",
+    ][hash % 10];
+  }
+  const swatch = (id) => '<span class="ink" style="--ink:' + color(id) + '"></span>';
+  const unitInk = (u) => (u.pov.length ? color(u.pov[0]) : "#d8ecff");
+  const portrait = (id, size = 32) => {
+    const options = { h, size, color: color(id) };
+    return P.portrait(E[id], options) || P.sigil(E[id], options);
+  };
+  const short = (n) => U[n].short.replace(/^ch /, "Ch. ");
+  const typeName = (r) => (r.past ? "Recalled" : r.travel ? "Travel shown" : "Recorded stops");
+  const lineSample = (r) =>
+    '<span class="sample ' + (r.past ? "dotted" : r.travel ? "direct" : "") + '" style="color:' + r.color + '"></span>';
   const face = (id) =>
     '<button class="person" data-person="' +
     id +
@@ -108,29 +145,37 @@ P.askFirst(function atlas() {
     picks = people.filter((id) => selected.has(id));
 
     trail = stops.filter(member);
-    current = trail.filter((s) => s.h === h);
-    view = picks.length && !current.length ? trail.at(-1)?.h : h;
-    shown = trail.filter((s) => s.h === view);
+    current = trail.filter((s) => s.h === h && s.kind !== "earlier");
+    view =
+      picks.length && !current.length
+        ? (trail.filter((s) => s.h < h && s.kind !== "earlier").at(-1)?.h ?? trail.at(-1)?.h)
+        : h;
+    shown = trail
+      .filter((s) => s.h === view)
+      .sort((a, b) => Number(a.kind === "earlier") - Number(b.kind === "earlier"));
   }
   function plot() {
     const entries = new Map(),
       lines = [],
       routes = new Map();
     $("chart").classList.toggle("night", layers.night);
-    const rows = trail.filter(
-      (s) => (!layers.single || s.h === h) && s.kind !== "vision" && (layers.past || s.kind !== "earlier")
-    );
+    // "In" limits new endpoints, while keeping the origin of an arriving
+    // journey. Filtering the track up front would erase every such arrival.
+    const rows = trail.filter((s) => s.kind !== "vision" && (layers.past || s.kind !== "earlier"));
     for (const s of rows) {
+      if (layers.single && s.h !== h) continue;
       const id = anchor(s.place);
       if (!pin(id)) continue;
       if (!entries.has(id)) entries.set(id, []);
       entries.get(id).push(s);
     }
-    // The two clocks never alternate in the track. Earlier episodes get their
-    // own ink. A remembered departure can point to a scene in that same unit.
+    // Keep ordinary scenes and flashbacks on separate tracks. A recollection
+    // may relate two places without proving that anyone travelled between them.
     function link(a, b, id, past) {
       if (!a || !b || !pin(a.place) || !pin(b.place) || anchor(a.place) === anchor(b.place)) return;
-      const key = [anchor(a.place), anchor(b.place), past].join("/");
+      if (layers.single && b.h !== h) return;
+      const travel = !past && b.travelFrom === a.h && a.kind === "seen";
+      const key = [anchor(a.place), anchor(b.place), past, travel].join("/");
       if (!routes.has(key))
         routes.set(key, {
           a: pin(a.place),
@@ -138,7 +183,9 @@ P.askFirst(function atlas() {
           past,
           ids: [],
           places: [anchor(a.place), anchor(b.place)],
-          title: name(anchor(a.place)) + " → " + name(anchor(b.place)),
+          travel,
+          key,
+          title: name(anchor(a.place)) + (travel ? " → " : " · ") + name(anchor(b.place)),
           legs: [],
         });
       routes.get(key).legs.push({ id, from: a, to: b });
@@ -157,19 +204,39 @@ P.askFirst(function atlas() {
         link(s, end, id, true);
       }
     }
-    legs = [...routes.values()];
-    for (const r of legs) {
-      const group = picks.length ? r.ids : [r.ids.find((id) => P.isPov(id, h)) || r.ids[0]];
-      const parallel = legs.some((t) => t !== r && t.title === r.title);
-      const bend = parallel ? (r.past ? -14 : 14) : 0;
-      group.forEach((id, i) =>
-        lines.push({
-          ...r,
-          color: r.past && !picks.length ? "#ffdc94" : color(id),
-          offset: bend + (i - (group.length - 1) / 2) * 12,
-        })
-      );
+    for (const r of routes.values()) {
+      // One stroke per connection. The badge and swatches disclose shared paths.
+      r.ids.sort((a, b) => Number(P.isPov(b, h)) - Number(P.isPov(a, h)) || byName(a, b));
+      const leader = r.ids[0],
+        dates = [...new Set(r.legs.map((l) => l.to.h))].sort((a, b) => a - b);
+      const last = dates.at(-1);
+      const stamp = dates.length === 1 ? short(last) : short(dates[0]) + "–" + U[last].short.replace(/^ch /, "");
+      const shared = r.ids.length > 1;
+      const label = names(leader).split(" ")[0] + (shared ? " +" + (r.ids.length - 1) : "");
+      r.owner = r.ids.map(names).join(", ");
+      r.ink = r.ids.map(color);
+      r.color = r.ink[0];
+      r.fresh = last === h;
+      r.caption = label + " · " + stamp;
+      r.hint = typeName(r) + " · " + stamp;
+      r.offset = [...routes.values()].some((t) => t !== r && t.places.join() === r.places.join())
+        ? r.past
+          ? -23
+          : 23
+        : 0;
+      lines.push(r);
     }
+    lines.sort(
+      (a, b) => Number(b.fresh) - Number(a.fresh) || Number(a.past) - Number(b.past) || a.owner.localeCompare(b.owner)
+    );
+    legs = layers.routes ? lines : [];
+    if (layers.single)
+      for (const r of legs) {
+        const id = r.places[0];
+        if (!entries.has(id)) entries.set(id, []);
+        const group = entries.get(id);
+        for (const { from } of r.legs) if (!group.includes(from)) group.push(from);
+      }
     const marks = [];
     for (const [id, p] of Object.entries(places)) {
       if (!p.xy) continue;
@@ -186,6 +253,12 @@ P.askFirst(function atlas() {
         xy: p.xy,
         name: p.name,
         active,
+        chapter: active
+          ? U[h].pov
+              .filter((id) => displayed.some((s) => s.who.includes(id) && s.kind !== "earlier"))
+              .map(names)
+              .join(" & ")
+          : "",
         on,
         region: p.region,
         rough: !!(p.approx || at.some((s) => places[s.place]?.approx)),
@@ -200,15 +273,22 @@ P.askFirst(function atlas() {
       });
     }
     marks.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name));
-    scene = { marks, lines: layers.routes ? lines : [], labels: layers.labels };
+    scene = {
+      marks,
+      lines: legs,
+      labels: layers.labels,
+      stamp: short(h),
+      compare: picks.length > 0,
+      single: layers.single,
+    };
     chart.set(scene);
   }
   function focusScene() {
-    if (layers.single && view !== h) {
+    if (!current.length) {
       chart.fit();
       return;
     }
-    const stop = shown.find((s) => pin(s.place) && s.kind !== "earlier") || shown.find((s) => pin(s.place));
+    const stop = current.find((s) => pin(s.place) && s.kind !== "vision");
     if (stop) chart.find(pin(stop.place));
     else chart.fit();
   }
@@ -238,11 +318,18 @@ P.askFirst(function atlas() {
   function folio() {
     const u = U[h],
       filtered = !!picks.length;
-    const ids = filtered ? picks : u.pov,
-      ch = filtered ? "Following" : "Through their eyes";
+    const ids = u.pov,
+      ch = "Viewpoint";
     const time = u.when ? (u.flashback ? "Flashback · " : "") + u.when : "";
     const visits = new Set(trail.map((s) => s.h));
-    const list = shown.map(stopHtml).join("");
+    const absent = filtered && !current.length;
+    const list = absent ? missingScene() : shown.map(stopHtml).join("");
+    const following = filtered
+      ? '<div class="following"><span class="eyebrow">Following</span>' +
+        travellers(picks.slice(0, 4)) +
+        (picks.length > 4 ? "<button data-choose>+" + (picks.length - 4) + " more</button>" : "") +
+        "</div>"
+      : "";
     const earlier = trail
       .filter((s) => s.h < view && s.kind !== "earlier" && (filtered || s.who.some((id) => ids.includes(id))))
       .at(-1);
@@ -257,7 +344,7 @@ P.askFirst(function atlas() {
         esc(U[earlier.h].short) +
         "</small></button>"
       : "";
-    const title = filtered && view !== h ? "Last entry · " + U[view].short : "This chapter";
+    const title = "This chapter";
     const from = review
       ? '<button class="minilink" data-return><b>Return to ' +
         esc(U[review.h].short) +
@@ -277,6 +364,7 @@ P.askFirst(function atlas() {
       '</button><div class="pov" aria-label="' +
       ch +
       '">' +
+      '<span class="role">Viewpoint</span>' +
       ids.slice(0, 4).map(face).join("") +
       (ids.length > 4 ? '<button class="person" data-choose>+' + (ids.length - 4) + "</button>" : "") +
       "</div></div>" +
@@ -287,7 +375,11 @@ P.askFirst(function atlas() {
       (filtered ? "<button data-clear>Everyone</button>" : "") +
       "</div>" +
       list +
-      prev +
+      following +
+      (absent ? "" : prev) +
+      '<div class="status">' +
+      esc(scopeStatus()) +
+      "</div>" +
       (legs.length
         ? '<button class="minilink" data-legs><b>' +
           icon("pin") +
@@ -329,14 +421,37 @@ P.askFirst(function atlas() {
     read();
     plot();
     const u = U[h],
-      lead = shown[0],
-      quick = picks.length ? meet(lead)[0] : u.pov[0];
+      lead = current[0] || shown[0],
+      quick = u.pov[0],
+      absent = !!picks.length && !current.length;
+    refreshTools(absent);
     $("world").textContent = places.roshar?.name || "World";
     $("people").toggleAttribute("data-on", picks.length > 0);
-    $("people").querySelector("span").textContent =
-      picks.length > 1 ? picks.length + " travellers" : picks.length ? names(picks[0]) : "Everyone";
+    $("people").toggleAttribute("data-pair", picks.length === 2);
+    $("people").setAttribute(
+      "aria-label",
+      picks.length ? "Choose travellers. Following " + picks.map(names).join(", ") : "Everyone · Choose travellers"
+    );
+    $("people").querySelector("span").innerHTML =
+      picks.length > 2
+        ? picks.length + " travellers"
+        : picks.length
+          ? picks.map((id) => swatch(id) + "<em>" + esc(names(id)) + "</em>").join("")
+          : "Everyone";
     $("pagebody").innerHTML = folio();
     $("page").scrollTop = 0;
+    const byline =
+      (u.pov.map(names).join(" & ") || "Scene") +
+      (absent ? "" : " · " + name(lead?.place) + (current.length > 1 ? " +" + (current.length - 1) : ""));
+    const excerpt = absent ? absenceText() : lead?.note;
+    const mobileStatus =
+      absent || !current.length
+        ? ""
+        : !layers.routes
+          ? "Lines hidden"
+          : legs.some((l) => l.fresh)
+            ? "New connection"
+            : "No new route";
     $("peek").innerHTML =
       (quick ? portrait(quick, 45) : "") +
       '<span class="peekbody"><span class="eyebrow">' +
@@ -344,27 +459,27 @@ P.askFirst(function atlas() {
       "</span><strong>" +
       esc(P.unitTitle(u)) +
       "</strong><small>" +
-      esc(
-        (view !== h ? "Last seen · " : "") +
-          (quick ? names(quick) + " · " : "") +
-          name(lead?.place) +
-          (shown.length > 1 ? " +" + (shown.length - 1) : "")
-      ) +
+      // Keep each separator with the word before it, so no line starts with one.
+      esc(byline + (mobileStatus ? " · " + mobileStatus : "")).replaceAll(" · ", "\u00a0· ") +
       '</small><span class="line">' +
-      esc(lead?.note) +
+      esc(excerpt) +
       "</span></span><i>" +
       icon("up") +
       "</i>";
-    $("announce").textContent = P.unitLabel(u) + ". " + shown.map((s) => name(s.place)).join(", ");
-    $("locate").disabled = (layers.single && view !== h) || !shown.some((s) => pin(s.place));
+    $("announce").textContent = P.unitLabel(u) + ". " + byline + ". " + (absent ? absenceText() : scopeStatus());
+    $("locate").disabled = absent || !current.some((s) => pin(s.place) && s.kind !== "vision");
     $("chapters").querySelector("span").textContent = u.kind === "chapter" ? "Ch. " + u.n : u.short;
     $("seek").value = h;
     $("seek").setAttribute("aria-valuetext", P.unitLabel(u));
     $("prev").disabled = !h;
     $("next").disabled = h >= lim;
     $("play").disabled = lim === 0;
-    $("play").title = playing ? "Pause" : h === lim ? "Replay journey" : "Play from here";
+    playbackLabel();
     document.querySelectorAll('a[href^="unfolding.html"]').forEach((a) => (a.href = "unfolding.html?at=" + u.id));
+    if (layers.single) params.set("scope", "chapter");
+    else params.delete("scope");
+    if (layers.past) params.set("recalled", "1");
+    else params.delete("recalled");
     if (h === lim) params.delete("at");
     else params.set("at", u.id);
     if (picks.length) params.set("who", picks.join(","));
@@ -416,7 +531,7 @@ P.askFirst(function atlas() {
         live = i <= h,
         yes = live && hs.has(i),
         big = i === h;
-      const col = live ? (yes ? P.unitColor(u) : "#8598a5") : "#627487";
+      const col = live ? (yes ? unitInk(u) : "#8598a5") : "#627487";
       if (live && u.part && u.part !== lastPart) {
         lastPart = u.part;
         const t = u.part.split(":")[0],
@@ -486,12 +601,20 @@ P.askFirst(function atlas() {
     hint(h);
   };
   new ResizeObserver(drawTime).observe($("timeline"));
+  window.addEventListener("resize", () => refreshTools(!!picks.length && !current.length));
+  function playbackLabel() {
+    const label = playing
+      ? "Pause"
+      : (h === lim ? "Replay " : "Play ") +
+        (layers.single ? "chapters" : picks.length ? "selected journeys" : "all journeys");
+    $("play").title = label;
+    $("play").setAttribute("aria-label", label);
+  }
   function pause() {
     playing = false;
     clearTimeout(timer);
     $("play").innerHTML = icon("play");
-    $("play").setAttribute("aria-label", "Play");
-    $("play").title = "Play";
+    playbackLabel();
   }
   function go(n, fly = false) {
     pause();
@@ -500,8 +623,7 @@ P.askFirst(function atlas() {
     $("hint").textContent = "";
     review = null;
     h = Math.min(lim, Math.max(0, n));
-    read();
-    selected = new Set(picks);
+    // Keep the requested comparison private while a name is outside this frame.
     render(fly);
   }
   function play(end = lim, mode = "next") {
@@ -517,7 +639,7 @@ P.askFirst(function atlas() {
               s.h <= end &&
               (mode === "eyes"
                 ? U[s.h].pov.some((id) => selected.has(id))
-                : !selected.size || s.who.some((id) => selected.has(id)))
+                : (mode === "next" && layers.single) || !picks.length || s.who.some((id) => selected.has(id)))
           )
           .map((s) => s.h)
       ),
@@ -660,6 +782,7 @@ P.askFirst(function atlas() {
               '">' +
               portrait(id) +
               "<span>" +
+              swatch(id) +
               esc(names(id)) +
               '<small class="sub">' +
               plural(n, "chapter") +
@@ -835,6 +958,8 @@ P.askFirst(function atlas() {
         (visits.length
           ? '<div class="logheader"><span class="eyebrow">' +
             plural(visits.length, "stop") +
+            " through " +
+            esc(short(h)) +
             "</span></div>" +
             visits.map(stopHtml).join("")
           : '<p class="summary">No journey recorded here so far.</p>') +
@@ -870,7 +995,7 @@ P.askFirst(function atlas() {
               '<button class="row" data-visit="' +
               stops.indexOf(s) +
               '"><span style="color:' +
-              (meet(s).length ? color(meet(s)[0]) : P.unitColor(U[s.h])) +
+              (meet(s).length ? color(meet(s)[0]) : unitInk(U[s.h])) +
               '">' +
               esc(U[s.h].short) +
               "</span><span>" +
@@ -885,82 +1010,262 @@ P.askFirst(function atlas() {
       '<button data-choose>Travellers</button><button class="primary" data-replay>Replay journey</button>'
     );
   }
-  function crossings(lines = legs) {
-    const unique = [...new Map(lines.map((r) => [r.title + r.past, r])).values()];
-    const body = unique
-      .map(
-        (r) =>
-          '<section class="track"><div class="eyebrow">' +
-          (r.past ? "Recalled" : "On the page") +
-          "</div><h3>" +
-          esc(r.title) +
-          "</h3>" +
-          r.legs
-            .slice()
-            .sort((a, b) => byName(a.id, b.id))
-            .map(
-              ({ id, from, to }) =>
-                '<div class="split"><button class="person" data-person="' +
-                id +
-                '">' +
-                portrait(id, 28) +
-                esc(names(id)) +
-                "</button>" +
-                '<button data-visit="' +
+  function absenceText() {
+    const subject = picks.length === 1 ? names(picks[0]) : "Travellers";
+    return subject + " · " + (view < h ? "Last seen " + short(view) : "Recalled only");
+  }
+  function missingScene() {
+    return (
+      '<div class="missing"><b>No scene for this selection in ' +
+      esc(short(h)) +
+      "</b><p>" +
+      esc(absenceText()) +
+      "</p>" +
+      (view < h
+        ? '<button class="minilink" data-visit="' +
+          stops.indexOf(shown[0]) +
+          '">Go to ' +
+          esc(short(view)) +
+          " · " +
+          esc(name(shown[0]?.place)) +
+          icon("right") +
+          "</button>"
+        : shown.map(stopHtml).join("")) +
+      "</div>"
+    );
+  }
+  function scopeStatus() {
+    if (!layers.routes) return "Lines hidden";
+    if (layers.single)
+      return plural(current.length, "scene") + (legs.length ? " · " + plural(legs.length, "link") : " · No new route");
+    const count = legs.filter((l) => l.fresh).length;
+    return count ? plural(count, "new connection") : "No new route";
+  }
+  function refreshTools(absent) {
+    const label = short(h),
+      mini = innerWidth < 380 || label.length > 7;
+    $("inside").textContent = mini ? "Chapter" : "In " + label;
+    $("through").textContent = mini ? "So far" : "Through " + label;
+    $("inside").setAttribute("aria-label", "Show only " + label);
+    $("through").setAttribute("aria-label", "Show journeys through " + label);
+    $("inside").setAttribute("aria-pressed", String(layers.single));
+    $("through").setAttribute("aria-pressed", String(!layers.single));
+    $("routes").querySelector("b").textContent = legs.length;
+    const only = legs.length === 1 ? legs[0] : null,
+      context = $("routes").querySelector("small");
+    context.hidden = !only;
+    context.textContent = only?.caption.split(" · ")[0] || "";
+    context.style.color = only?.color || "";
+    $("routes").setAttribute(
+      "aria-label",
+      "Routes · " + legs.length + " shown. " + scopeStatus() + (only ? ". " + only.owner : "")
+    );
+    $("recall").setAttribute("aria-pressed", String(layers.past));
+    $("recall").querySelector("strong").textContent = layers.past ? "On" : "Off";
+    const empty = $("empty"),
+      unplaced = !absent && !current.some((s) => pin(s.place) && s.kind !== "vision");
+    empty.hidden = !absent && !unplaced;
+    empty.innerHTML = empty.hidden
+      ? ""
+      : "<span>" +
+        (absent
+          ? "<b>" +
+            esc(picks.length === 1 ? names(picks[0]) : "Selection") +
+            " · No scene in " +
+            esc(label) +
+            "</b> " +
+            esc(view < h ? "Last seen " + short(view) : "Recalled only")
+          : "<b>" + esc(label) + "</b> No known map position") +
+        "</span>" +
+        (absent && view < h
+          ? '<button data-visit="' +
+            stops.indexOf(shown[0]) +
+            '">Go to ' +
+            esc(short(view)) +
+            icon("right") +
+            "</button>"
+          : "<button data-log>Journey log" + icon("right") + "</button>");
+  }
+  function changeScope(single) {
+    pause();
+    panel.close();
+    layers.single = single;
+    render();
+    chart.fit();
+  }
+  function toggleRecall() {
+    pause();
+    panel.close();
+    layers.past = !layers.past;
+    if (layers.past) layers.routes = true;
+    render();
+  }
+  function routeRow(r) {
+    const owners = r.ids.map((id) => '<span style="color:' + color(id) + '">' + esc(names(id)) + "</span>").join(", ");
+    return (
+      '<button class="routeRow" data-route="' +
+      legs.indexOf(r) +
+      '" style="--ink:' +
+      r.color +
+      '">' +
+      "<span>" +
+      lineSample(r) +
+      "<b>" +
+      owners +
+      "</b>" +
+      icon("right") +
+      "</span>" +
+      "<span>" +
+      esc(r.title) +
+      "</span><small>" +
+      esc(r.hint) +
+      (r.fresh ? " · This chapter" : "") +
+      "</small></button>"
+    );
+  }
+  function inspectRoute(r) {
+    const byStop = new Map();
+    for (const part of r.legs) {
+      const key = stops.indexOf(part.from) + "/" + stops.indexOf(part.to);
+      if (!byStop.has(key)) byStop.set(key, { ...part, ids: [] });
+      byStop.get(key).ids.push(part.id);
+    }
+    const explanation = r.past
+      ? "These places are linked by a recollection. The dots show no direction or confirmed journey between them."
+      : r.travel
+        ? "The text shows this journey. The arrow gives its direction. The path on the map is approximate."
+        : "The dashed line connects two recorded stops in reading order. The text leaves the journey between them open.";
+    const body =
+      '<div class="routeHead" style="--ink:' +
+      r.color +
+      '">' +
+      lineSample(r) +
+      esc(typeName(r)) +
+      "</div><h3>" +
+      esc(r.title) +
+      "</h3>" +
+      '<p class="summary">' +
+      explanation +
+      "</p>" +
+      [...byStop.values()]
+        .map(
+          ({ from, to, ids }) =>
+            '<section class="track">' +
+            travellers(ids) +
+            [from, to]
+              .map(
+                (s) =>
+                  '<button class="evidence" data-stop="' +
+                  stops.indexOf(s) +
+                  '"><b>' +
+                  esc(name(s.place)) +
+                  " · " +
+                  esc(short(s.h)) +
+                  "</b>" +
+                  "<span>" +
+                  esc(s.note) +
+                  "</span></button>"
+              )
+              .join("") +
+            (to.h !== h
+              ? '<button class="minilink" data-visit="' +
                 stops.indexOf(to) +
-                '">' +
-                esc(from.h === to.h ? U[to.h].short : U[from.h].short + " → " + U[to.h].short) +
+                '">Revisit ' +
+                esc(short(to.h)) +
                 icon("right") +
-                "</button></div>"
-            )
-            .join("") +
-          "</section>"
-      )
-      .join("");
+                "</button>"
+              : "") +
+            "</section>"
+        )
+        .join("") +
+      '<p class="summary">Pick a name to follow that traveller.</p>';
     sheet(
-      "Routes",
-      '<p class="summary">Lines connect recorded places. Pick a traveller to isolate their journey or a chapter to revisit the scene.</p>' +
-        body,
-      '<button data-choose>Compare travellers</button><button class="primary" data-done>Done</button>'
+      r.owner,
+      body,
+      '<button data-frame="' + legs.indexOf(r) + '" class="primary">Frame on map</button>',
+      null,
+      true
+    );
+  }
+  function crossings(lines = legs) {
+    // A direct map hit is a detail. The index stays accessible at every zoom,
+    // even with no lines, so the reader can recover from a restrictive filter.
+    if (lines !== legs && lines.length === 1) {
+      inspectRoute(lines[0]);
+      return;
+    }
+    const chooser = lines !== legs;
+    const answer = chooser
+      ? "Several paths meet here. Choose a connection."
+      : !layers.routes
+        ? "Route lines are turned off."
+        : layers.single
+          ? short(h) + " · " + scopeStatus()
+          : !lines.length
+            ? "No connections between mapped stops for this selection."
+            : scopeStatus() + " · Through " + short(h);
+    const more = !chooser
+      ? '<div class="routeOptions">' +
+        (!layers.routes ? "<button data-show-lines>Show lines</button>" : "") +
+        (layers.single ? "<button data-through>Show journeys so far</button>" : "") +
+        "<button data-recall>" +
+        (layers.past ? "Hide" : "Show") +
+        " recalled connections</button></div>"
+      : "";
+    sheet(
+      chooser ? "Choose a route" : "Routes",
+      '<p class="summary">' + esc(answer) + "</p>" + lines.map(routeRow).join("") + more,
+      '<button data-choose>Compare travellers</button><button class="primary" data-done>Done</button>',
+      null,
+      true
     );
   }
   function layerSheet() {
     const items = [
+      ["past", "Recalled connections"],
+      ["routes", "Route lines and names"],
+      ["single", "This chapter only"],
       ["labels", "Place names"],
       ["background", "Places outside these journeys"],
-      ["routes", "Journey lines"],
-      ["past", "Recalled journeys"],
-      ["single", "This chapter only"],
       ["night", "Night chart"],
       ["follow", "Follow scenes during playback"],
     ];
     sheet(
-      "Map layers",
-      items
-        .map(
-          ([k, t]) =>
-            '<label class="row">' +
-            t +
-            '<input type="checkbox" data-layer="' +
-            k +
-            '" ' +
-            (layers[k] ? "checked" : "") +
-            "></label>"
-        )
-        .join("") +
+      "Map key & layers",
+      '<div class="mapKey">' +
+        '<p><b class="nowDot"></b><strong>Gold pin</strong> Scene in this chapter</p>' +
+        '<p><b class="thenDot"></b><strong>Teal pin</strong> Earlier stop</p>' +
+        '<p><b class="roughDot"></b><strong>Dotted ring</strong> Approximate location</p>' +
+        '<p><span class="sample direct"></span><strong>Arrow</strong> Travel shown in the text</p>' +
+        '<p><span class="sample"></span><strong>Dashes</strong> Two recorded stops</p>' +
+        '<p><span class="sample dotted"></span><strong>Dots</strong> Recalled connection</p></div>' +
+        '<p class="summary">Each line names a traveller and the chapter of its latest stop. A plus sign counts other travellers. Select a line for everyone on it and the evidence.</p>' +
+        '<div class="eyebrow">Layers</div>' +
+        items
+          .map(
+            ([k, t]) =>
+              '<label class="row">' +
+              t +
+              '<input type="checkbox" data-layer="' +
+              k +
+              '" ' +
+              (layers[k] ? "checked" : "") +
+              "></label>"
+          )
+          .join("") +
         flourish +
-        '<p class="eyebrow">Reading the map</p><p class="summary">Gold marks this chapter. Turquoise marks earlier stops. A dotted ring means an approximate location. Local stops share a pin. Select a name or a light to open its record.</p>' +
-        '<p class="summary">Arrows join recorded places. They don’t trace exact roads. Long dashes connect sightings. Short dots lead from a recalled visit to its scene. Flashbacks have diamond ticks and a separate trail. Visions stay in the log.</p>' +
-        '<p class="summary">Drag or pinch the map. Use + and − to zoom and Home to fit. Drag the timeline or use its arrow keys. Play skips to the chosen travellers’ chapters.</p>' +
+        '<p class="summary">In shows scenes and connections introduced in one chapter, including their starting points. Through collects all stops up to that chapter. A ring of colors shows which selected travellers visited a place. Nearby stops share a pin.</p>' +
+        '<p class="summary">Timeline colors follow the viewpoint. Diamonds mark flashbacks. Chapter playback visits every chapter. Journey playback follows the selected travellers. Visions stay in the log.</p>' +
+        '<p class="summary">Drag or pinch the map. Use + and − to zoom and Home to fit. Use the timeline arrow keys to change chapters. Routes and Places also work by keyboard.</p>' +
         '<p class="summary">Coasts, ranges and cities redrawn from the opening map · ' +
         stamp(0) +
-        ". Relief and small coastal details are illustrative. The log only places people with evidence in the text.</p>",
+        ". Relief and small coastal details are illustrative.</p>",
       '<button data-allmap>Fit world</button><button class="primary" data-done>Done</button>'
     );
   }
   function visit(index) {
     const s = stops[index],
-      old = review || { h, ids: picks };
+      old = review || { h, ids: [...selected] };
     go(s.h);
     if (old.h !== h) {
       review = old;
@@ -996,6 +1301,16 @@ P.askFirst(function atlas() {
     else if ("index" in d) chapterSheet();
     else if ("log" in d) logSheet();
     else if ("legs" in d) crossings();
+    else if ("route" in d) inspectRoute(legs[+d.route]);
+    else if ("frame" in d) {
+      panel.close();
+      chart.frame(legs[+d.frame]);
+    } else if ("through" in d) changeScope(false);
+    else if ("showLines" in d) {
+      panel.close();
+      layers.routes = true;
+      render();
+    } else if ("recall" in d) toggleRecall();
     else if ("visit" in d) visit(d.visit);
     else if ("return" in d && review) {
       selected = new Set(review.ids);
@@ -1012,9 +1327,22 @@ P.askFirst(function atlas() {
     const k = e.target.dataset.layer;
     if (k in layers) {
       layers[k] = e.target.checked;
+      if (k === "routes" && !layers.routes) {
+        layers.past = false;
+        panel.querySelector('[data-layer="past"]').checked = false;
+      }
+      if (k === "past" && layers.past) {
+        layers.routes = true;
+        panel.querySelector('[data-layer="routes"]').checked = true;
+      }
       render();
     }
   };
+  $("empty").addEventListener("click", action);
+  $("inside").onclick = () => changeScope(true);
+  $("through").onclick = () => changeScope(false);
+  $("routes").onclick = () => crossings();
+  $("recall").onclick = toggleRecall;
   $("people").onclick = peopleSheet;
   $("places").onclick = placesSheet;
   $("layers").onclick = $("key").onclick = layerSheet;
@@ -1025,6 +1353,16 @@ P.askFirst(function atlas() {
   $("surface").addEventListener("wheel", pause, { passive: true });
   document.querySelector(".site-head").addEventListener("click", pause);
   $("zoom").addEventListener("click", pause);
+  // Preview a traveller without changing the comparison or the camera.
+  for (const event of ["mouseover", "focusin", "mouseout", "focusout"]) {
+    document.addEventListener(event, (e) => {
+      const button = e.target.closest?.("[data-person],[data-route]");
+      if (!button || button.contains(e.relatedTarget)) return;
+      const clearing = event === "mouseout" || event === "focusout";
+      chart.emphasize(clearing ? null : button.dataset.person || legs[+button.dataset.route]?.key);
+    });
+  }
+  panel.addEventListener("close", () => chart.emphasize(null));
   read();
   selected = new Set((params.get("who") || "").split(",").filter((id) => people.includes(id)));
   render();

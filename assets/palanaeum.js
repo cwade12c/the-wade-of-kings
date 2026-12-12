@@ -570,7 +570,7 @@
   let sid = 0;
   function sigil(e, opts = {}) {
     const size = opts.size || 64, h = opts.h ?? limit();
-    const c = entColor(e, h), lit = isPov(e.id, h), id = `sg${(sid += 1)}`;
+    const c = opts.color || entColor(e, h), lit = isPov(e.id, h), id = `sg${(sid += 1)}`;
     const words = e.name.replace(/^The /, "").split(/[\s-]+/).filter(Boolean);
     const ini = (words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0][0]).toUpperCase();
     const shape = ["person", "spren", "creature"].includes(e.kind) ? "c" : ["group", "people"].includes(e.kind) ? "s" : "d";
@@ -609,7 +609,7 @@
     const h = opts.h ?? limit(), f = faceAt(e.id, h);
     if (!f) return "";
     const size = opts.size || 64;
-    return `<img class="face${isPov(e.id, h) ? " lit" : ""}" src="${esc(f.src)}" width="${size}" height="${size}" alt="" decoding="async" style="--c:${entColor(e, h)}">`;
+    return `<img class="face${isPov(e.id, h) ? " lit" : ""}" src="${esc(f.src)}" width="${size}" height="${size}" alt="" decoding="async" style="--c:${opts.color || entColor(e, h)}">`;
   }
 
   // segmented switches (Off · On and the like): a .uf-seg of radio buttons; arrow keys move along.

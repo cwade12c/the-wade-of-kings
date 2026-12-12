@@ -60,8 +60,17 @@ window.createWorldChart = function (visit, cross) {
   }
   function trim() {
     const rect = host.getBoundingClientRect();
-    for (const key of ["tools", "zoom", "key", "locate", "locator"]) {
-      const b = $(key).getBoundingClientRect();
+    for (const el of [
+      $("wordmark"),
+      document.querySelector("#tools .choices"),
+      $("ribbon"),
+      $("empty"),
+      $("zoom"),
+      $("legend"),
+      $("locate"),
+      $("locator"),
+    ]) {
+      const b = el.getBoundingClientRect();
       if (b.width)
         blocks.push([b.left - rect.left - 6, b.top - rect.top - 5, b.right - rect.left + 6, b.bottom - rect.top + 5]);
     }
@@ -124,7 +133,7 @@ window.createWorldChart = function (visit, cross) {
     const narrow = w <= 740,
       R = narrow ? 26 : clamp(w * 0.05, 32, 69);
     const X = narrow ? w / 2 : R + 46,
-      Y = narrow ? h - 107 : h - R - 91;
+      Y = narrow ? h - 151 : h - R - 91;
     if (cam.k > 1.04 || (narrow && (screen([496, 623])[1] > Y - R - 13 || h < 430)) || (!narrow && h < 470)) {
       c.restore();
       return;
@@ -192,58 +201,182 @@ window.createWorldChart = function (visit, cross) {
     blocks.push([X - R * 1.1, Y - R * 1.6, X + R * 1.1, Y + R * 1.3]);
     c.restore();
   }
-  function thread(line, offset) {
-    let [x, y] = screen(line.a),
+  let badges = [],
+    highlighted = null,
+    locked = null;
+  function matches(l) {
+    const active = highlighted || locked;
+    return !active || active === l.key || l.ids.includes(active);
+  }
+  function thread(line, offset, marks) {
+    const [x, y] = screen(line.a),
       [u, v] = screen(line.b);
     const d = Math.hypot(u - x, v - y);
     if (d < 7) return;
-    const lift = Math.min(92, d * 0.25) + offset,
-      mx = (x + u) / 2 + ((v - y) * lift) / d,
+    const lift = Math.min(96, d * 0.26) + offset;
+    const mx = (x + u) / 2 + ((v - y) * lift) / d,
       my = (v + y) / 2 - ((u - x) * lift) / d;
-    const X = (t) => x * (1 - t) ** 2 + 2 * mx * (1 - t) * t + u * t * t;
-    const Y = (t) => y * (1 - t) ** 2 + 2 * my * (1 - t) * t + v * t * t;
+    const at = (t) => [
+      x * (1 - t) ** 2 + 2 * mx * t * (1 - t) + u * t * t,
+      y * (1 - t) ** 2 + 2 * my * t * (1 - t) + v * t * t,
+    ];
     const points = [];
-    for (let i = 0; i <= d; i += 5) {
-      const x = X(i / d),
-        y = Y(i / d);
-      if (x >= 0 && x <= w && y >= 0 && y <= h) points.push([x, y]);
+    for (let i = 0; i <= d; i += 4) {
+      const pt = at(i / d);
+      if (pt[0] >= 0 && pt[0] <= w && pt[1] >= 0 && pt[1] <= h) points.push(pt);
     }
-    strokes.push({ line, points });
+    if (!points.length) return;
+    const stroke = { line, points, at };
+    strokes.push(stroke);
     c.save();
+    const lit = matches(line),
+      strong = lit && (highlighted || locked || line.fresh || (scene.compare && !scene.lines.some((r) => r.fresh)));
+    c.globalAlpha = lit ? (strong ? 1 : scene.lines.some((r) => r.fresh) ? 0.57 : 0.86) : 0.21;
     c.beginPath();
     c.moveTo(x, y);
     c.quadraticCurveTo(mx, my, u, v);
-    c.strokeStyle = "#0613209c";
-    c.lineWidth = 4.5;
+    c.strokeStyle = "#03111ed9";
+    c.lineWidth = strong ? 6 : 5;
     c.stroke();
-    c.strokeStyle = line.color;
-    c.lineWidth = 2;
-    c.shadowColor = line.color;
-    c.shadowBlur = 5;
-    c.setLineDash(line.past ? [2, 5] : [6, 4]);
-    c.stroke();
+    c.lineWidth = strong ? 3 : 2.35;
+    const cycle = line.past ? 7 : line.travel ? 9 : 12;
+    // Shared paths carry the inks of all participants, in repeating segments.
+    const inks = line.ink.slice(0, 6);
+    inks.forEach((ink, i) => {
+      const segment = line.past ? 0.7 : line.travel ? 9 : 6;
+      c.setLineDash(inks.length === 1 && line.travel ? [] : [segment, inks.length * cycle - segment]);
+      c.lineDashOffset = -i * cycle;
+      c.strokeStyle = ink;
+      if (strong) {
+        c.shadowColor = ink;
+        c.shadowBlur = 5;
+      }
+      c.stroke();
+    });
     c.setLineDash([]);
-    if (d > 48) {
-      c.translate(X(0.57), Y(0.57));
-      c.rotate(Math.atan2(Y(0.59) - Y(0.55), X(0.59) - X(0.55)));
-      path(
-        [
-          [-4, -4],
-          [2, 0],
-          [-4, 4],
-        ],
-        "#142533",
-        4
-      );
-      path(
-        [
-          [-4, -4],
-          [2, 0],
-          [-4, 4],
-        ],
-        line.color,
-        2
-      );
+    c.shadowBlur = 0;
+    if (line.travel && d > 30) {
+      for (const t of [0.57, 0.48, 0.66, 0.39, 0.74, 0.31]) {
+        const [a, b] = at(t),
+          [e, f] = at(t + 0.015);
+        const box = [a - 9, b - 9, a + 9, b + 9];
+        if (!free(box) || marks.some((m) => Math.hypot(m.x - a, m.y - b) < (m.active ? 19 : 12))) continue;
+        stroke.arrow = [a, b];
+        blocks.push(box);
+        c.translate(a, b);
+        c.rotate(Math.atan2(f - b, e - a));
+        const chevron = [
+          [-4.5, -5],
+          [2.5, 0],
+          [-4.5, 5],
+        ];
+        path(chevron, "#071826", 5);
+        path(chevron, line.color, 2.7);
+        break;
+      }
+    }
+    c.restore();
+  }
+  // Reserve the pin, scene label and direction first. Anchor names to an actual
+  // point of the visible curve. A route without space still has its index row.
+  function badge(stroke, marks) {
+    const { line, at, points } = stroke,
+      small = w < 600;
+    const text = line.caption;
+    c.save();
+    c.font = "bold " + (small ? 12 : 13) + "px Atkinson, sans-serif";
+    const swatch = Math.min(3, line.ink.length) * 5 + 4;
+    const a = (c.measureText(text).width + swatch + 19) / 2,
+      b = small ? 11 : 13;
+    let best = null;
+    const candidates = [0.5, 0.36, 0.67, 0.24, 0.78, 0.15, 0.87].map(at);
+    if (stroke.arrow) candidates.push(stroke.arrow);
+    if (cam.k > 1.1) candidates.push(...[0.25, 0.5, 0.75].map((t) => points[Math.floor(t * points.length)]));
+    for (const [x, y] of candidates) {
+      if (
+        x < 5 ||
+        x > w - 5 ||
+        y < 5 ||
+        y > h - 5 ||
+        marks.some((m) => Math.hypot(m.x - x, m.y - y) < (m.active ? 17 : 10))
+      )
+        continue;
+      const arrow = stroke.arrow && x === stroke.arrow[0] && y === stroke.arrow[1];
+      if (!arrow && stroke.arrow && Math.hypot(stroke.arrow[0] - x, stroke.arrow[1] - y) < 9) continue;
+      const crowded = strokes.some((s) => s !== stroke && s.points.some(([px, py]) => Math.hypot(px - x, py - y) < 9));
+      for (const dist of [10, 25, 43, 64, 87, 115, 142]) {
+        if (best && dist > best.score + 10) break;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, -1],
+          [0, 1],
+          [1, -1],
+          [-1, -1],
+          [1, 1],
+          [-1, 1],
+          [-0.55, 1],
+          [-0.55, -1],
+          [0.55, -1],
+          [0.55, 1],
+        ]) {
+          const X = clamp(x + dx * (a + dist), a + 9, w - a - 9),
+            Y = y + dy * (b + dist);
+          const box = [X - a - 3, Y - b - 3, X + a + 3, Y + b + 3];
+          if (!free(box)) continue;
+          const ex = clamp(x, X - a + 3, X + a - 3),
+            ey = clamp(y, Y - b + 3, Y + b - 3);
+          const len = Math.hypot(ex - x, ey - y);
+          if (len < 8 || len > 152) continue;
+          let score = len + Math.hypot(x - at(0.5)[0], y - at(0.5)[1]) * 0.25;
+          // Try to point into a distinct stretch of ink, away from crossings.
+          if (crowded) score += 65;
+          if (best && score >= best.score) continue;
+          const guides = [];
+          for (let t = arrow ? 15 : 4; t < len - 3; t += 4) {
+            const mx = x + ((ex - x) * t) / len,
+              my = y + ((ey - y) * t) / len;
+            guides.push([mx - 1.6, my - 1.6, mx + 1.6, my + 1.6]);
+          }
+          if (!guides.every(free)) continue;
+          for (const s of strokes)
+            for (const [px, py] of s.points) if (Math.abs(px - X) < a + 4 && Math.abs(py - Y) < b + 4) score += 8;
+          if (!best || score < best.score) best = { x, y, X, Y, ex, ey, box, guides, score, arrow };
+        }
+      }
+    }
+    if (best) {
+      const { x, y, X, Y, ex, ey, box, guides, arrow } = best;
+      blocks.push(box, ...guides, [x - 3, y - 3, x + 3, y + 3]);
+      badges.push({ line, box, target: [x, y] });
+      c.globalAlpha = !matches(line)
+        ? 0.42
+        : !highlighted && !locked && !line.fresh && scene.lines.some((r) => r.fresh)
+          ? 0.8
+          : 1;
+      const f = arrow ? 7 / Math.hypot(ex - x, ey - y) : 0;
+      const guide = [
+        [x + (ex - x) * f, y + (ey - y) * f],
+        [ex, ey],
+      ];
+      path(guide, "#041525", 3.3);
+      path(guide, line.color, 1.2);
+      if (!arrow) {
+        circle(x, y, 3.6, "#071827", true);
+        circle(x, y, 2.1, line.color, true);
+      }
+      c.beginPath();
+      c.roundRect(X - a, Y - b, 2 * a, 2 * b, 7);
+      c.fillStyle = "#071624fa";
+      c.fill();
+      c.lineWidth = 1;
+      c.strokeStyle = line.color;
+      c.stroke();
+      line.ink.slice(0, 3).forEach((ink, i) => circle(X - a + 9 + 5 * i, Y, 3, ink, true));
+      c.fillStyle = line.ids.length > 1 ? "#eff6fe" : line.color;
+      c.textAlign = "left";
+      c.textBaseline = "middle";
+      c.fillText(text, X - a + swatch + 8, Y + 0.7);
     }
     c.restore();
   }
@@ -287,17 +420,47 @@ window.createWorldChart = function (visit, cross) {
     blocks.push([x - radius - 5, y - radius - 5, x + radius + 5, y + radius + 5]);
     hits.push({ p, box: [x - 13, y - 13, x + 13, y + 13] });
   }
-  function label(p) {
+  function label(p, compact = false) {
     const { x, y, on, active } = p,
       small = w < 600;
     const region = p.region && !on;
-    const size = active ? (small ? 16 : 20) : on ? (small ? 13 : 16) : region ? (small ? 10 : 13) : small ? 12 : 14;
+    const size = active
+      ? compact
+        ? 14
+        : small
+          ? 16
+          : 20
+      : on
+        ? small
+          ? 13
+          : 16
+        : region
+          ? small
+            ? 10
+            : 13
+          : small
+            ? 12
+            : 14;
     const text = region ? p.name.toUpperCase() : p.name;
     c.font = region ? "bold " + size + "px Atkinson, sans-serif" : size + "px Fell, Georgia, serif";
     c.letterSpacing = region ? "1.25px" : "0px";
-    const a = c.measureText(text).width / 2 + (on ? 7 : 4),
-      b = size * 0.5 + (on ? 5 : 3);
-    const gap = active ? 23 : on ? 14 : 10;
+    const subtitle =
+      active && p.chapter
+        ? p.chapter
+            .split(" & ")
+            .map((s) => s.split(" ")[0])
+            .join(" & ") +
+          " · " +
+          scene.stamp
+        : "";
+    const titleWidth = c.measureText(text).width;
+    c.save();
+    c.font = "bold " + (small ? 11 : 12) + "px Atkinson, sans-serif";
+    const subWidth = c.measureText(subtitle).width;
+    c.restore();
+    const a = Math.max(titleWidth, subWidth) / 2 + (on ? 8 : 4),
+      b = size * 0.5 + (on ? 5 : 3) + (subtitle ? 8 : 0);
+    const gap = active ? (compact ? 18 : 23) : on ? 14 : 10;
     const options = region
       ? [[0, 0]]
       : [
@@ -311,7 +474,8 @@ window.createWorldChart = function (visit, cross) {
           [-1, 1],
         ];
     const positions = options.map(([i, j]) => [i, j, 0]);
-    if (on) for (const extra of [18, 34, 52, 75]) for (const [i, j] of options) positions.push([i, j, extra]);
+    if (active) for (const j of [-1, 1]) for (const i of [-0.5, 0.5, -0.8, 0.8]) options.push([i, j]);
+    if (on) for (const extra of [10, 21, 34, 52, 75]) for (const [i, j] of options) positions.push([i, j, extra]);
     // Keep as much of the journey visible as possible, especially its direction.
     const penalty = ([i, j, d]) => {
       const xx = x + i * (a + gap + d * 0.38),
@@ -325,11 +489,18 @@ window.createWorldChart = function (visit, cross) {
       for (const row of positions) row.push(penalty(row));
       positions.sort((l, r) => l[3] - r[3]);
     }
+    // In a tight cluster the only clear spot can be partway between the
+    // usual eight bearings. Try an off-axis leader before losing the scene.
+    if (active)
+      for (const distance of [0, 16, 32, 56, 82, 110])
+        for (const side of [-1, 1])
+          for (const rise of [-0.25, 0.25, -0.55, 0.55, -0.85, 0.85]) positions.push([side, rise, distance]);
     for (const [i, j, extra] of positions) {
       let X = x + i * (a + gap + extra * 0.38),
         Y = y + j * (b + gap + extra);
-      if (!i) X = clamp(X, a + 8, w - a - 8);
+      if (!i || active) X = clamp(X, a + 8, w - a - 8);
       const box = [X - a - 2, Y - b - 2, X + a + 2, Y + b + 2];
+      if (active && Math.hypot(Math.max(0, Math.abs(x - X) - a), Math.max(0, Math.abs(y - Y) - b)) < 17) continue;
       if (!free(box) || (!on && penalty([i, j, extra]) > 1.5)) continue;
       if (on && (extra || (i && j) || Math.abs(x - X) > a + gap)) {
         // Keep leaders out of nearby dots, ink, instruments and previous leaders.
@@ -382,12 +553,20 @@ window.createWorldChart = function (visit, cross) {
         c.strokeText(text, X, Y + 1);
       }
       c.fillStyle = active ? "#172332" : on ? "#f5fffa" : region ? "#ffe7bc" : "#fff3d8";
-      c.fillText(text, X, Y + 1);
+      c.fillText(text, X, Y + 1 - (subtitle ? 7 : 0));
+      if (subtitle) {
+        c.font = "bold " + (small ? 11 : 12) + "px Atkinson, sans-serif";
+        c.fillStyle = "#35404a";
+        c.fillText(subtitle, X, Y + size * 0.5 + 2);
+      }
       blocks.push(box);
       hits.push({ p, box, label: true });
-      break;
+      c.letterSpacing = "0px";
+      return true;
     }
     c.letterSpacing = "0px";
+    if (active && !compact) return label(p, true);
+    return false;
   }
   function locator() {
     const inset = $("locator");
@@ -430,29 +609,89 @@ window.createWorldChart = function (visit, cross) {
     trim();
     stipple();
     bearings();
-    scene.lines.forEach((l) => thread(l, l.offset));
+    badges = [];
     const marks = scene.marks
       .map((p) => {
         const [x, y] = screen(p.xy);
         return { ...p, x, y };
       })
       .filter((p) => p.x > 0 && p.x < w && p.y > 0 && p.y < h);
+    scene.lines
+      .slice()
+      .reverse()
+      .forEach((l) =>
+        thread(
+          l,
+          l.offset,
+          marks.filter((m) => m.on)
+        )
+      );
     // Suppress colliding dots before labels. A merged town stays in the index.
     const visible = [];
-    for (const p of marks) {
-      if (!p.on && p.region) {
-        visible.push(p);
-        continue;
-      }
-      if (visible.some((q) => (!q.region || q.on) && Math.hypot(p.x - q.x, p.y - q.y) < (q.active ? 26 : 16))) continue;
+    for (const p of marks.filter((p) => p.on)) {
+      if (visible.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < (q.active ? 26 : 16))) continue;
       visible.push(p);
-      pin(p);
     }
+    const cramped = w < 385;
+    if (cramped) {
+      // On a small screen use the scene callout before spending room on
+      // historical stops. Those stops remain available at the next zoom.
+      for (const p of visible.filter((p) => p.active)) pin(p);
+      if (scene.labels) for (const p of visible.filter((p) => p.active)) label(p);
+      for (let i = visible.length - 1; i >= 0; i--) {
+        const p = visible[i];
+        if (p.active) continue;
+        if (free([p.x - 6, p.y - 6, p.x + 6, p.y + 6])) pin(p);
+        else visible.splice(i, 1);
+      }
+    } else for (const p of visible) pin(p);
     const beacon = $("beacon"),
       active = visible.find((p) => p.active);
     beacon.hidden = !active;
     if (active) beacon.style.transform = "translate(" + active.x + "px," + active.y + "px)";
-    if (scene.labels) visible.forEach(label);
+    if (!cramped && scene.labels) visible.filter((p) => p.active).forEach((p) => label(p));
+    const destinations = new Set(scene.lines.flatMap((l) => l.places));
+    // At world scale on a phone there may only be room for two names.
+    // Lead with the selected line, then fresh evidence and the layer the reader
+    // explicitly turned on. Prefer connections to the scene over distant ones.
+    const priority = ({ line }) =>
+      (line.key === locked ? 100 : 0) +
+      (line.fresh ? 40 : 0) +
+      (line.past ? 20 : 0) +
+      (line.places.includes(active?.id) ? 10 : 0) +
+      (line.travel ? 5 : 0) +
+      (line.past && line.ids.length === 1 ? 2 : 0);
+    const top = [...strokes]
+      .reverse()
+      .sort((a, b) => priority(b) - priority(a) || a.line.legs[0].to.h - b.line.legs[0].to.h);
+    const cap = w < 600 && cam.k < 1.3 ? (w < 370 || h < 440 ? 2 : 3) : Infinity;
+    // Routes need a named landmark to read as journeys. After the chosen and
+    // this chapter's routes, name the route end with the most chapters of stops
+    // (marks arrive by rank), then badge the rest. Only phones at world scale
+    // need this; wider charts name every end anyway.
+    const named = new Set(),
+      ends = visible.filter((p) => p.on);
+    const urgent = (t) => t.line.fresh || t.line.key === locked;
+    for (const t of top) if (urgent(t) && badges.length < cap) badge(t, ends);
+    const hub = scene.labels && cap < Infinity && visible.find((p) => !p.active && destinations.has(p.id));
+    if (hub) {
+      named.add(hub.id);
+      label(hub);
+    }
+    for (const t of top) if (!urgent(t) && badges.length < cap) badge(t, ends);
+    // Contextual names yield to scene labels and to route hit areas.
+    for (const p of marks.filter((p) => !p.on)) {
+      if (!p.region) {
+        if (!free([p.x - 7, p.y - 7, p.x + 7, p.y + 7])) continue;
+        pin(p);
+      }
+      visible.push(p);
+    }
+    if (scene.labels)
+      visible
+        .filter((p) => !p.active && !named.has(p.id))
+        .sort((a, b) => Number(destinations.has(b.id)) - Number(destinations.has(a.id)))
+        .forEach((p) => label(p));
     $("out").disabled = cam.k <= 1.001;
     $("in").disabled = cam.k >= 9.99;
   }
@@ -484,6 +723,7 @@ window.createWorldChart = function (visit, cross) {
     tip.hidden = true;
     focus = null;
     cancelAnimationFrame(tween);
+    locked = null;
     limit(goal);
     if (!smooth || P.reducedMotion) {
       cam = goal;
@@ -492,7 +732,7 @@ window.createWorldChart = function (visit, cross) {
     }
     const from = cam,
       start = performance.now();
-    if (Math.hypot(goal.x - from.x, goal.y - from.y) < 0.01 && Math.abs(goal.k - from.k) < 0.001) return;
+    if (Math.hypot(goal.x - from.x, goal.y - from.y) < 0.01 && Math.abs(goal.k - from.k) < 0.001) return redraw();
     const frame = (now) => {
       const t = clamp((now - start) / 550, 0, 1),
         a = t * t * (3 - 2 * t);
@@ -517,18 +757,51 @@ window.createWorldChart = function (visit, cross) {
     const b = host.getBoundingClientRect();
     return [e.clientX - b.left, e.clientY - b.top];
   }
-  function pick([x, y]) {
-    const label = hits.find(({ label, box: [l, t, r, b] }) => label && x >= l && x <= r && y >= t && y <= b);
+  function pick([x, y], touch = false) {
+    const inside = ({ box: [l, t, r, b] }) => x >= l && x <= r && y >= t && y <= b;
+    const label = hits.find((hit) => hit.label && inside(hit));
     if (label) return label.p;
+    const tag = badges.find(inside);
+    const arrow = strokes.find((s) => s.arrow && Math.hypot(s.arrow[0] - x, s.arrow[1] - y) < 9);
+    const joint = badges.find((b) => Math.hypot(x - b.target[0], y - b.target[1]) < 6);
+    const direct = tag?.line || arrow?.line || joint?.line;
+    if (direct) return routeHit([direct]);
     const near = hits
-      .filter((hit) => !hit.label)
+      .filter((t) => !t.label)
       .map(({ p }) => [p, Math.hypot(p.x - x, p.y - y)])
-      .sort((a, b) => a[1] - b[1]);
-    if (near.length && near[0][1] < 14) return near[0][0];
-    const threads = strokes.filter((s) => s.points.some(([u, v]) => Math.hypot(x - u, y - v) < 8));
-    if (threads.length)
-      return { lines: threads.map((t) => t.line), name: threads[0].line.title, hint: "Explore journeys" };
+      .sort((a, b) => a[1] - b[1])[0];
+    if (near && near[1] < (near[0].on ? (touch ? 13 : 10) : 6)) return near[0];
+    const paths = strokes.filter((s) => s.points.some(([a, b]) => Math.hypot(x - a, y - b) < (touch ? 15 : 8)));
+    if (paths.length) return routeHit(paths.map((s) => s.line));
+    if (near && near[1] < (touch ? 21 : 15)) return near[0];
     return null;
+  }
+  function routeHit(lines) {
+    return {
+      lines,
+      name: lines.length === 1 ? lines[0].owner : lines.length + " connections",
+      hint: lines.length === 1 ? lines[0].hint + " · " + lines[0].title : lines.map((l) => l.owner).join(" / "),
+    };
+  }
+  function emphasize(key) {
+    if (highlighted === key) return;
+    highlighted = key;
+    redraw();
+  }
+  function frame(line) {
+    const [a, b] = line.a,
+      [x, y] = line.b;
+    const k = clamp(
+      Math.min(
+        (w - 112) / (Math.max(40, Math.abs(x - a)) * scale),
+        (h - 230) / (Math.max(40, Math.abs(y - b)) * scale)
+      ),
+      1.15,
+      6
+    );
+    move({ x: (a + x) / 2, y: (b + y) / 2, k });
+    locked = line.key;
+    redraw();
   }
   function pair() {
     const [[x, y], [u, v] = [x, y]] = [...pointers.values()];
@@ -537,6 +810,7 @@ window.createWorldChart = function (visit, cross) {
   host.onpointerdown = (e) => {
     if (e.button !== 0) return;
     host.setPointerCapture(e.pointerId);
+    pending = null;
     pointers.set(e.pointerId, point(e));
     drag = { start: pair(), cam, shifted: pointers.size > 1 };
     tip.hidden = true;
@@ -565,6 +839,7 @@ window.createWorldChart = function (visit, cross) {
     }
     if (e.pointerType === "touch") return;
     focus = pick(pt);
+    emphasize(focus?.lines?.length === 1 ? focus.lines[0].key : null);
     host.style.cursor = focus ? "pointer" : "";
     tip.hidden = !focus;
     if (focus) {
@@ -574,22 +849,31 @@ window.createWorldChart = function (visit, cross) {
     }
   };
   host.onpointerleave = () => {
+    emphasize(null);
     tip.hidden = true;
+  };
+  // Open on the completed click. Opening on pointerup lets a touchscreen's
+  // subsequent click hit the new dialog or its backdrop a second time.
+  let pending = null;
+  host.onclick = () => {
+    const p = pending;
+    pending = null;
+    if (p?.lines) cross(p.lines);
+    else if (p) visit(p.id);
   };
   host.onlostpointercapture =
     host.onpointercancel =
     host.onpointerup =
       (e) => {
         if (!pointers.delete(e.pointerId)) return;
-        const p = e.type === "pointerup" && !drag.shifted && pick(point(e));
+        const p = e.type === "pointerup" && !drag.shifted && pick(point(e), e.pointerType !== "mouse");
         if (pointers.size) {
           drag = { cam, start: pair(), shifted: true };
           return;
         }
         host.classList.remove("drag");
         drag = null;
-        if (p?.lines) cross(p.lines);
-        else if (p) visit(p.id);
+        pending = p;
       };
   host.ondblclick = (e) => {
     if (!pick(point(e))) zoom(cam.k * 1.7, ...point(e));
@@ -619,12 +903,26 @@ window.createWorldChart = function (visit, cross) {
   return {
     fit,
     find,
+    frame,
+    emphasize,
     set(data) {
+      pending = highlighted = locked = null;
       scene = data;
       tip.hidden = true;
       tip.textContent = "";
       redraw();
     },
-    debug: () => ({ width: w, height: h, cam, hits, blocks, scene }),
+    debug: () => ({
+      width: w,
+      height: h,
+      cam,
+      hits,
+      blocks,
+      scene,
+      badges,
+      hit: (x, y, touch) => pick([x, y], touch),
+      arrows: strokes.filter((s) => s.arrow).map((s) => ({ key: s.line.key, xy: s.arrow })),
+      locked,
+    }),
   };
 };
