@@ -75,6 +75,10 @@
   const rim = (a, b) => Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
   // lighter tints of the tie colours, for text on the dark sky
   const TINT = { family: "#e3ad4c", command: "#74afff", support: "#4fd1a0", hostile: "#f58e9b", other: "#b3bccb" };
+  // Keep the lighter ink for lettering. The strokes carry more chroma, even
+  // at low opacity. Dash patterns still encode how a tie is known.
+  const STROKE = { family: "#ffb121", command: "#4095ff", support: "#16cd8c", hostile: "#ff5268", other: "#a2b1c5" };
+  const CAPTION_PX = 12, LEADING = 15;
   // which tie colours a pair's single line in The Cast
   const PRIORITY = ["family", "hostile", "command", "support", "other"];
   const ALWAYS = new Set(["cast", "groups"]);   // The Cast's layers that can't be switched off
@@ -184,7 +188,7 @@
             d[key] = .38 * (d.at[axis] - lo) / range + .62 * (i + .5) / line.length - .5;
           });
         }
-        const ratio = shape === "wide" ? 2.12 : .7;
+        const ratio = shape === "wide" ? 2.55 : .7;
         for (const d of points) {
           const { x, y } = d;
           d.x = W / 2 + span * Math.sqrt(ratio) * x * Math.sqrt(1 - 1.65 * y * y);
@@ -651,7 +655,9 @@
     const pad = { top: 24, right: 24, bottom: 24, left: 24, ...margins() };
     let curH = lim, pinned = new Set(), drawn = new Set(nodes.map((n) => n.id));
     let soft = new Set();     // Ripples' second ring: named before anyone else, where there's room
-    const subs = new Map();   // in focus: id -> [text, colour] for the tie under a name
+    let ringOrder = [], preview = null;
+    let guideCamera = null, ringExtent = null;
+    const subs = new Map();   // in focus: the single tie the ring shows for each neighbour
     // the names a lens or a traced path lights, among those drawn; null when nothing is lit
     // that way, or when someone is picked (their ring sits above the lens)
     function lightSet() {
@@ -728,7 +734,7 @@
     function budget(cw, ch) {
       const kFit = fitTransform(true).k;
       const scale = Math.max(1, T.k / kFit);
-      return Math.max(6, Math.round((cw * ch / 47500) * Math.min(2.4, Math.pow(scale, .95))));
+      return Math.max(6, Math.round((cw * ch / (cw < 600 ? 37000 : 28000)) * Math.min(2.4, Math.pow(scale, .95))));
     }
     // the page's own buttons and readout, as boxes in the map's screen space: names keep off them
     // (ring: also what a phone's ring keeps off, the band above the tabs' foot and the card)
@@ -746,6 +752,55 @@
     let traceAfter = false;
     // Asking only marks the names: they're placed once, just before the next frame is drawn.
     function layoutLabels() { needPlace = true; invalidate(); }
+    // Reserve the whole caption, including the second line. A long or
+    // qualified tie belongs in the guide, where it can be read in full.
+    function caption(tie, room) {
+      if (!tie || (tie.basis && tie.basis !== "seen")) return null;
+      ctx.save();
+      ctx.font = font(CAPTION_PX, 700);
+      const lines = [];
+      for (const word of tie.label.split(/\s+/)) {
+        const i = lines.length - 1;
+        if (i < 0 || ctx.measureText(lines[i] + " " + word).width > room) lines.push(word);
+        else lines[i] += " " + word;
+      }
+      const w = Math.max(...lines.map(line => ctx.measureText(line).width));
+      ctx.restore();
+      return lines.length <= 2 && w <= room ? { lines, w, color: TINT[tie.type] } : null;
+    }
+    // A ring label and its leader are one placement. Run from the rim to
+    // the nearest edge of the text block, leaving a little air before the ink.
+    function ringLeader(n, sx, sy, c, w, h, placed, spheres) {
+      const dx = Math.max(c.x0 - sx, Math.min(0, c.x0 + w - sx));
+      const dy = Math.max(c.y0 - sy, Math.min(0, c.y0 + h - sy));
+      const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+      const radius = n.r * S * T.k * ringScale(n);
+      const rim = n.square ? radius / Math.max(Math.abs(ux), Math.abs(uy)) : radius;
+      if (len < rim + 9) return null;
+      // A leader that leaves along the name's own spoke reads as a doubled
+      // line. Compare with the direction each tie to the picked name leaves.
+      for (const l of focus && n !== focus ? (cast() ? pairsOf.get(n.id) : adj.get(n.id)) || [] : []) {
+        if (!l.vis || (l.source !== focus && l.target !== focus)) continue;
+        const G = geom(l), atS = l.source === n;
+        const ox = atS ? G[0] : G[4], oy = atS ? G[1] : G[5];
+        const px = G[2] ?? (atS ? G[4] : G[0]), py = G[3] ?? (atS ? G[5] : G[1]);
+        const d = Math.hypot(px - ox, py - oy) || 1;
+        if (((px - ox) * ux + (py - oy) * uy) / d > .9) return null;
+      }
+      const x = sx + ux * rim, y = sy + uy * rim;
+      const ex = sx + ux * (len - 3), ey = sy + uy * (len - 3);
+      const bounds = [Math.min(x, ex) - 2, Math.min(y, ey) - 2, Math.max(x, ex) + 2, Math.max(y, ey) + 2];
+      if (placed.hits(bounds) || spheres.near(bounds, s => {
+        if (s.n === n) return false;
+        const t = Math.max(0, Math.min(len - rim - 3, (s.cx - x) * ux + (s.cy - y) * uy));
+        return Math.hypot(x + ux * t - s.cx, y + uy * t - s.cy) < s.cr;
+      })) return null;
+      return { bounds, points: [x - sx, y - sy, ex - sx, ey - sy] };
+    }
+    function leaderPoints(n, lab) {
+      const [x, y, ex, ey] = lab.leader, sx = T.applyX(n.x), sy = T.applyY(n.y);
+      return [sx + x, sy + y, sx + ex, sy + ey];
+    }
     function placeNames() {
       calls.placeNames += 1;
       placedAt = performance.now();
@@ -753,22 +808,22 @@
       if (!named) return;
       const k = T.k, [cw, ch] = stageSize();
       const shownN = nodes.filter((n) => n.h <= curH && drawn.has(n.id));
+      const anchored = page && !!focus;
       const spheres = grid();
       shownN.forEach((n) => {
-        const cx = T.applyX(n.x), cy = T.applyY(n.y), cr = n.r * S * k * ringScale(n) + 3;
+        const cx = T.applyX(n.x), cy = T.applyY(n.y);
+        const cr = n.r * S * k * ringScale(n) * (anchored && n.square ? Math.SQRT2 : 1) + 3;
         spheres.add({ cx, cy, cr, n }, [cx - cr, cy - cr, cx + cr, cy + cr]);
       });
-      const gap = page ? 8 : 4, placed = boxes(), controls = avoidBoxes();
-      controls.forEach((b) => placed.add(b));
-      const ringOff = focus && cw <= 760 ? avoidBoxes(true) : [];
-      ringOff.forEach(b => placed.add(b));
-      const keepOff = ringOff.concat(controls);
-      const offLimits = (c, w, hh) => c.x0 < 2 || c.x0 + w > cw - 2 || keepOff.some((b) => c.x0 < b[2] && b[0] < c.x0 + w && c.y0 < b[3] && b[1] < c.y0 + hh);
+      const gap = anchored ? 10 : page ? 8 : 4, vertical = anchored ? gap : page ? 7 : 1;
+      const placed = boxes();
+      avoidBoxes().forEach(b => placed.add(b));
+      if (focus && cw <= 760) avoidBoxes(true).forEach(b => placed.add(b));
       const sphereCost = (b, self) => {
         let hits = 0;
         const pov = spheres.near(b, (s) => {
           if (s.n === self || !circleHits(b, s.cx, s.cy, s.cr)) return false;
-          if (P.isPov(s.n.id, curH)) return true;
+          if (P.isPov(s.n.id, curH) || (page && s.n.lab)) return true;
           hits += 1;
           return false;
         });
@@ -782,6 +837,7 @@
       // Sort only the visible candidates. While focused the ring is the only
       // layer with lettering. The rest of the sky remains available to pick.
       const order = page ? shownN.filter(n => {
+        if (guideCamera && n.id !== preview) return false;
         if (focus && !pinned.has(n.id) && !soft.has(n.id)) return false;
         return T.applyX(n.x) >= 0 && T.applyX(n.x) <= cw && T.applyY(n.y) >= 0 && T.applyY(n.y) <= ch;
       }) : shownN.slice();
@@ -792,8 +848,20 @@
       }
       order.sort((a,b) => b.priority - a.priority);
       const B = page && !focus ? Math.max(lit ? 12 : 0, budget(cw, ch)) : Infinity;
-      const capacity = ch < 340 ? 6 : cw < 600 ? (soft.size ? 9 : 13) : cw < 1040 ? 19 : 31;
+      const capacity = ch < 490 ? 10 : cw < 600 ? (soft.size ? 9 : 19) : cw < 1040 ? 20 : 37;
+      const captionLimit = soft.size || ch < 490 ? 0 : cw < 600 ? 4 : cw < 1040 ? 5 : 9;
+      let captions = 0;
       const ringBudget = focus && page ? Math.round(capacity * Math.max(1, T.k)) : Infinity;
+      // Share the ink across the chart. At rest, several nearby names
+      // make room for the next cluster. On a ring, use equal arcs so one
+      // crowded sector cannot take the entire budget.
+      const namedSpots = [], sectors = new Map();
+      const interactions = meets(focus);
+      const sectorSize = Math.max(1, Math.floor((ringBudget - 1) / 8));
+      if (focus && page && !soft.size && !state.pair && !state.lens && ringOrder.length > ringBudget) {
+        ringOrder.forEach(({ id }, i) => sectors.set(id, Math.floor(i * 8 / ringOrder.length)));
+      }
+      const used = Array(8).fill(0);
       let count = 0;
       // a family tree (F.2): each member's name centred under its sphere, always; nobody else's
       // name lands on the tree's box
@@ -813,19 +881,32 @@
         const want = forced || castNow || (opts.labels === "pov" ? P.isPov(n.id, curH) : opts.labels === "major" ? major(n) : true);
         if (!want) continue;
         const sx = T.applyX(n.x), sy = T.applyY(n.y), r = n.r * S * k * ringScale(n) + (page && n.lit ? 4 : 0);
-        const full = page && (pinned.size > (cw < 700 ? 5 : 13) || soft.size) && !meets(focus) ? null : subs.get(n.id);
-        const important = forced || now.has(n.id) || P.isPov(n.id, curH) || n.degree >= 4;
+        // An obscured sphere cannot anchor a readable label.
+        if (page && !focus && !forced && placed.hits([sx - 1, sy - 1, sx + 1, sy + 1])) continue;
+        const sector = sectors.get(n.id);
+        if (sector !== undefined && !n.lit && used[sector] >= sectorSize) continue;
+        if (page && castNow && !forced && !lit && !focus && !n.lit && n.srank >= B) {
+          const local = namedSpots.filter(([x, y]) => Math.hypot(x - sx, y - sy) < 120);
+          if (local.length >= 2) continue;
+        }
+        // Never promote a quiet spoke or substitute an older tie for a
+        // missing interaction under This chapter.
+        const full = focus && !guideCamera && n.alpha === 1 && captions < captionLimit
+          ? caption((interactions || subs).get(n.id), cw < 600 ? 113 : 150) : null;
+        const featured = page && !tl && (focus ? n === focus : n.lit);
+        const prominent = page && !focus && castNow && n.srank < 2 * B;
+        const important = prominent || forced || now.has(n.id) || P.isPov(n.id, curH) || n.degree >= 4;
         // the spots around the sphere for a box w × hh, in preference order
         const spots = (st, only) => {
-          const w = Math.max((page && n.lit && !focus && !tl ? n.displayW : n.tw) || n.e.name.length * LABEL_PX * 0.55, st ? st[0].length * SUB_PX * (castNow ? 0.6 : 0.52) : 0);
-          const hh = (page && n.lit && !focus && !tl ? 21 : LABEL_PX) * 1.15 + (st ? SUB_PX * 1.3 : 0);
-          const mid = sy - (page && n.lit && !focus && !tl ? 21 : LABEL_PX) * 0.575;   // the name's line sits level with the sphere
-          const d = r * 0.72 + (page ? 5 : 0);   // the diagonal spots tuck in at the sphere's shoulders
+          const w = Math.max((featured ? n.displayW : n.tw) || n.e.name.length * LABEL_PX * 0.55, st ? st.w : 0);
+          const hh = (featured ? 21 : LABEL_PX) * 1.15 + (st ? LEADING * st.lines.length : 0);
+          const mid = sy - (featured ? 21 : LABEL_PX) * 0.575;   // the name's line sits level with the sphere
+          const d = r * 0.72 + (anchored ? 9 : page ? 5 : 0);   // the diagonal spots tuck in at the sphere's shoulders
           const cands = {
             r: { k: "r", x0: sx + r + gap, y0: mid },
             l: { k: "l", x0: sx - r - gap - w, y0: mid },
-            b: { k: "b", x0: sx - w / 2, y0: sy + r + (page ? 7 : 1) },
-            t: { k: "t", x0: sx - w / 2, y0: sy - r - (page ? 7 : 1) - hh },
+            b: { k: "b", x0: sx - w / 2, y0: sy + r + vertical },
+            t: { k: "t", x0: sx - w / 2, y0: sy - r - vertical - hh },
             tr: { k: "tr", x0: sx + d + 1, y0: sy - d - hh + 2 },
             tl: { k: "tl", x0: sx - d - 1 - w, y0: sy - d - hh + 2 },
             br: { k: "br", x0: sx + d + 1, y0: sy + d - 2 },
@@ -844,8 +925,26 @@
           // how many spheres a spot would cover (Infinity if it's off screen, over a name, or over a lit sphere)
           const cost = (c) => {
             const b = [c.x0 - 1, c.y0, c.x0 + w + 1, c.y0 + hh];
+            if (sector !== undefined && w > cw * .18 && !st && c.k !== n.pref) return Infinity;
             if (b[0] < 2 || b[2] > cw - 2 || placed.hits(b)) return Infinity;
             if (page && (b[1] < 2 || b[3] > ch - 2)) return Infinity;
+            // The picked name needs no leader while no other sphere is as
+            // near its label as its own. On a crowded phone ring it keeps one.
+            const near = (cx, cy) => Math.hypot(Math.max(b[0] - cx, 0, cx - b[2]), Math.max(b[1] - cy, 0, cy - b[3]));
+            const mid = (cx, cy) => Math.hypot((b[0] + b[2]) / 2 - cx, (b[1] + b[3]) / 2 - cy);
+            const ownR = n.r * S * T.k * ringScale(n), own = near(sx, sy), ownMid = mid(sx, sy);
+            const alone = n === focus && !spheres.near([b[0] - own - 4, b[1] - own - 4, b[2] + own + 4, b[3] + own + 4], m =>
+              m.n !== n && (near(m.cx, m.cy) < own + 4 || near(m.cx, m.cy) - (m.cr - 3) < own - ownR + 4 || mid(m.cx, m.cy) < ownMid + 4));
+            if (anchored && !alone) {
+              c.leader = ringLeader(n, sx, sy, c, w, hh, placed, spheres);
+              if (!c.leader) return Infinity;
+            }
+            // A caption must not sit beside another sphere, where it could
+            // be read as that name's tie. Keep a clear margin around it.
+            if (anchored && st) {
+              const e = [b[0] - 10, b[1] - 10, b[2] + 10, b[3] + 10];
+              if (spheres.near(e, m => m.n !== n && circleHits(e, m.cx, m.cy, m.cr))) return Infinity;
+            }
             return sphereCost(b, n);
           };
           if (only) ord.splice(0, ord.length, ...ord.filter((o) => only.includes(o)));
@@ -855,8 +954,9 @@
             if (v < best) { best = v; at = cands[o]; }
             if (best === 0) break;
           }
-          // a clear spot if there is one; important names may sit over a sphere or two
-          const pick = best === 0 || (important && best <= (page ? (n.lit && !focus ? 5 : focus ? 0 : 1) : 2)) ? at : null;
+          // Let major names cover a few unlabelled dots only at rest.
+          const allowance = !page ? 2 : focus ? 0 : n.lit ? 5 : prominent ? 3 : 1;
+          const pick = best <= (important ? allowance : 0) ? at : null;
           return { pick, w, hh, st, cands, ord };
         };
         // Prefer the outer edge and a second line for a tie. Drop that
@@ -865,13 +965,19 @@
         const own = ringLike && forced && n.pref ? [n.pref, `${n.pref}2`] : null;
         let s = tm ? spots(null, ["b"]) : own ? spots(full, own) : spots(full);
         if (tm && !s.pick) s.pick = s.cands.b;
-        if (own && !s.pick && full) s = spots(null, own);
-        if (own && !s.pick) s = spots(full);
+        // Captions sit outside the spokes. Give them either shoulder of
+        // their preferred edge before trying the bare name.
+        if (own && full && !s.pick) {
+          const shoulder = { r: ["tr", "br"], l: ["tl", "bl"], t: ["tl", "tr"], b: ["bl", "br"] };
+          s = spots(full, shoulder[n.pref]);
+          if (!s.pick) s = spots(null, own);
+        }
+        if (own && !s.pick) s = spots(null);
         // Crowded rings must never stamp one name on another. Keep the sphere
         // and its whole record accessible even when there isn't space for the ink.
+        if (anchored && (n !== focus || !s.pick) && !s.pick?.leader) continue;
         if (page && forced && !s.pick && !tm) {
-          if (full) s = spots(null);
-          if (!s.pick && state.selected !== n && !state.path) continue;
+          if (state.selected !== n && !state.path) continue;
         }
         if (!s.pick && forced && ringLike) {
           const bare = full ? spots(null) : null;
@@ -886,18 +992,21 @@
             s.pick = s.cands[s.ord[ws.indexOf(Math.min(...ws))]];
           }
         }
-        if (forced && ringOff.length && (!s.pick || offLimits(s.pick, s.w, s.hh))) {
-          const o = s.ord.find((x) => !offLimits(s.cands[x], s.w, s.hh));
-          if (o || !s.pick) s.pick = s.cands[o || s.ord[0]];
-        }
         if (!s.pick && forced) s.pick = s.cands[s.ord[0]];
         if (!s.pick) continue;
         const { pick, w, hh } = s;
         const a = /r$/.test(pick.k) ? "start" : /l$/.test(pick.k) ? "end" : "middle";
         const xs = a === "start" ? pick.x0 : a === "end" ? pick.x0 + w : pick.x0 + w / 2;
         // kept as offsets from the sphere on screen, so the name rides along while the map moves
-        n.lab = { a, dx: xs - sx, dy: pick.y0 + (page && n.lit && !focus && !tl ? 17 : LABEL_PX * 0.86) - sy, st: s.st, box: [pick.x0 - sx, pick.y0 - sy, w, hh] };
-        const air = !page ? 0 : focus ? 8 : tl || state.path ? 3 : cw < 600 ? 10 : 15;
+        n.lab = { a, dx: xs - sx, dy: pick.y0 + (featured ? 17 : LABEL_PX * 0.86) - sy, st: s.st, box: [pick.x0 - sx, pick.y0 - sy, w, hh] };
+        if (pick.leader) {
+          n.lab.leader = pick.leader.points;
+          placed.add(pick.leader.bounds);
+        }
+        namedSpots.push([sx, sy]);
+        if (sector !== undefined && !n.lit) used[sector]++;
+        if (s.st) captions++;
+        const air = !page ? 0 : focus ? 5 : tl || state.path ? 3 : 9;
         placed.add([pick.x0 - 2 - air, pick.y0 - air, pick.x0 + w + 2 + air, pick.y0 + hh + air]);
         count += 1;
       }
@@ -948,14 +1057,15 @@
 
     // ------------------------------------------------------------ zoom: spreads, never inflates
     const sizeFor = (k) => (k < BOOST_AT ? Math.min(BOOST_MAX, BOOST_AT / k) : k > CAP ? CAP / k : 1);
-    // gesture: a pinch, a scroll or a glide of the camera is under way, so names ride along and
-    // are placed afresh only every so often; they're placed properly when it ends
+    // Names can ride along between placements during a gesture. A picked
+    // ring needs fresh leaders as soon as the screen radii change.
     function applyZoom(t, gesture) {
       T = t;
-      const s = sizeFor(t.k);
+      // Keep the rim in proportion when the guide briefly shrinks the chart.
+      const s = guideCamera ? 1 : sizeFor(t.k);
       if (Math.abs(s - S) / S > 0.01) S = s;
       renderTerrs({ zooming: true });
-      if (!gesture || performance.now() - placedAt >= REPLACE_MS) layoutLabels();
+      if (focus || !gesture || performance.now() - placedAt >= REPLACE_MS) layoutLabels();
       else invalidate();
     }
     // Fit everyone in the view: on Everything, everyone; in The Cast, everyone its layers hold.
@@ -1115,14 +1225,16 @@
         const bearing = m => (Math.atan2(m.bx - n.bx, n.by - m.by) + 2*Math.PI) % (2*Math.PI);
         near.sort((a,b) => bearing(a) - bearing(b));
       }
+      ringOrder = [];
       const all = cast() ? secondRing(n, new Set(near.map(m => m.id))) : new Map();
       ring2Count = all.size;
       ring2 = stepOn() ? all : new Map();
       ring2Rest = [];
       const N = near.length;
       const inset = ring2.size ? (fb.w < 500 ? 33 : 64) : 0;
-      const rx = Math.max(50, Math.min(fb.w / 2 - (fb.w < 500 ? 55 : 112) - inset, N > 8 ? 380 : 204));
-      const ry = Math.max(50, Math.min(fb.h / 2 - 38 - inset, N > 8 ? 312 : 156));
+      const side = ring2.size ? (fb.w < 500 ? 55 : 112) : Math.min(160, fb.w * .18);
+      const rx = Math.max(50, Math.min(fb.w / 2 - side - inset, N > 8 ? 380 : 204));
+      const ry = Math.max(50, Math.min(fb.h / 2 - (ring2.size || fb.h < 360 ? 38 : 58) - inset, N > 8 ? 312 : 156));
       // On a phone the second ring holds as many as its rim gives RIPPLE.room each: the highest
       // by the Rank by rule on (counted at the chapter shown), ties broken by name. The rest stay
       // where they are, at rest, and the card lists them (Room on a phone, R.4).
@@ -1156,6 +1268,7 @@
         const a = -Math.PI / 2 + turns, c = Math.cos(a), s = Math.sin(a);
         m.rimScale = N > 2 ? Math.min(1, perimeter / total) : 1;
         th.set(m.id, a);
+        ringOrder.push({ id: m.id, angle: Math.atan2(rx * c, -ry * s) });
         target.set(m.id, [n.bx + c * rx, n.by + s * ry]);
         m.pref = outward(c, s);
       });
@@ -1174,6 +1287,7 @@
       }
       const ringGap = fb.w < 500 ? 48 : RIPPLE.gap2;
       const RX2 = rx + ringGap, RY2 = ry + ringGap;
+      ringExtent = two.length ? [RX2, RY2] : [rx, ry];
       two.forEach(({ m, a }) => {
         const c = Math.cos(a), s = Math.sin(a);
         target.set(m.id, [n.bx + c * RX2, n.by + s * RY2]);
@@ -1215,27 +1329,22 @@
       }));
       return out;
     }
+    // Derive the captions and guide from the very same filtered pairs as
+    // the ring. Never use a pair's cached type or label from another chapter.
     function tieSubs(n) {
       subs.clear();
-      const cut = cast() ? 30 : 34;
-      const clip = (text) => (text.length > cut ? `${text.slice(0, cut - 1).trim()}…` : text);
-      const met = meets(n);
-      if (met) {   // only the people n interacts with carry a label: what passed between them
-        neighbours(n).forEach((id) => { const x = met.get(id); if (x) subs.set(id, [clip(x.label), TINT[x.type]]); });
-        return;
+      for (const p of pairsOf.get(n.id)) {
+        const id = p.a === n.id ? p.b : p.a;
+        const tie = (cast() && pairTie(p)) || p.ties.filter(shown)
+          .sort((a, b) => faint(a) - faint(b) || PRIORITY.indexOf(a.type) - PRIORITY.indexOf(b.type))[0];
+        if (tie && inView(byId[id])) subs.set(id, tie);
       }
-      adj.get(n.id).forEach((l) => {
-        if (!shown(l)) return;
-        const o = l.source.id === n.id ? l.target : l.source;
-        if (!inView(o)) return;
-        const cur = subs.get(o.id);
-        const text = cur ? `${cur[0]} · ${l.label}` : l.label;
-        subs.set(o.id, [clip(text), cur ? cur[1] : TINT[l.type]]);
-      });
     }
     function enterFocus(n, ms = FOCUS_MS) {
       if (!focus) before = T;   // the view to come back to
       focus = n;
+      guideCamera = null;
+      preview = null;
       tieSubs(n);
       ring2 = new Map(); soft = new Set(); ring2Rest = [];
       nodes.forEach((m) => { m.half = false; m.rimScale = 1; });
@@ -1252,6 +1361,7 @@
     function leaveFocus() {
       if (!focus) return;
       focus = null;
+      ringOrder = []; preview = null; guideCamera = null;
       subs.clear();
       ring2 = new Map(); soft = new Set(); ring2Rest = [];
       nodes.forEach((m) => { m.pref = null; m.half = false; m.rimScale = 1; });
@@ -2052,7 +2162,8 @@
         if (!l.vis) continue;
         const G = geom(l), xa = G[2] === null ? G[0] : G[2], ya = G[3] === null ? G[1] : G[3];
         if (Math.max(G[0], G[4], xa) < vx0 || Math.min(G[0], G[4], xa) > vx1 || Math.max(G[1], G[5], ya) < vy0 || Math.min(G[1], G[5], ya) > vy1) continue;
-        const a = Math.round(l.op.now() * drawIn(l) * 50) / 50;
+        const dim = preview && l.source.id !== preview && l.target.id !== preview;
+        const a = Math.round(l.op.now() * drawIn(l) * (dim ? 10 : 50)) / 50;
         if (a <= 0) continue;
         const bow = l.chord && cast() ? 1 : 0;   // a Cast chord: no end marker
         const key = `${l.type}|${basisOf(l)}|${a}|${l.hot ? 1 : 0}|${bow}`;
@@ -2062,13 +2173,13 @@
         b.geoms.push(G);
       }
       for (const b of batches.values()) {
-        const l = b.l, hex = page ? TINT[l.type] : P.TYPES[l.type].hex;
-        const strength = !page ? 1 : l.hot ? .78 : state.path || state.lens ? .82 : Math.min(.73, .19 + T.k * .27);
+        const l = b.l, hex = page ? STROKE[l.type] : P.TYPES[l.type].hex;
+        const strength = !page ? 1 : l.hot ? .94 : state.path || state.lens ? .86 : Math.min(.77, .24 + T.k * .29);
         c.save();
         c.strokeStyle = c.fillStyle = hex;
         if (l.hot && (!page || pinned.size < 12)) { c.shadowColor = hex; c.shadowBlur = 4 * T.k * dpr; }
         c.globalAlpha = strength * b.a * (faint(l) ? 0.5 : 1);
-        c.lineWidth = width(l) * S * (!page ? 1 : l.hot ? .72 : .64);
+        c.lineWidth = width(l) * S * (!page ? 1 : l.hot ? .92 : .65);
         c.lineCap = "round";
         c.setLineDash(dashOf(l));
         c.beginPath();
@@ -2098,6 +2209,7 @@
       c.lineDashOffset = off;
       for (const l of link.concat(pathTies)) {
         if (!l.vis) continue;
+        if (preview && l.source.id !== preview && l.target.id !== preview) continue;
         const a = l.fl.now() * l.op.now();
         if (a <= 0.01) continue;
         if (!P.reducedMotion) pulsing = true;
@@ -2216,13 +2328,23 @@
         if (rs <= 0.05) continue;
         const sx = T.applyX(n.x), sy = T.applyY(n.y);
         c.globalAlpha = n.alpha * (quiet ? .67 : 1);
+        if (preview === n.id) {
+          c.save();
+          c.globalAlpha = 1;
+          c.strokeStyle = "#ffde98";
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(sx, sy, rs + 6, 0, 2 * Math.PI);
+          c.stroke();
+          c.restore();
+        }
         if (flash > 0) {
           const R = rs + 16 * u;
           c.globalAlpha = n.alpha * flash;
           c.drawImage(FLASH, sx - R, sy - R, R * 2, R * 2);
           c.globalAlpha = n.alpha;
         }
-        const sel = n === state.selected || n === kb;
+        const sel = n === state.selected || n === kb || n.id === preview;
         const rb = Math.max(1, Math.round(rs));
         const sp = sprite(`${n.lit ? "lit" : "dull"}${sel ? "-sel" : ""}`, n.square, rb, uq);
         const f = rs / rb, half = sp.half * f;
@@ -2238,14 +2360,25 @@
       c.strokeStyle = INK.halo;
       for (const n of nodes) {
         if (!drawn.has(n.id) || n.h > state.h) continue;
-        const lab = n.lab || n.shownLab;
-        const a = n.la.now() * n.lg;
+        // Never fade a previous ring's lettering across a new set of spheres.
+        const lab = n.lab || (focus || n.shownLab?.leader ? null : n.shownLab);
+        const a = guideCamera ? 1 : n.la.now() * n.lg;
         if (!lab || a <= 0.004) continue;
         const x = T.applyX(n.x) + lab.dx, y = T.applyY(n.y) + lab.dy;
         if (x < -300 || x > cw + 300 || y < -30 || y > ch + 30) continue;
         c.globalAlpha = a;
+        if (lab.leader) {
+          const [x1, y1, x2, y2] = leaderPoints(n, lab);
+          c.save();
+          c.beginPath();
+          c.moveTo(x1, y1); c.lineTo(x2, y2);
+          c.lineCap = "round";
+          c.strokeStyle = "#061320"; c.lineWidth = 3.2; c.stroke();
+          c.strokeStyle = "#f4d9a3"; c.lineWidth = 1.35; c.stroke();
+          c.restore();
+        }
         c.textAlign = lab.a === "start" ? "left" : lab.a === "end" ? "right" : "center";
-        const featured = page && n.lit && !focus && !treeLaid();
+        const featured = page && !treeLaid() && (focus ? n === focus : n.lit);
         c.font = featured ? displayFont : font(LABEL_PX);
         c.lineWidth = page ? 5 : 4;
         c.strokeStyle = page ? "#061320f5" : INK.halo;
@@ -2253,10 +2386,12 @@
         c.strokeText(plain(n), x, y);
         c.fillText(plain(n), x, y);
         if (lab.st) {
-          c.font = font(SUB_PX, 700);
-          c.fillStyle = lab.st[1];
-          c.strokeText(lab.st[0], x, y + SUB_PX * 1.3);
-          c.fillText(lab.st[0], x, y + SUB_PX * 1.3);
+          c.font = font(CAPTION_PX, 700);
+          c.fillStyle = lab.st.color;
+          lab.st.lines.forEach((line, i) => {
+            c.strokeText(line, x, y + (i + 1) * LEADING);
+            c.fillText(line, x, y + (i + 1) * LEADING);
+          });
         }
       }
       // a traced path's tie labels, at the middle of each step
@@ -2311,7 +2446,7 @@
         state.lens = l ? { kind: l.kind, ids: new Set(l.ids), ring: l.ring ? new Set(l.ring) : null,
           pairs: l.pairs ? new Set(l.pairs) : null, with: l.with || null, word: l.word || null, since: l.since ?? null, mind: l.mind || null } : null;
         remark();
-        if (focus) tieSubs(focus);   // the ring's labels follow the lens; nobody moves
+        // The chapter lens substitutes interactions when labels are placed.
         focusOn(state.selected);
         if (state.lens && !focus && !state.path && !treeLaid() && (!o.auto || !userMoved)) fitLit(LENS_MS);
         if (cleared && !focus && !state.path && !treeLaid() && !userMoved) setT(startTransform(), LENS_MS);
@@ -2405,7 +2540,31 @@
         return secondRing(n, new Set(r1.map((m) => m.id))).size;
       },
       view: () => state.view,
-      ring: () => ({ ripples: !!focus && cast(), second: focus && cast() ? ring2Count : 0, on: stepOn(), rest: focus && cast() && stepOn() ? ring2Rest.slice() : [] }),
+      hasRing: id => !!byId[id] && ringOf(byId[id]).some(n => n.id !== id),
+      guide: () => ringOrder.map(({ id, angle }) => ({ id, angle, tie: meets(focus)?.get(id) || subs.get(id) })),
+      // The phone guide borrows the camera, leaving the layout, bearing
+      // angles and the reader's previous pan and zoom intact.
+      frameGuide(room) {
+        if (!room) {
+          const restore = guideCamera;
+          guideCamera = null;
+          if (restore) setT(restore);
+          return;
+        }
+        if (!focus || !ringExtent) return;
+        guideCamera = T;
+        const [rx, ry] = ringExtent, [cw] = stageSize();
+        const margin = 27;   // clear the highlight and the sheet on both sides
+        const k = Math.max(.05, Math.min(1, (cw/2 - margin) / rx, (room.h/2 - margin) / ry));
+        setT(d3.zoomIdentity.translate(cw/2 - focus.bx*k, room.y + room.h/2 - focus.by*k).scale(k));
+      },
+      preview(id) {
+        if (id === preview) return;
+        preview = subs.has(id) ? id : null;
+        if (guideCamera) layoutLabels();
+        else invalidate();
+      },
+      ring: () => ({ first: ringOrder.length, ripples: !!focus && cast(), second: focus && cast() ? ring2Count : 0, on: stepOn(), rest: focus && cast() && stepOn() ? ring2Rest.slice() : [] }),
       select(id) {
         const n = id ? byId[id] : null;
         if (n && state.path) showPath(null);
@@ -2482,9 +2641,11 @@
       debug: () => ({
         T, S, calls: { ...calls }, ahead: !!ahead && Object.keys(layouts).every((k) => ahead[k] && nodes.every((n) => ahead[k][n.id])),
         nodes: nodes.filter((n) => drawn.has(n.id) && n.h <= state.h).map((n) => ({ id: n.id, x: n.x, y: n.y, bx: n.bx, by: n.by, r: n.r, label: !!n.lab,
-          alpha: n.alpha, name: n.lg, sub: subs.has(n.id) ? subs.get(n.id)[0] : null, score: n.score,
+          alpha: n.alpha, name: n.lg, sub: (meets(focus) || subs).get(n.id)?.label ?? null,
+          caption: n.lab?.st?.lines.join(" ") ?? null, score: n.score,
           // on screen: the sphere's centre and radius, and the name's box [x, y, w, h] when it has one
           sx: T.applyX(n.x), sy: T.applyY(n.y), sr: n.r * S * T.k * ringScale(n),
+          leader: n.lab?.leader ? leaderPoints(n, n.lab) : null, square: n.square,
           box: n.lab && n.lab.box ? [T.applyX(n.x) + n.lab.box[0], T.applyY(n.y) + n.lab.box[1], n.lab.box[2], n.lab.box[3]] : null })),
         // each line of the view shown, with the opacity it's heading for
         lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null, basis: basisOf(l), said_by: l.said_by || null })),
