@@ -12,6 +12,7 @@
   const ICON = {
     home: '<circle cx="12" cy="12" r="5.2"/><circle cx="10.2" cy="10.2" r="1.3" fill="currentColor" stroke="none"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2"/>',
     unfolding: '<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="17" r="2.6"/><path d="M8 8.2l2.6 6.6M16.4 7.6l-2.9 7.3M8.2 6.8l7.6-.6"/>',
+    atlas: '<circle cx="12" cy="12" r="9"/><path d="M16.5 7.5l-3 6-6 3 3-6zM12 1v3m0 16v3"/>',
     dispatches: '<path d="M4 5.5l5-2 6 2 5-2v15l-5 2-6-2-5 2z"/><path d="M9 3.5v15M15 5.5v15"/>',
     codex: '<path d="M5 4.5h10.5a3 3 0 013 3V20H8a3 3 0 01-3-3z"/><path d="M5 17a3 3 0 013-3h10.5"/><path d="M9 8h6"/>',
     journal: '<path d="M19.5 4.5c-6 .5-10.5 5-12 12l-1.5 3"/><path d="M7.5 16.5c3-.5 6.5-2.5 8.5-6"/><path d="M4 20.5h9"/>',
@@ -28,6 +29,7 @@
   const NAV = [
     ["index.html", "Home", "home", "The bookmark, and what's new"],
     ["unfolding.html", "The Unfolding", "unfolding", "Who's tied to whom, and whose eyes tell each chapter"],
+    ["atlas.html", "Atlas", "atlas", "Follow journeys across the map, one chapter at a time"],
     ["dispatches.html", "Dispatches", "dispatches", "Maps, posters and illustrated guides"],
     ["codex.html", "Codex", "codex", "Everyone and everything met so far"],
     ["journal.html", "Journal", "journal", "Every chapter, and what Wade made of it"],

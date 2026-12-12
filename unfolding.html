@@ -374,6 +374,10 @@ function drawUnfolding() {
     if (follow) q.set("follow", follow.id); else if (web || !FOLLOW0) q.delete("follow");
     if (!P.facesVisit()) q.delete("portraits");
     const s = q.toString().replace(/%3A/gi, ":");
+    // Carry the page we are looking at across the two maps, including on mobile.
+    for (const link of document.querySelectorAll('a[href^="atlas.html"]')) {
+      link.href = "atlas.html?at=" + P.units[current].id;
+    }
     const pick = pair ? pairKey(pair.a, pair.b) : sel ? sel.id : pendingPick;
     history.replaceState(null, "", `${location.pathname}${s ? `?${s}` : ""}${pick ? `#${pick}` : ""}`);
   }
