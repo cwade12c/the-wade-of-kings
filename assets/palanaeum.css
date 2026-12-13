@@ -2431,8 +2431,14 @@ blockquote.wade.ra-q::before, blockquote.wade.ra-q::after { display: none; conte
 .dp-about .prose { font-size: .88rem; color: var(--dusk); }
 @media (max-width: 980px) { .dp-wall2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .dp-wall2 { grid-template-columns: 1fr; } }
-.ra-thread .hm-tp-l .sh { display: none; }
-@media (max-width: 560px) { .ra-thread .hm-tp-l .lg { display: none; } .ra-thread .hm-tp-l .sh { display: inline; } .ra-thread .hm-tp.first { min-width: 2.4rem; } }
+.hm-thread .hm-tp-l .sh { display: none; }
+/* on a phone, parts are numerals, and should the thread ever outgrow the screen it scrolls rather than spill */
+.hm-thread { overflow-x: auto; scrollbar-width: none; padding-block: .3rem; }
+.hm-thread::-webkit-scrollbar { display: none; }
+@media (max-width: 560px) {
+  .hm-thread .hm-tp-l .lg { display: none; } .hm-thread .hm-tp-l .sh { display: inline; }
+  .hm-thread .hm-tp { min-width: 2rem; } .hm-thread .hm-tp.first { min-width: 2.4rem; }
+}
 
 /* Home's two maps, side by side in one section: The Unfolding as it opens (The Cast, on its sky), and the Atlas's plate */
 .hm-maps-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; }

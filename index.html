@@ -7,7 +7,7 @@
 <title>The Wade of Kings</title>
 <meta name="description" content="Wade's first read of the Stormlight Archive, mapped chapter by chapter by an ardent who never reads ahead.">
 <link rel="alternate" type="application/atom+xml" title="The Wade of Kings" href="feed.xml">
-<link rel="stylesheet" href="assets/palanaeum.css?v=edition-1">
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-2">
 </head>
 <body data-page="home" data-ask>
 <main>
@@ -148,9 +148,15 @@ P.askFirst(function home() {
     <h2 id="hm-now">${esc(P.unitLabel(at))}</h2>
     <p class="hm-now-m">${esc(hz.book)}${at.part ? ` · ${esc(at.part)}` : ""}${pov.length ? ` · through ${pov.join(" and ")}'s eyes` : ""}${f !== null && !viewing ? ` · Wade is at ${esc(P.unitById[hz.id].label)}` : ""}</p>`;
   const nowPart = parts.length - 1;
-  const short = (p) => (!p.key ? "Opening" : p.key.split(/:\s*/)[0].replace(/^Part /, "Part "));
+  // a part's label: its name, or on a narrow phone a numeral, so any number of parts fits the thread
+  const ROMAN = { One: "I", Two: "II", Three: "III", Four: "IV", Five: "V", Six: "VI", Seven: "VII", Eight: "VIII" };
+  const short = (p) => {
+    if (!p.key) return `<span class="lg">Opening</span><span class="sh">Open</span>`;
+    const name = p.key.split(/:\s*/)[0], word = name.replace(/^Part /, "");
+    return `<span class="lg">${esc(name.replace(/^Part /, "Part\u00a0"))}</span><span class="sh">${esc(ROMAN[word] || word)}</span>`;
+  };
   $("thread").innerHTML = parts.map((p, i) => `<button type="button" class="hm-tp${p.key ? "" : " first"}" data-i="${i}" style="--n:${p.units.length}" aria-pressed="false" aria-label="${esc(partName(p).filter(Boolean).join(": "))}, ${plural(p.units.length, "chapter")} read">
-      <span class="hm-tp-l">${esc(short(p))}</span><span class="hm-tp-dots">${p.units.map((u) => `<i style="--c:${P.unitColor(u)}"${u.h === h ? ' class="now"' : ""}></i>`).join("")}</span></button>`).join("") +
+      <span class="hm-tp-l">${short(p)}</span><span class="hm-tp-dots">${p.units.map((u) => `<i style="--c:${P.unitColor(u)}"${u.h === h ? ' class="now"' : ""}></i>`).join("")}</span></button>`).join("") +
     `<span class="hm-tp-un" aria-hidden="true"><span class="hm-tp-l">&nbsp;</span><span class="hm-tp-dots">${"<i></i>".repeat(3)}</span></span>`;
   const partBox = $("part");
   const touch = matchMedia("(hover: none)").matches;
