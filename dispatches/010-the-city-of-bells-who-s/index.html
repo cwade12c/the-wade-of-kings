@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dispatch #010 · The City of Bells · The Wade of Kings</title>
-<link rel="stylesheet" href="../../assets/palanaeum.css">
+<title>Dispatch · The Wade of Kings</title>
+<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-1">
 <style>
   .dx .living { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--rule); border-radius: 999px; padding: .1rem .65rem; color: var(--sphere); }
   .dx .living i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--sphere); box-shadow: 0 0 10px var(--sphere); }
@@ -95,10 +95,11 @@
   }
 </style>
 </head>
-<body data-page="dispatch" data-horizon="wok:36" data-root="../../">
+<body data-page="dispatch" data-root="../../" data-ask data-piece="010">
+<template id="work">
 <main class="wrap dispatch-page dx">
   <header class="page-head">
-    <p class="eyebrow">Dispatch #010 · <span class="living"><i></i>Living</span> · safe through <span class="stamp">wok:39</span></p>
+    <p class="eyebrow">Dispatch #010 · <span class="living"><i></i>Living</span> · safe through <span class="stamp"></span></p>
     <h1>The City of Bells</h1>
     <p class="lede">Who's who in Kharbranth, and where the book puts them: from the docks, up the switchbacks to the Conclave, and down into the rock to the Palanaeum. This page grows as Wade reads. Every line is cited.</p>
   </header>
@@ -129,8 +130,6 @@
 
   <p class="made">Drawn in code from the chapters' descriptions of the city: a schematic, not to scale.</p>
 </main>
-<script src="../../data/palanaeum.js"></script>
-<script src="../../assets/palanaeum.js"></script>
 <script>
 (function () {
   "use strict";
@@ -453,5 +452,9 @@
   else document.getElementById("dark-block").hidden = true;
 })();
 </script>
+</template>
+<script src="../../data/palanaeum.js"></script>
+<script src="../../assets/palanaeum.js?v=edition-1"></script>
+<script src="../../assets/dispatch-gate.js?v=edition-1"></script>
 </body>
 </html>

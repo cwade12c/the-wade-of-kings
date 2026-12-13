@@ -7,197 +7,237 @@
 <title>The Wade of Kings</title>
 <meta name="description" content="Wade's first read of the Stormlight Archive, mapped chapter by chapter by an ardent who never reads ahead.">
 <link rel="alternate" type="application/atom+xml" title="The Wade of Kings" href="feed.xml">
-<link rel="stylesheet" href="assets/palanaeum.css">
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-1">
 </head>
-<body data-page="home">
+<body data-page="home" data-ask>
 <main>
-  <section class="hm-hero" aria-labelledby="hm-title">
-    <div class="hm-sky" id="sky" aria-hidden="true"><div class="hm-rain"></div></div>
-    <div class="wrap">
-      <p class="hm-kick" id="hm-kick"></p>
-      <h1 class="hm-title" id="hm-title"></h1>
-      <p class="hm-tag" id="hm-tag"></p>
-      <a class="hm-plaque" id="plaque" href="journal.html"></a>
-      <div class="hm-strand" id="strand" role="group" aria-label="Every chapter read so far, in order"></div>
-      <p class="hm-hint" id="hint"></p>
-      <div class="hm-ctas">
-        <a class="cta" href="unfolding.html?play=1"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>Watch it unfold from the Prelude</a>
-        <a class="cta ghost" href="journal.html">Read the journal</a>
+  <section class="vista hm-open" data-kind="home" aria-labelledby="hm-title">
+    <div class="wrap hm-opening">
+      <div class="hm-copy">
+        <p class="mast-kick" id="hm-kick">The Stormlight Archive · a first read</p>
+        <div class="hm-headrow">
+          <h1 class="hm-title2" id="hm-title">The Wade <i>of</i> Kings</h1>
+          <a class="hm-medal" id="medal" aria-label="The chapter Wade has read through"></a>
+        </div>
+        <div id="hm-lead"><p class="hm-lead">A first read of the Stormlight Archive, kept by an ardent who never reads ahead.</p></div>
+        <div id="hm-ask"></div>
+        <div class="hm-actions" id="actions"></div>
       </div>
     </div>
   </section>
+  <div id="hm-rest"></div>
+</main>
+<script src="data/palanaeum.js"></script>
+<script src="data/layout.js"></script>
+<script src="data/atlas.js"></script>
+<script src="assets/palanaeum.js?v=edition-1"></script>
+<script src="assets/vendor/d3.v7.min.js"></script>
+<script src="assets/web-layout.js"></script>
+<script src="assets/web-tree.js"></script>
+<script src="assets/web.js?v=edition-1"></script>
+<script>
+// before the question's answered: the medallion turns with no chapter in it yet
+document.getElementById("medal").innerHTML = P.seal("home");
+P.askFirst(function home() {
+  "use strict";
+  const D = P.data, hz = D.meta.horizon, f = P.friendH(), h = P.limit(), esc = P.esc;
+  const at = P.units[h], all = P.units;
+  const vis = (xs) => xs.filter((x) => P.visible(x.h));
+  const shown = vis(D.units);
+  const { firstQuote, clip } = P;
+  const $ = (id) => document.getElementById(id);
+  const read = (u, id = "") => `journal.html?mode=read&at=${u.id}${id ? "#" + id : ""}`;
+  const plain = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content.textContent.trim(); };
+  const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  const viewing = P.viewing() !== null;
 
-  <section class="wrap" aria-label="The read so far, in numbers"><div class="hm-tiles" id="tiles"></div></section>
+  // ------------------------------------------------------------ Wade's words, everything his up to here
+  const isWade = (s) => /wade/i.test(s.title);
+  const paras = shown.flatMap((u) => u.sections.filter(isWade).flatMap((s) => s.items.filter((i) => i.kind === "quote" && i.h <= h).map((i) => ({ ...i, u }))));
+  const notes = (D.notes || []).filter((n) => n.h <= h);
+  const noteAt = (u) => notes.find((n) => n.covers.includes(u.id));
+  // the latest of his paragraphs (mechanically: the last filed, the chapter's own first)
+  const latest = paras.slice().sort((a, b) => b.h - a.h || Number(b.h === b.u.h) - Number(a.h === a.u.h))[0];
+  const paraUrl = (i) => (noteAt(i.u) || i.u.h === i.h ? read(all[i.h], i.id) : `journal.html?at=${all[i.h].id}#${i.id}`);
 
-  <section class="wrap hm-sec" aria-labelledby="web-h">
-    <div class="hm-web-wrap">
-      <div class="hm-web-copy">
-        <p class="sec-kick">The Unfolding</p>
-        <h2 id="web-h" style="font-size:clamp(1.9rem,3.4vw,2.6rem)">Everyone met, every tie drawn</h2>
-        <p style="margin-top:.8rem">A living web rebuilt from cited notes. Press play and watch a highstorm sweep each chapter in, from the Prelude to tonight's bookmark. Lit spheres are the people whose eyes we've read through.</p>
-        <div class="chips" id="web-chips"></div>
-        <a class="cta" href="unfolding.html">Open the web</a>
-      </div>
-      <a class="hm-web" href="unfolding.html" aria-label="Open The Unfolding">
-        <canvas id="teaser" role="img" aria-label="A web of everyone met so far and the ties between them"></canvas>
-        <span class="hm-web-over"><span><b>The Unfolding</b><br><span id="web-count"></span></span><span class="cta">Explore</span></span>
-      </a>
-    </div>
+  // ------------------------------------------------------------ the opening
+  $("hm-kick").textContent = `${hz.book} · ${at.label}`;
+  const medal = $("medal");
+  medal.href = read(at);
+  medal.setAttribute("aria-label", `Read along at ${P.unitLabel(at)}`);
+  medal.style.setProperty("--c", P.unitColor(at));
+  medal.innerHTML = P.seal("home", `<span class="hm-numeral${at.kind === "chapter" ? "" : " word"}">${esc(at.kind === "chapter" ? at.n : at.kind === "interlude" ? at.short : at.label)}</span>`) +
+    `<span class="hm-medal-t">${esc(P.unitTitle(at))}</span>`;
+  if (latest) {
+    const text = plain(latest.html);
+    const sentence = (text.match(/[^.!?]+[.!?]+/g) || []).map((s) => s.trim()).find((s) => s.length >= 95 && s.length <= 190);
+    const fold = noteAt(latest.u);
+    $("hm-lead").innerHTML = `<a class="hm-invite" href="${paraUrl(latest)}"><blockquote>“${esc(sentence || clip(text, 175))}”</blockquote>
+      <span class="hm-invite-m"><span>Wade on ${esc(latest.u.short)} · after ${esc(all[latest.h].short)}</span><b>Read the ${fold ? "whole " : ""}note →</b></span></a>`;
+  }
+  let place = null;
+  try { place = JSON.parse(P.store.get("palanaeum.place")); } catch (e) { place = null; }
+  const resume = place && P.unitById[place.u] && P.unitById[place.u].h <= h && P.unitById[place.u].h !== h ? P.unitById[place.u] : null;
+  $("actions").innerHTML = `<a class="cta hm-read" href="${read(at)}">${P.icon("journal")}Read Along</a>
+    <a class="cta ghost" href="atlas.html?at=${at.id}">${P.icon("atlas")}Atlas</a>
+    <a class="cta ghost" href="unfolding.html${viewing ? `?at=${at.id}` : ""}">${P.icon("unfolding")}The Unfolding</a>
+    ${resume ? `<a class="hm-resume" href="${read(resume, place.id || "")}">${P.icon("bookmark")}Resume at ${esc(resume.label)} →</a>` : ""}`;
+
+  // ------------------------------------------------------------ the rest of the page
+  $("hm-rest").innerHTML = `
+  <section class="wrap hm-reading" aria-labelledby="hm-now">
+    <div class="hm-now" id="now"></div>
+    <div class="hm-thread" id="thread" role="group" aria-label="The parts read so far"></div>
+    <div class="hm-part" id="part"></div>
+    <p class="hm-hint" id="hint"></p>
   </section>
-
-  <section class="wrap hm-sec" aria-labelledby="dp-h">
-    <div class="sec-head"><div><p class="sec-kick">Dispatches</p><h2 id="dp-h">Maps, posters and field guides</h2></div>
-      <a class="arrow-link" href="dispatches.html">All dispatches</a></div>
-    <div class="hm-acc" id="acc"></div>
-  </section>
-
-  <section class="wrap hm-sec" aria-labelledby="jr-h">
+  <section class="wrap hm-spread" id="spread"></section>
+  <section class="wrap hm-sec hm-latest" aria-labelledby="jr-h">
     <div class="sec-head"><div><p class="sec-kick">From the journal</p><h2 id="jr-h">The latest chapters, in Wade's words</h2></div>
       <div style="display:flex;gap:1rem;align-items:center"><a class="arrow-link" href="journal.html">The whole journal</a>
-        <div class="rail-btns"><button type="button" data-d="-1" aria-label="Scroll back">←</button><button type="button" data-d="1" aria-label="Scroll on">→</button></div></div></div>
+        <div class="rail-btns" id="rail-btns"><button type="button" data-d="-1" aria-label="Scroll back">←</button><button type="button" data-d="1" aria-label="Scroll on">→</button></div></div></div>
     <div class="hm-rail-wrap"><div class="hm-rail" id="rail"></div></div>
   </section>
-
+  <section class="wrap hm-sec hm-archive" aria-labelledby="ar-h">
+    <div class="sec-head"><div><p class="sec-kick">The read so far</p><h2 id="ar-h">Inside the archive</h2></div>
+      <a class="arrow-link" href="journal.html">Every chapter</a></div>
+    <div class="hm-tiles" id="tiles"></div>
+  </section>
+  <section class="wrap hm-sec hm-maps" aria-labelledby="maps-h">
+    <div class="sec-head"><div><p class="sec-kick">The two maps</p><h2 id="maps-h">Who's tied to whom, and where it all happens</h2></div></div>
+    <div class="hm-maps-grid">
+      <a class="hm-map hm-map-web" href="unfolding.html" aria-label="Open The Unfolding" style="position:relative;display:block;overflow:hidden">
+        <span class="hm-map-stage" style="position:absolute;inset:0;display:block;overflow:hidden"><canvas id="teaser" style="position:absolute;inset:0;width:100%;height:100%;display:block" role="img" aria-label="The Cast as The Unfolding draws it: the people met so far and the ties between them"></canvas></span>
+        <span class="hm-map-over"><span><span class="ed-kick">The Unfolding</span><b>Everyone met, every tie drawn</b><span class="hm-map-m" id="web-count"></span></span><span class="cta">Explore</span></span>
+      </a>
+      <a class="hm-map hm-map-atlas" href="atlas.html" aria-label="Open the Atlas">
+        <span class="hm-map-plate" style="position:relative;display:block;overflow:hidden"><img src="assets/atlas-relief.webp" alt="" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><svg id="atlas-mini" viewBox="0 0 1100 600" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%"></svg></span>
+        <span class="hm-map-over"><span><span class="ed-kick">The Atlas</span><b>Every journey across Roshar</b><span class="hm-map-m" id="atlas-count"></span></span><span class="cta">Explore</span></span>
+      </a>
+    </div>
+    <div class="hm-maps-foot"><div class="chips" id="web-chips"></div>
+      <div class="hm-web-ctas"><a class="cta" href="unfolding.html?play=1"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>Watch it unfold from the Prelude</a></div></div>
+  </section>
+  <section class="wrap hm-sec" aria-labelledby="dp-h">
+    <div class="sec-head"><div><p class="sec-kick">Dispatches</p><h2 id="dp-h">Films, guides and prints</h2></div>
+      <a class="arrow-link" href="dispatches.html" id="dp-all">All dispatches</a></div>
+    <div id="dp-feature"></div>
+    <div class="hm-shelf-head"><span class="ed-kick" id="dp-more"></span><div class="rail-btns" id="shelf-btns"><button type="button" data-d="-1" aria-label="Scroll back">←</button><button type="button" data-d="1" aria-label="Scroll on">→</button></div></div>
+    <div class="hm-shelf" id="shelf"></div>
+  </section>
   <section class="wrap hm-sec" aria-labelledby="th-h">
     <div class="sec-head"><div><p class="sec-kick">Theories</p><h2 id="th-h">On the record</h2></div>
       <a class="arrow-link" href="ledger.html">Every prediction and question</a></div>
     <div class="hm-calls" id="calls"></div>
-  </section>
-</main>
-<script src="data/palanaeum.js?v=partial"></script>
-<script src="assets/palanaeum.js?v=partial"></script>
-<script src="assets/vendor/d3.v7.min.js"></script>
-<script src="assets/web-layout.js"></script>
-<script src="assets/web.js"></script>
-<script>
-(function () {
-  "use strict";
-  const D = P.data, hz = D.meta.horizon, f = P.friendH();
-  const at = f === null ? P.unitById[hz.id] : P.units[f];
-  const vis = (xs) => xs.filter((x) => P.visible(x.h));
-  const shown = vis(D.units);
-  const { firstQuote, clip } = P;
+  </section>`;
 
-  // ------------------------------------------------------------ sky: a highstorm wall above the title
-  (function sky() {
-    let seed = 11; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    let s = `<svg viewBox="0 0 1400 760" preserveAspectRatio="xMidYMid slice"><defs>
-      <linearGradient id="hs-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a5578" stop-opacity=".6"/><stop offset=".5" stop-color="#1b2a3e" stop-opacity=".3"/><stop offset="1" stop-color="#17202c" stop-opacity="0"/></linearGradient>
-      <radialGradient id="hs-glow" cx="50%" cy="38%" r="45%"><stop offset="0" stop-color="#9fc8ff" stop-opacity=".22"/><stop offset="1" stop-color="#9fc8ff" stop-opacity="0"/></radialGradient>
-      <filter id="hs-soft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="22"/></filter></defs>
-      <rect width="1400" height="760" fill="url(#hs-wall)"/><rect width="1400" height="760" fill="url(#hs-glow)"/><g filter="url(#hs-soft)">`;
-    for (let i = 0; i < 46; i++) {
-      const x = r() * 1500 - 50, y = 30 + r() * 300 + (Math.abs(x - 700) / 700) * 80;
-      s += `<ellipse cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" rx="${(70 + r() * 150).toFixed(0)}" ry="${(26 + r() * 50).toFixed(0)}" fill="${r() > 0.5 ? "#4a6890" : "#2c4060"}" opacity="${(0.12 + r() * 0.28).toFixed(2)}"/>`;
-    }
-    s += `</g><path class="hm-bolt" d="M1040 40 L1010 130 L1036 132 L996 236 L1028 238 L978 360" fill="none" stroke="#eaf5ff" stroke-width="2.4" stroke-linejoin="bevel" style="filter:drop-shadow(0 0 10px #9fc8ff)"/>`;
-    for (let i = 0; i < 70; i++) s += `<circle cx="${(r() * 1400).toFixed(0)}" cy="${(r() * 520).toFixed(0)}" r="${(0.4 + r() * 1.1).toFixed(1)}" fill="#d8ecff" opacity="${(0.15 + r() * 0.5).toFixed(2)}"/>`;
-    document.getElementById("sky").insertAdjacentHTML("afterbegin", s + "</svg>");
-  })();
-
-  // ------------------------------------------------------------ masthead and bookmark
-  document.getElementById("hm-kick").textContent = `The Stormlight Archive · a first read`;
-  document.getElementById("hm-title").textContent = D.meta.title;
-  document.getElementById("hm-tag").textContent = D.meta.tagline;
-  const plaque = document.getElementById("plaque");
-  plaque.href = `journal.html#${P.unitAnchor(at.id)}`;
-  plaque.style.setProperty("--c", P.unitColor(at));
-  const pov = at.pov.map(P.entName);
-  plaque.innerHTML = `<span class="orb now" style="--c:${P.unitColor(at)}"><span class="num">${P.esc(at.kind === "chapter" ? at.n : at.kind === "interlude" ? at.short.replace("I-", "") : at.label[0])}</span></span>
-    <span class="hm-pl-txt"><small>${f === null ? "Wade has read through" : `You're reading along at`}</small>
-      <strong>${P.esc(P.unitLabel(at))}</strong>
-      <span>${P.esc(hz.book)}${at.part ? ` · ${P.esc(at.part)}` : ""}${pov.length ? ` · through <i>${P.esc(pov.join(" and "))}</i>'s eyes` : ""}${f !== null ? ` · Wade is at ${P.esc(P.unitById[hz.id].label)}` : ""}</span>
-      ${hz.reading && f === null ? `<span>…and is ${hz.reading.pct}% into ${P.esc(hz.reading.full.replace(" · ", ": "))}</span>` : ""}</span>`;
-
-  // ------------------------------------------------------------ the string of spheres, one per chapter, hung by part
-  const strand = document.getElementById("strand");
-  const groups = [];
+  // ------------------------------------------------------------ the reading strand: every part on a thread, the chosen one up close
+  const parts = [];
   shown.forEach((u) => {
     const key = u.part || "";
-    if (!groups.length || groups[groups.length - 1].key !== key) groups.push({ key, units: [] });
-    groups[groups.length - 1].units.push(u);
+    if (!parts.length || parts[parts.length - 1].key !== key) parts.push({ key, units: [] });
+    parts[parts.length - 1].units.push(u);
   });
-  // The last group's thread runs on past tonight's sphere, through a gap and into a few
-  // dun spheres: what's unread. (Always three: the string never hints at how much is left.)
-  const GHOSTS = 3;
-  let idx = 0;
-  strand.innerHTML = groups.map((g, gi) => {
-    const [a, b] = g.key ? g.key.split(/:\s*/) : [g.units.map((u) => u.label).join(" · "), ""];
-    const last = gi === groups.length - 1;
-    const n = g.units.length, total = n + (last ? 1 + GHOSTS : 0);
-    const sag = Math.min(34, 8 + total * 2.2);
-    const yAt = (i) => { const t = (i + 0.5) / total; return 22 + 4 * t * (1 - t) * sag; };
-    const beads = g.units.map((u, i) => {
-      const now = u.h === at.h;
-      return `<span class="slot"><button type="button" class="orb${u.kind === "interlude" ? " il" : ""}${now ? " now" : ""}"
-        style="--c:${P.unitColor(u)};--i:${idx++};top:${yAt(i).toFixed(1)}%"
-        data-h="${u.h}" aria-label="${P.esc(P.unitLabel(u))}"></button></span>`;
-    }).join("");
-    const ghosts = last ? `<span class="slot" aria-hidden="true"></span>` + Array.from({ length: GHOSTS }, (_, j) =>
-      `<span class="slot" aria-hidden="true"><span class="dun" style="top:${yAt(n + 1 + j).toFixed(1)}%;--o:${[0.6, 0.38, 0.2][j]};--j:${j}"></span></span>`).join("") : "";
-    const f = (n / total) * 100;
-    const grad = `<linearGradient id="tg${gi}" x1="0" x2="1"><stop offset="0" stop-color="#a9b3c1" stop-opacity=".15"/>
-      <stop offset="${(f / 2).toFixed(1)}%" stop-color="#d8ecff" stop-opacity=".55"/><stop offset="${f.toFixed(1)}%" stop-color="#d8ecff" stop-opacity="${last ? 0.4 : 0.15}"/>
-      <stop offset="100%" stop-color="#a9b3c1" stop-opacity="${last ? 0 : 0.15}"/></linearGradient>`;
-    return `<div class="hm-group"><span class="hm-group-label">${P.esc(a)}${b ? `<i>${P.esc(b)}</i>` : ""}</span>
-      <div class="hm-beads" style="grid-template-columns:repeat(${total},var(--slot))">
-        <svg class="thread" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs>${grad}</defs>
-          <path d="M0,22 Q50,${(22 + 2 * sag).toFixed(1)} 100,22" stroke="url(#tg${gi})"/></svg>${beads}${ghosts}
-        ${last ? `<span class="hm-unread" style="left:calc(var(--slot) * ${n + 1});width:calc(var(--slot) * ${GHOSTS})" title="Not read yet">unread</span>` : ""}</div></div>`;
-  }).join("") + `<div class="hm-cap" id="cap" role="status"></div>`;
-  strand.classList.add(P.reducedMotion ? "static" : "lit");
-
-  const cap = document.getElementById("cap");
+  const partName = (p) => {
+    if (!p.key) return ["Before Part One", p.units.map((u) => u.label).join(" · ")];
+    const [a, b] = p.key.split(/:\s*/);
+    return [a, b || ""];
+  };
+  const pov = at.pov.map((id) => `<a href="codex.html#${id}" style="color:${P.povColor(id)}">${esc(P.entName(id))}</a>`);
+  $("now").innerHTML = `<p class="ed-kick">${viewing ? "As of" : f === null ? "Wade has read through" : "Your bookmark"}</p>
+    <h2 id="hm-now">${esc(P.unitLabel(at))}</h2>
+    <p class="hm-now-m">${esc(hz.book)}${at.part ? ` · ${esc(at.part)}` : ""}${pov.length ? ` · through ${pov.join(" and ")}'s eyes` : ""}${f !== null && !viewing ? ` · Wade is at ${esc(P.unitById[hz.id].label)}` : ""}</p>`;
+  const nowPart = parts.length - 1;
+  const short = (p) => (!p.key ? "Opening" : p.key.split(/:\s*/)[0].replace(/^Part /, "Part "));
+  $("thread").innerHTML = parts.map((p, i) => `<button type="button" class="hm-tp${p.key ? "" : " first"}" data-i="${i}" style="--n:${p.units.length}" aria-pressed="false" aria-label="${esc(partName(p).filter(Boolean).join(": "))}, ${plural(p.units.length, "chapter")} read">
+      <span class="hm-tp-l">${esc(short(p))}</span><span class="hm-tp-dots">${p.units.map((u) => `<i style="--c:${P.unitColor(u)}"${u.h === h ? ' class="now"' : ""}></i>`).join("")}</span></button>`).join("") +
+    `<span class="hm-tp-un" aria-hidden="true"><span class="hm-tp-l">&nbsp;</span><span class="hm-tp-dots">${"<i></i>".repeat(3)}</span></span>`;
+  const partBox = $("part");
   const touch = matchMedia("(hover: none)").matches;
   let capFor = null;
+  function drawPart(i, animate) {
+    const p = parts[i];
+    $("thread").querySelectorAll(".hm-tp").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.i) === i)));
+    const [a, b] = partName(p);
+    const last = i === nowPart;
+    const orbs = p.units.map((u, k) => `<span class="hm-slot"><button type="button" class="orb${u.kind === "interlude" ? " il" : ""}${u.h === h ? " now" : ""}" style="--c:${P.unitColor(u)};--i:${k}"
+        data-h="${u.h}" aria-label="${esc(P.unitLabel(u))}"></button><span class="hm-n">${esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3))}</span></span>`).join("");
+    // past the bookmark: always three dun spheres, so the strand never hints at how much is left
+    const dun = last ? `<span class="hm-slot hm-dun" aria-hidden="true">${[0.6, 0.38, 0.2].map((o, j) => `<span class="dun" style="--o:${o};--j:${j}"></span>`).join("")}<span class="hm-n">unread</span></span>` : "";
+    partBox.innerHTML = `<p class="hm-part-name">${esc(a)}${b ? ` <i>${esc(b)}</i>` : ""}<span>${plural(p.units.length, "chapter")} read</span></p>
+      <div class="hm-orbs ${animate && !P.reducedMotion ? "lit" : "static"}">${orbs}${dun}</div><div class="hm-cap" id="cap" role="status"></div>`;
+    capFor = null;
+    partBox.querySelectorAll(".orb").forEach((btn) => {
+      const u = all[Number(btn.dataset.h)];
+      if (!touch) { btn.addEventListener("mouseenter", () => showCap(btn)); btn.addEventListener("mouseleave", hideCap); }
+      // keyboard focus shows the glimpse; a tap's focus mustn't, or that same tap would open the chapter
+      btn.addEventListener("focus", () => { if (btn.matches(":focus-visible")) showCap(btn); });
+      btn.addEventListener("click", () => {
+        if (touch && capFor !== btn) { showCap(btn); return; }
+        location.href = read(u);
+      });
+    });
+  }
   function showCap(btn) {
-    const u = P.units[Number(btn.dataset.h)];
+    const cap = $("cap"), u = all[Number(btn.dataset.h)];
     const q = firstQuote(u);
-    const who = u.pov.map(P.entName).join(" and ");
+    const who = u.pov.map((id) => `<b style="color:${P.povColor(id)}">${esc(P.entName(id))}</b>`).join(" and ");
     cap.style.setProperty("--c", P.unitColor(u));
-    cap.innerHTML = `<div class="k">${P.esc(u.label)}${u.part ? "" : ""}</div><h3>${P.esc(P.unitTitle(u))}</h3>
-      <p class="w">${who ? `Through ${P.esc(who)}'s eyes` : ""}${u.when ? `${who ? " · " : ""}<i>${P.esc(P.whenOf(u))}</i>` : ""}</p>
-      ${q ? `<q>${P.esc(clip(q, 160))}</q>` : ""}<a class="arrow-link go" href="journal.html#${P.unitAnchor(u.id)}">Read the entry</a>`;
-    const sr = strand.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    cap.innerHTML = `<div class="k">${esc(u.label)}</div><h3>${esc(P.unitTitle(u))}</h3>
+      <p class="w">${who ? `Through ${who}'s eyes` : ""}${u.when ? `${who ? " · " : ""}<i>${esc(P.whenOf(u))}</i>` : ""}</p>
+      ${q ? `<q>${esc(clip(q, 160))}</q>` : ""}
+      <div class="hm-cap-go"><a class="cta" href="${read(u)}">Read along · ${esc(u.short)}</a><a class="arrow-link" href="journal.html#${P.unitAnchor(u.id)}">Journal</a></div>`;
+    const box = partBox.getBoundingClientRect(), br = btn.getBoundingClientRect();
     cap.classList.add("on");
     const w = cap.offsetWidth, hgt = cap.offsetHeight;
-    const x = Math.max(-sr.left + 12, Math.min(br.left - sr.left + br.width / 2 - w / 2, sr.width - w + (window.innerWidth - sr.right) - 12));
+    const x = Math.max(-box.left + 12, Math.min(br.left - box.left + br.width / 2 - w / 2, box.width - w + (innerWidth - box.right) - 12));
     const above = br.top - hgt - 14 > 70;
     cap.style.left = `${x}px`;
-    cap.style.top = `${above ? br.top - sr.top - hgt - 14 : br.bottom - sr.top + 14}px`;
+    cap.style.top = `${above ? br.top - box.top - hgt - 14 : br.bottom - box.top + 26}px`;
     capFor = btn;
   }
-  const hideCap = () => { cap.classList.remove("on"); capFor = null; };
-  strand.querySelectorAll(".orb").forEach((b) => {
-    const u = P.units[Number(b.dataset.h)];
-    if (!touch) { b.addEventListener("mouseenter", () => showCap(b)); b.addEventListener("mouseleave", hideCap); }
-    b.addEventListener("focus", () => showCap(b));
-    b.addEventListener("blur", () => { if (!touch) hideCap(); });
-    b.addEventListener("click", () => {
-      if (touch && capFor !== b) { showCap(b); return; }
-      location.href = `journal.html#${P.unitAnchor(u.id)}`;
-    });
-  });
-  document.addEventListener("click", (ev) => { if (capFor && !strand.contains(ev.target)) hideCap(); });
-  document.getElementById("hint").textContent = touch
-    ? "Each sphere is a chapter read, coloured by whose eyes it's told through. Tap one for a glimpse."
-    : "Each sphere is a chapter read, coloured by whose eyes it's told through. Hover for a glimpse; click to open its journal entry.";
+  function hideCap() { const cap = $("cap"); if (cap) cap.classList.remove("on"); capFor = null; }
+  $("thread").addEventListener("click", (ev) => { const b = ev.target.closest(".hm-tp"); if (b) { hideCap(); drawPart(Number(b.dataset.i), true); } });
+  document.addEventListener("click", (ev) => { if (capFor && !partBox.contains(ev.target)) hideCap(); });
+  if (parts.length) drawPart(nowPart, true);
+  $("hint").textContent = touch
+    ? "Each sphere is a chapter read, coloured by whose eyes it's told through. Tap a part above to see it; tap a sphere for a glimpse."
+    : "Each sphere is a chapter read, coloured by whose eyes it's told through. Choose a part above; hover a sphere for a glimpse, click to read along.";
 
-  // ------------------------------------------------------------ tiles
+  // ------------------------------------------------------------ catch up, and what Wade came back to
+  const entries = [...D.predictions, ...D.questions].filter((e) => e.h <= h);
+  const additions = (e, from, to) => e.sections.flatMap((s) => s.items).filter((i) => i.h > from && i.h <= to);
+  const moved = (from) => entries.filter((e) => e.h > from || additions(e, from, h).length);
+  const lastVisit = P.lastVisit();
+  const sitting = latest && noteAt(latest.u) ? P.unitById[noteAt(latest.u).covers[0]].h - 1 : Math.max(0, h - 1);
+  const from = Math.max(0, lastVisit !== null && lastVisit < h ? lastVisit : sitting);
+  const refs = shown.flatMap((u) => (u.refs || []).filter((r) => !r.same && r.h <= h));
+  const newPara = paras.filter((i) => i.h > from).length;
+  $("spread").innerHTML = `<a class="hm-inset" href="chronicle.html?from=${all[from].id}">
+      <p class="ed-kick">${lastVisit !== null && lastVisit < h ? "Since your last visit" : "The latest sitting"}</p>
+      <h2>${esc(all[from].short)} → ${esc(at.short)}</h2>
+      <p>${plural(newPara, "new paragraph")} from Wade · ${plural(moved(from).length, "theory or question", "theories and questions")} with new material</p>
+      <b class="gold">Catch up in the Chronicle →</b></a>
+    <a class="hm-inset" href="journal.html?mode=returns">
+      <p class="ed-kick">From the journal</p><h2>What I came back to</h2>
+      <p>${refs.length ? `${plural(refs.length, "time")} Wade went back to an earlier page, each pair side by side.` : "Earlier pages beside the notes that return to them."}</p>
+      <b class="gold">Follow the passages →</b></a>`;
+
+  // ------------------------------------------------------------ inside the archive: the numbers roll in
   const people = vis(D.entities).filter((e) => e.folder === "people").length;
-  const entries = vis(D.entities).length;
+  const entriesN = vis(D.entities).length;
   const ties = vis(D.relations).length;
   const qs = vis(D.questions).filter((q) => P.questionStatus(q) !== "answered").length;
   const preds = vis(D.predictions).length;
   const tiles = [
     [shown.length, "chapters and interludes read", "journal.html", P.unitColor(at)],
-    [people, `people met, ${entries} codex entries in all`, "codex.html", "#c9d6e8"],
+    [people, `people met, ${entriesN} codex entries in all`, "codex.html", "#c9d6e8"],
     [ties, "ties drawn between them", "unfolding.html", "#3987e5"],
     [qs, `unresolved question${qs === 1 ? "" : "s"}`, "ledger.html#questions", "#b993ff"],
     [preds, `prediction${preds === 1 ? "" : "s"} on the record`, "ledger.html#predictions", "#f0c36a"],
   ];
-  const tilesEl = document.getElementById("tiles");
-  tilesEl.innerHTML = tiles.map(([n, l, href, c]) => `<a class="hm-tile" href="${href}" style="--c:${c}"><b data-n="${n}">${P.reducedMotion ? n : 0}</b><span>${P.esc(l)}</span></a>`).join("");
+  const tilesEl = $("tiles");
+  tilesEl.innerHTML = tiles.map(([n, l, href, c]) => `<a class="hm-tile" href="${href}" style="--c:${c}"><b data-n="${n}">${P.reducedMotion ? n : 0}</b><span>${esc(l)}</span></a>`).join("");
   if (!P.reducedMotion) {
     const io = new IntersectionObserver((es) => es.forEach((e) => {
       if (!e.isIntersecting) return;
@@ -214,61 +254,65 @@
   }
 
   // ------------------------------------------------------------ the web teaser
-  const web = P.web(document.getElementById("teaser"), { labels: innerWidth < 720 ? "pov" : "major", interactive: false });
-  document.getElementById("web-chips").innerHTML = Object.entries(P.TYPES).map(([k, t]) =>
-    `<span class="chip" style="--c:${t.hex}"><span class="dot"></span>${t.label}<span class="n">${web.count(k)}</span></span>`).join("");
-  document.getElementById("web-count").textContent = `${web.nodes.length} names · ${web.links.length} ties · through ${at.short}`;
+  // drawn as The Unfolding opens (The Cast), and only once it's near the screen, so Home's first paint stays light
+  const teaser = $("teaser");
+  const drawTeaser = () => P.web(teaser, { view: "cast", spacing: "spacious", labels: innerWidth < 720 ? "pov" : "major", implied: true, interactive: false,
+    pad: innerWidth < 720 ? { top: 18, right: 18, bottom: 96, left: 18 } : { top: 26, right: 30, bottom: 104, left: 30 } });
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); requestAnimationFrame(drawTeaser); } }, { rootMargin: "400px 0px" });
+    io.observe(teaser);
+  } else requestAnimationFrame(drawTeaser);
+  $("web-chips").innerHTML = Object.entries(P.TYPES).map(([k, t]) =>
+    `<span class="chip" style="--c:${t.hex}"><span class="dot"></span>${t.label}<span class="n">${vis(D.relations).filter((r) => r.type === k).length}</span></span>`).join("");
+  $("web-count").textContent = `${vis(D.entities).length} names · ${ties} ties · through ${at.short}`;
 
-  // ------------------------------------------------------------ dispatch accordion
-  const acc = document.getElementById("acc");
-  const ds = vis(D.dispatches);
-  acc.innerHTML = ds.length ? ds.map((d, i) => {
-    const thumb = d.preview || (d.kind === "image" ? d.url : "");
-    return `<div class="hm-panel" role="button" tabindex="0" aria-expanded="${i === 0}" data-i="${i}">
-      ${thumb ? `<img src="${P.esc(thumb)}" alt="" loading="lazy">` : ""}
-      <span class="p-head"><span class="p-num">${d.living ? "<i></i>" : ""}#${P.esc(d.id)}${d.living ? '<span class="p-liv"> · living</span>' : ""}</span>
-      <span class="p-vert">${P.esc(d.title.split(":")[0])}${d.title.includes(":") ? `<span class="p-rest">:${P.esc(d.title.split(":").slice(1).join(":"))}</span>` : ""}</span></span>
-      <div class="p-body"><h3>${P.esc(d.title)}</h3><p>${d.caption}</p>
-        <a class="cta" href="${P.esc(d.url)}" data-img="${d.kind === "image" ? 1 : ""}">${d.kind === "image" ? "View the chart" : "Open the dispatch"}</a></div></div>`;
-  }).join("") : `<div class="empty"><strong>No dispatches yet.</strong>They appear at milestones, or whenever a tangle of names needs a map.</div>`;
-  const panels = [...acc.querySelectorAll(".hm-panel")];
-  const expand = (p) => panels.forEach((x) => x.setAttribute("aria-expanded", String(x === p)));
-  const openD = (d) => (d.kind === "image" ? P.lightbox(d.url, d.title) : (location.href = d.url));
-  panels.forEach((p) => {
-    const d = ds[Number(p.dataset.i)];
-    if (matchMedia("(hover: hover)").matches) p.addEventListener("mouseenter", () => expand(p));
-    p.addEventListener("click", (ev) => {
-      const a = ev.target.closest("a");
-      if (a) { if (a.dataset.img) { ev.preventDefault(); P.lightbox(d.url, d.title); } return; }
-      if (p.getAttribute("aria-expanded") === "true") openD(d); else expand(p);
-    });
-    p.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter" && ev.key !== " ") return;
-      ev.preventDefault();
-      if (p.getAttribute("aria-expanded") === "true") openD(d); else expand(p);
-    });
-    // keyboard focus previews a panel; a tap's focus must not, or the same tap would also open it
-    p.addEventListener("focus", () => { if (p.matches(":focus-visible")) expand(p); });
-  });
+  // ------------------------------------------------------------ the Atlas in miniature: places met, and where this chapter is
+  (function atlasMini() {
+    const A = window.ATLAS;
+    if (!A) return;
+    const lim = Math.min(h, A.through);
+    const xy = (id) => { const p = A.places[id]; if (!p) return null; return p.xy || (p.anchor && A.places[p.anchor] && A.places[p.anchor].xy) || null; };
+    const met = Object.entries(A.places).filter(([, p]) => p.h <= lim && p.xy && !p.region);
+    const regions = Object.entries(A.places).filter(([, p]) => p.h <= lim && p.xy && p.region);
+    const stops = A.stops.filter((x) => x.h <= lim && x.place && xy(x.place));
+    const last = stops.length ? stops[stops.length - 1].h : -1;
+    const here = stops.filter((x) => x.h === last);
+    const svg = regions.map(([, p]) => `<text class="am-region" x="${p.xy[0]}" y="${p.xy[1]}" text-anchor="middle">${esc(p.name.toUpperCase())}</text>`).join("") +
+      met.map(([, p]) => `<circle class="am-place" cx="${p.xy[0]}" cy="${p.xy[1]}" r="4"/>`).join("") +
+      here.map((x) => { const [cx, cy] = xy(x.place); const pov = (P.units[x.h] || { pov: [] }).pov; const who = x.who.filter((id) => P.entityById[id] && P.visible(P.entityById[id].h)).sort((a, b) => Number(pov.includes(b)) - Number(pov.includes(a))).map(P.entName).slice(0, 2).join(" and ");
+        return `<g class="am-here"><circle cx="${cx}" cy="${cy}" r="22" class="am-ring"/><circle cx="${cx}" cy="${cy}" r="8" class="am-dot"/>
+          <text x="${cx}" y="${cy - 30}" text-anchor="middle" class="am-label">${esc(A.places[x.place].name)}</text>${who ? `<text x="${cx}" y="${cy + 46}" text-anchor="middle" class="am-who">${esc(who)} · ${esc(P.units[x.h].short)}</text>` : ""}</g>`; }).join("");
+    $("atlas-mini").innerHTML = svg;
+    $("atlas-count").textContent = `${met.length} places on the map · ${stops.length} stops along the way · through ${P.units[lim].short}`;
+  })();
+
+  // ------------------------------------------------------------ dispatches: the newest up front, the rest on a shelf
+  const pieces = D.dispatches.filter((d) => d.opens <= h);
+  $("dp-feature").innerHTML = pieces.length ? P.dispatchCard(pieces[0], { feature: true, h }) : `<div class="empty"><strong>No dispatches yet.</strong>They appear at milestones, or whenever a tangle of names needs a map.</div>`;
+  $("shelf").innerHTML = pieces.slice(1).map((d) => P.dispatchCard(d, { h })).join("");
+  $("dp-more").textContent = pieces.length > 1 ? plural(pieces.length - 1, "more dispatch", "more dispatches") : "";
+  $("dp-all").textContent = `All ${plural(pieces.length, "dispatch", "dispatches")}`;
+  if (pieces.length < 2) $("shelf-btns").hidden = true;
+  const scroller = (btns, el) => btns.querySelectorAll("button").forEach((b) => b.addEventListener("click", () =>
+    el.scrollBy({ left: Number(b.dataset.d) * el.clientWidth * 0.8, behavior: P.reducedMotion ? "auto" : "smooth" })));
+  scroller($("shelf-btns"), $("shelf"));
 
   // ------------------------------------------------------------ journal rail
-  const rail = document.getElementById("rail");
+  const rail = $("rail");
   const recent = shown.filter((u) => u.sections.some((s) => P.sectionCount(s))).slice(-8).reverse();
   rail.innerHTML = recent.map((u) => {
     const q = firstQuote(u);
-    const notes = u.sections.filter((s) => s.title !== "Wade").reduce((n, s) => n + P.sectionCount(s), 0);
+    const n = u.sections.filter((s) => s.title !== "Wade").reduce((k, s) => k + P.sectionCount(s), 0);
     const who = u.pov.map(P.entName).join(" and ");
-    return `<a class="hm-card" href="journal.html#${P.unitAnchor(u.id)}" style="--c:${P.unitColor(u)}">
-      <div class="c-top"><span class="c-num">${P.esc(P.unitNumeral(u))}</span><span class="c-lab">${P.esc(u.label)}${u.part ? `<br>${P.esc(u.part.split(":")[0])}` : ""}</span></div>
-      <h3>${P.esc(P.unitTitle(u))}</h3>${who ? `<p class="c-who">Through ${P.esc(who)}'s eyes</p>` : ""}
-      ${q ? `<q>${P.esc(q)}</q>` : `<p class="c-none">No note from Wade on this one.</p>`}
-      <div class="c-foot"><span>${notes} note${notes === 1 ? "" : "s"}</span><span class="arrow-link">Read</span></div></a>`;
+    return `<a class="hm-card" href="${read(u)}" style="--c:${P.unitColor(u)}">
+      <div class="c-top"><span class="c-num">${esc(P.unitNumeral(u))}</span><span class="c-lab">${esc(u.label)}${u.part ? `<br>${esc(u.part.split(":")[0])}` : ""}</span></div>
+      <h3>${esc(P.unitTitle(u))}</h3>${who ? `<p class="c-who">Through ${esc(who)}'s eyes</p>` : ""}
+      ${q ? `<q>${esc(q)}</q>` : `<p class="c-none">No note from Wade on this one.</p>`}
+      <div class="c-foot"><span>${n} note${n === 1 ? "" : "s"}</span><span class="arrow-link">Read along</span></div></a>`;
   }).join("");
-  document.querySelectorAll(".rail-btns button").forEach((b) => b.addEventListener("click", () =>
-    rail.scrollBy({ left: Number(b.dataset.d) * rail.clientWidth * 0.8, behavior: P.reducedMotion ? "auto" : "smooth" })));
+  scroller($("rail-btns"), rail);
 
   // ------------------------------------------------------------ theories teaser
-  const calls = document.getElementById("calls");
   const atU = (id) => P.unitLabel(P.unitById[id.split("@")[0]], { short: true });
   const pr = vis(D.predictions).slice(-1)[0];
   const un = vis(D.unhinged).slice(-1)[0];
@@ -276,15 +320,17 @@
   if (pr) {
     const conf = pr.confidence.filter((c) => P.visible(c.h));
     const last = conf[conf.length - 1] || pr.confidence[0];
-    html += `<a class="hm-call" href="ledger.html#predictions">${P.gauge(last.p, 104)}<div><p class="k">Latest prediction · ${P.esc(pr.id)}</p><q>${pr.claim}</q>
-      <p class="m">Made at ${P.esc(atU(pr.made_at))} · ${qs} open question${qs === 1 ? "" : "s"} beside it</p></div></a>`;
+    html += `<a class="hm-call" href="ledger.html#${pr.id}">${P.gauge(last.p, 104)}<div><p class="k">Latest prediction · ${esc(pr.id)}</p><q>${pr.claim}</q>
+      <p class="m">Made at ${esc(atU(pr.made_at))} · ${qs} open question${qs === 1 ? "" : "s"} beside it</p></div></a>`;
   } else {
     html += `<a class="hm-call" href="ledger.html"><div><p class="k">Predictions</p><q>None on the record yet.</q></div></a>`;
   }
-  if (un) html += `<a class="hm-call unhinged" href="ledger.html#deep-end"><div><p class="k">The Deep End · ${P.esc(un.id)}</p><q>${un.claim}</q>
-      <p class="m">${P.esc(atU(un.made_at))} · ${P.esc(un.made_on)} · frozen forever</p></div></a>`;
-  calls.innerHTML = html;
-})();
+  if (un) html += `<a class="hm-call unhinged" href="ledger.html#deep-end"><div><p class="k">The Deep End · ${esc(un.id)}</p><q>${un.claim}</q>
+      <p class="m">${esc(atU(un.made_at))} · ${esc(un.made_on)} · frozen forever</p></div></a>`;
+  $("calls").innerHTML = html;
+  P.carry(h);
+  P.markNew();
+}, { inline: document.getElementById("hm-ask") });
 </script>
 </body>
 </html>

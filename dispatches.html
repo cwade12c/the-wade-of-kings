@@ -5,37 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>Dispatches · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css">
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-1">
 </head>
-<body data-page="dispatches">
-<main class="wrap">
-  <header class="page-head">
-    <h1>Dispatches</h1>
-    <p class="lede">Maps, posters and illustrated guides, each stamped with how far into the read it's safe. Most are frozen exactly as they were made. Living dispatches keep growing as Wade reads.</p>
-  </header>
-  <div class="dp-wall" id="wall"></div>
+<body data-page="dispatches" data-ask>
+<main>
+  <div id="mast"></div>
+  <div class="wrap ed-body">
+    <nav class="ed-tabs" id="views" aria-label="Kinds of dispatch"></nav>
+    <div class="dp-wall2" id="wall"></div>
+  </div>
 </main>
 <script src="data/palanaeum.js"></script>
-<script src="assets/palanaeum.js"></script>
+<script src="assets/palanaeum.js?v=edition-1"></script>
 <script>
-(function () {
+P.askFirst(function dispatches() {
   "use strict";
-  const items = P.data.dispatches.filter((d) => P.visible(d.h));
-  const wall = document.getElementById("wall");
-  wall.innerHTML = items.length ? items.map((d, i) => {
-    const u = P.unitById[d.horizon.split("@")[0]];
-    const thumb = d.preview || (d.kind === "image" ? d.url : "");
-    return `<a class="dp-card${i === 0 ? " dp-feature" : ""}" href="${P.esc(d.url)}" data-img="${d.kind === "image" ? 1 : ""}"${P.isNew(d.h) ? ' data-new="1"' : ""}>
-      <div class="dp-thumb">${thumb ? `<img src="${P.esc(thumb)}" alt="" loading="${i < 2 ? "eager" : "lazy"}">` : ""}
-        <div class="dp-badges"><span>#${P.esc(d.id)}</span>${d.living ? '<span class="living"><i></i>Living</span>' : "<span>Frozen</span>"}${i === 0 ? "<span>Latest</span>" : ""}</div></div>
-      <div class="dp-text"><p class="dp-safe">${d.living ? "Safe through" : "Made at"} ${P.esc(P.unitLabel(u))} · ${P.esc(d.date)}</p>
-        <h2>${P.esc(d.title)}</h2><p>${d.caption}</p><p class="note">${d.note}</p></div></a>`;
-  }).join("") : `<div class="empty"><strong>No dispatches yet.</strong>They appear at milestones, or whenever a tangle of names needs a map.</div>`;
-  wall.querySelectorAll("a[data-img='1']").forEach((a) => a.addEventListener("click", (ev) => {
+  const D = P.data, esc = P.esc, h = P.limit(), $ = (id) => document.getElementById(id);
+  $("mast").innerHTML = P.mast("dispatches", "Dispatches", "Films, living guides and prints from the first read, each one safe up to your chapter.");
+  const pieces = D.dispatches.filter((d) => d.opens <= h);
+  const VIEWS = [["all", "All", () => true], ["watch", "Watch", (d) => P.dispatchKind(d) === "film"],
+    ["explore", "Explore", (d) => P.dispatchKind(d) === "guide"], ["print", "Print", (d) => ["poster", "chart"].includes(P.dispatchKind(d))]];
+  let view = VIEWS.find(([k]) => k === new URLSearchParams(location.search).get("view")) ? new URLSearchParams(location.search).get("view") : "all";
+  const fmt = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  function about(d) {
+    const kind = P.dispatchKind(d), u = (x) => esc(P.units[x].label);
+    const lines = [
+      d.living ? `A living guide: first open at ${u(d.opens)}, last changed at ${u(d.changed)}, kept up to date through ${u(Math.min(d.h, h))}.` : `Made at ${u(d.h)} on ${esc(fmt(d.date))}.`,
+      d.note || "",
+    ].filter(Boolean);
+    return `<details class="dp-about"><summary>About this piece</summary><div class="prose">${lines.map((l) => `<p>${l}</p>`).join("")}</div></details>`;
+  }
+  function draw() {
+    const test = VIEWS.find(([k]) => k === view)[2];
+    $("views").innerHTML = VIEWS.map(([k, label, t]) => `<a href="dispatches.html${k === "all" ? "" : `?view=${k}`}" data-v="${k}"${k === view ? ' aria-current="page"' : ""}>${label} · ${pieces.filter(t).length}</a>`).join("");
+    const list = pieces.filter(test);
+    $("wall").innerHTML = list.length ? list.map((d, i) => `<article class="dp-item${i === 0 && view === "all" ? " dp-item-wide" : ""}">${P.dispatchCard(d, { h, wall: true, feature: i === 0 && view === "all" })}${about(d)}</article>`).join("")
+      : `<div class="empty"><strong>Nothing here yet.</strong>Dispatches appear at milestones, or whenever a tangle of names needs a map.</div>`;
+    P.carry(h);
+    P.markNew();
+  }
+  $("views").addEventListener("click", (ev) => {
+    const a = ev.target.closest("a[data-v]");
+    if (!a) return;
     ev.preventDefault();
-    P.lightbox(a.getAttribute("href"), a.querySelector("h2").textContent);
-  }));
-})();
+    view = a.dataset.v;
+    history.replaceState(null, "", a.getAttribute("href"));
+    draw();
+  });
+  draw();
+});
 </script>
 </body>
 </html>

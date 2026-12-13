@@ -5,310 +5,534 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>Journal · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css">
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-1">
 </head>
-<body data-page="journal">
-<main class="wrap">
-  <header class="page-head">
-    <h1>Journal</h1>
-    <p class="lede">Every chapter in reading order: whose eyes it's told through, what happened, and what Wade made of it, in his own words.</p>
-  </header>
-  <div class="jr-bar">
-    <button type="button" class="chip jr-jump" id="jump">Chapters</button>
-    <div class="chips scroll" id="povs" role="group" aria-label="Show one viewpoint"></div>
-    <label class="jr-toggle"><input type="checkbox" id="voice"> Wade's words only</label>
-  </div>
-  <div class="jr-grid">
-    <nav class="jr-toc" id="toc" aria-label="Chapters"></nav>
-    <ol class="jr-list" id="chapters"></ol>
-  </div>
+<body data-page="journal" data-ask>
+<main>
+  <div id="mast"></div>
+  <div class="wrap ed-body" id="body"></div>
 </main>
 <script src="data/palanaeum.js"></script>
-<script src="assets/palanaeum.js"></script>
+<script src="assets/palanaeum.js?v=edition-1"></script>
 <script>
-(function () {
+P.askFirst(function journal() {
   "use strict";
-  const shown = P.data.units.filter((x) => P.visible(x.h));
-  const list = document.getElementById("chapters");
-  const toc = document.getElementById("toc");
-  const wide = matchMedia("(min-width: 981px)").matches;
-  const partOf = (u) => u.part || "";
-  const partName = (key, units) => key ? key.split(/:\s*/) : [units.map((u) => u.label).join(" & "), ""];
-  const tick = (u) => P.esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3));
-  const isWade = (s) => /wade/i.test(s.title);
-  const anchor = P.unitAnchor;
-  const shortOf = (id) => P.unitById[id].short;
-  const word = (u) => u.kind === "prelude" || u.kind === "prologue";
+  // ============================================================ Every chapter (main's journal, as it was)
+  function everyChapter() {
+    const shown = P.data.units.filter((x) => P.visible(x.h));
+    const list = document.getElementById("chapters");
+    const toc = document.getElementById("toc");
+    const wide = matchMedia("(min-width: 981px)").matches;
+    const partOf = (u) => u.part || "";
+    const partName = (key, units) => key ? key.split(/:\s*/) : [units.map((u) => u.label).join(" & "), ""];
+    const tick = (u) => P.esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3));
+    const isWade = (s) => /wade/i.test(s.title);
+    const anchor = P.unitAnchor;
+    const shortOf = (id) => P.unitById[id].short;
+    const word = (u) => u.kind === "prelude" || u.kind === "prologue";
 
-  // Wade's notes (tools/ardent/notes.py). A note on several chapters is kept whole: once a
-  // reader's bookmark reaches its stamp, the chapters it covers fold into one card around it.
-  // Before then each chapter keeps its own card, and nothing he wrote later shows.
-  const notes = (P.data.notes || []).filter((n) => P.visible(n.h));
-  const foldOf = {};
-  notes.forEach((n) => n.covers.forEach((c) => { foldOf[c] = n; }));
-  const para = {};
-  P.data.units.forEach((u) => u.sections.forEach((s) => s.items.forEach((it) => { if (it.id) para[it.id] = it; })));
-  const pdate = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
-  // a part that begins inside a fold: marked where it begins, named as the part headers name it
-  const partMark = (u) => {
-    const [a, b] = partName(partOf(u), [u]);
-    return `<p class="jr-row-part" data-part="${P.esc(partOf(u))}"><small>${P.esc(a)} begins</small>${b ? `<span>${P.esc(b)}</span>` : ""}</p>`;
-  };
-  const range = (ids) => {
-    const a = P.unitById[ids[0]], b = P.unitById[ids[ids.length - 1]];
-    if (a.kind === "chapter" && b.kind === "chapter") return `Chapters ${a.n}–${b.n}`;
-    if (a.kind === "interlude" && b.kind === "interlude") return `${a.short} to ${b.short}`;
-    return `${a.label} to ${b.label}`;
-  };
-
-  // a chip per chapter a paragraph is on; in a fold every chapter, on its own card the others
-  function chips(it, skip) {
-    const on = (it.on || []).filter((id) => id !== skip && P.unitById[id]);
-    if (!on.length) return "";
-    return `<span class="wq-on">${on.map((id) =>
-      `<a class="wq-ch" href="#${anchor(id)}" data-go="${anchor(id)}" style="--c:${P.unitColor(P.unitById[id])}">${P.esc(shortOf(id))}</a>`).join("")}</span>`;
-  }
-  function quote(it, skip) {
-    const c = chips(it, skip);
-    const isNew = P.isNew(it.h);
-    const sig = `<footer class="wq-sig"><span class="wq-by">${isNew ? "Wade · new" : "Wade"}</span>${c}</footer>`;
-    return it.html.replace(/^<blockquote class="wade"/, `<blockquote class="wade signed" data-on="${(it.on || []).join(" ")}"${isNew ? ' data-new="1"' : ""}`)
-      .replace(/<\/blockquote>$/, `${sig}</blockquote>`);
-  }
-  // a chapter's own card: its quotes with their signature, then any other lines (the stamp)
-  function voiceOf(u) {
-    let html = "";
-    u.sections.filter(isWade).forEach((s) => s.items.filter((it) => P.visible(it.h)).forEach((it) => {
-      html += it.kind === "quote" ? quote(it, u.id) : it.html;
-    }));
-    return html;
-  }
-  // a chapter Wade came back to in a later note: a one-line pointer that opens his whole paragraph
-  function refsOf(ids) {
-    return ids.flatMap((id) => (P.unitById[id].refs || []).filter((r) => !r.same && P.visible(r.h)).map((r) => ({ ...r, on: id })))
-      .map((r) => {
-        const from = P.unitById[r.from], at = P.unitById[r.stamp];
-        // "Wade, after ch 32", the stamp's own wording; in a fold, which of its chapters
-        const what = ids.length > 1 ? ` on ${P.esc(shortOf(r.on))}` : "";
-        return `<details class="jr-ref" data-u="${r.on}" style="--c:${P.unitColor(at)}"${P.isNew(r.h) ? ' data-new="1"' : ""}>
-          <summary><span class="jr-ref-k">Wade${what},<i>after ${P.esc(at.short)}</i></span>
-            <span class="jr-ref-t">${P.esc(P.clip(r.text, 140))}</span></summary>
-          <div class="jr-ref-body">${r.html}<a class="jr-ref-go arrow-link" href="#${r.id}" data-go="${r.id}">Read it in his note</a></div></details>`;
-      }).join("");
-  }
-  function notesOf(u) {
-    const rest = u.sections.filter((s) => !isWade(s));
-    return { html: P.renderSections(rest, { skipTitles: rest.length < 2 }), n: rest.reduce((k, s) => k + P.sectionCount(s), 0) };
-  }
-  function head(u, tag = "h2") {
-    const c = P.unitColor(u);
-    const pov = u.pov.map((id) => `<a class="jr-pov" href="codex.html#${id}" style="--pc:${P.povColor(id)}"><i></i>${P.esc(P.entName(id))}</a>`).join(" ");
-    return `<span class="orb jr-num${word(u) ? " word" : ""}${u.kind === "interlude" ? " il" : ""}" style="--c:${c}" aria-hidden="true">${word(u) ? P.esc(u.label.slice(0, 3)) : P.esc(u.kind === "interlude" ? u.short : u.n)}</span>
-      <div><p class="jr-meta"><span class="lab">${P.esc(u.label)}</span>${pov ? `<span>through ${pov}</span>` : ""}${u.when ? `<span class="when">${P.esc(P.whenOf(u))}</span>` : ""}</p>
-      <${tag}>${P.esc(P.unitTitle(u))}</${tag}></div>`;
-  }
-
-  function card(u, gi) {
-    const c = P.unitColor(u);
-    const voice = voiceOf(u), refs = refsOf([u.id]);
-    const { html: notesHtml, n } = notesOf(u);
-    const said = voice || refs;
-    return `<li class="jr-ch${said ? "" : " quiet"}" id="${anchor(u.id)}" data-g="${gi}" data-pov="${u.pov.join(" ")}" style="--c:${c}"${P.isNew(u.h) ? ' data-new="1"' : ""}>
-        <header class="jr-ch-head">${head(u)}</header>
-        <div class="jr-body">
-          <div class="jr-voice">${voice ? `<div class="jr-clamp">${voice}</div>` : ""}${refs ? `<div class="jr-refs">${refs}</div>` : ""}${said ? "" : '<p class="none">Wade didn\'t leave a note on this one.</p>'}</div>
-          ${notesHtml ? `<details class="jr-notes"${wide ? " open" : ""}><summary>What happened <span>${n} note${n === 1 ? "" : "s"}</span></summary><div class="prose">${notesHtml}</div></details>` : ""}
-        </div></li>`;
-  }
-
-  function fold(note, gi) {
-    const us = note.covers.map((id) => P.unitById[id]);
-    const ps = note.paras.map((id) => para[id]).filter(Boolean);
-    const seg = us.map((u, i) => `${P.unitColor(u)} ${(i / us.length * 100).toFixed(2)}% ${((i + 1) / us.length * 100).toFixed(2)}%`).join(", ");
-    const rows = us.map((u, i) => {
-      const { html: notesHtml, n } = notesOf(u);
-      const mine = ps.filter((it) => (it.on || []).includes(u.id));
-      const prev = us[i - 1];
-      const part = prev && partOf(prev) !== partOf(u) && u.part ? partMark(u) : "";
-      return `${part}<details class="jr-row" id="${anchor(u.id)}" data-pov="${u.pov.join(" ")}" data-u="${u.id}" style="--c:${P.unitColor(u)}"${P.isNew(u.h) ? ' data-new="1"' : ""}>
-          <summary>${head(u, "h2")}<span class="jr-row-n" title="${mine.length ? `${mine.length} of Wade's paragraphs are on this chapter` : "In this note"}">${mine.length ? `<b>“</b>${mine.length}` : ""}</span></summary>
-          <div class="jr-row-body">${mine.length ? `<a class="jr-row-go" href="#${mine[0].id}" data-go="${mine[0].id}" data-hit="${u.id}">Wade on this chapter</a>` : ""}
-            ${notesHtml ? `<div class="prose">${notesHtml}</div>` : `<p class="muted small">No notes yet.</p>`}</div>
-        </details>`;
-    }).join("");
-    const pov = [...new Set(us.flatMap((u) => u.pov))].join(" ");
-    const refs = refsOf(note.covers);
-    return `<li class="jr-ch jr-fold" id="${note.id}" data-g="${gi}" data-pov="${pov}" style="--c:${P.unitColor(us[us.length - 1])};--seg:linear-gradient(90deg, ${seg})"${P.isNew(note.h) ? ' data-new="1"' : ""}>
-        <p class="jr-kick"><span>One note · ${P.esc(range(note.covers))}</span>${note.date ? `<time datetime="${note.date}">${P.esc(pdate(note.date))}</time>` : ""}</p>
-        <div class="jr-body">
-          <div class="jr-rows">${rows}</div>
-          <div class="jr-voice"><div class="jr-clamp">${ps.filter((it) => P.visible(it.h)).map((it) => quote(it, null)).join("")}</div>${refs ? `<div class="jr-refs">${refs}</div>` : ""}</div>
-        </div></li>`;
-  }
-
-  // cards in reading order: a chapter of its own, or the fold of the note that covers it
-  const cards = [];
-  shown.forEach((u) => {
-    const n = foldOf[u.id];
-    if (!n) cards.push({ u, key: partOf(u) });
-    else if (n.covers[0] === u.id) {
-      const parts = n.covers.map((id) => partOf(P.unitById[id]));
-      cards.push({ note: n, u, key: partOf(u), opens: parts.filter((k, i) => i && k !== parts[i - 1]) });
-    }
-  });
-  // A fold sits in the part of its first chapter. When a part begins inside it, the fold marks
-  // that line itself, and the part's own header stands in only while a filter hides the fold.
-  const groups = [];
-  cards.forEach((c, i) => {
-    if (!groups.length || groups[groups.length - 1].key !== c.key) {
-      const prev = cards[i - 1];
-      groups.push({ key: c.key, cards: [], after: prev && prev.opens && prev.opens.includes(c.key) ? prev.note.id : "" });
-    }
-    groups[groups.length - 1].cards.push(c);
-  });
-  const html = [];
-  groups.forEach((g, gi) => {
-    const [a, b] = partName(g.key, g.cards.map((c) => c.u));
-    html.push(`<li class="jr-part${g.after ? " hide" : ""}" data-g="${gi}"${g.after ? ` data-after="${g.after}"` : ""}><div><small>${P.esc(b ? a : "Before Part One")}</small><h2>${P.esc(b || a)}</h2></div></li>`);
-    g.cards.forEach((c) => html.push(c.note ? fold(c.note, gi) : card(c.u, gi)));
-  });
-  list.innerHTML = html.join("");
-
-  // long notes open clamped; one tap shows all of Wade's words
-  const more = new Map();
-  requestAnimationFrame(() => list.querySelectorAll(".jr-clamp").forEach((c) => {
-    if (c.scrollHeight <= c.clientHeight + 48) { c.classList.add("fits"); return; }
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "jr-more";
-    b.textContent = "Keep reading";
-    b.setAttribute("aria-expanded", "false");
-    const set = (open) => {
-      c.classList.toggle("open", open);
-      b.textContent = open ? "Show less" : "Keep reading";
-      b.setAttribute("aria-expanded", String(open));
+    // Wade's notes (tools/ardent/notes.py). A note on several chapters is kept whole: once a
+    // reader's bookmark reaches its stamp, the chapters it covers fold into one card around it.
+    // Before then each chapter keeps its own card, and nothing he wrote later shows.
+    const notes = (P.data.notes || []).filter((n) => P.visible(n.h));
+    const foldOf = {};
+    notes.forEach((n) => n.covers.forEach((c) => { foldOf[c] = n; }));
+    const para = {};
+    P.data.units.forEach((u) => u.sections.forEach((s) => s.items.forEach((it) => { if (it.id) para[it.id] = it; })));
+    const pdate = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+    // a part that begins inside a fold: marked where it begins, named as the part headers name it
+    const partMark = (u) => {
+      const [a, b] = partName(partOf(u), [u]);
+      return `<p class="jr-row-part" data-part="${P.esc(partOf(u))}"><small>${P.esc(a)} begins</small>${b ? `<span>${P.esc(b)}</span>` : ""}</p>`;
     };
-    b.addEventListener("click", () => {
-      const open = !c.classList.contains("open");
-      set(open);
-      if (!open) c.closest(".jr-ch").scrollIntoView({ block: "nearest" });
-    });
-    more.set(c, set);
-    c.after(b);
-  }));
+    const range = (ids) => {
+      const a = P.unitById[ids[0]], b = P.unitById[ids[ids.length - 1]];
+      if (a.kind === "chapter" && b.kind === "chapter") return `Chapters ${a.n}–${b.n}`;
+      if (a.kind === "interlude" && b.kind === "interlude") return `${a.short} to ${b.short}`;
+      return `${a.label} to ${b.label}`;
+    };
 
-  // table of contents: every chapter under its own part, a fold's chapters included
-  const tocGroups = [];
-  shown.forEach((u) => {
-    if (!tocGroups.length || tocGroups[tocGroups.length - 1].key !== partOf(u)) tocGroups.push({ key: partOf(u), us: [] });
-    tocGroups[tocGroups.length - 1].us.push(u);
-  });
-  const tocHtml = tocGroups.map(({ key, us }) => {
-    const [a, b] = partName(key, us);
-    return `<h3>${P.esc(b ? a : "Before Part One")}</h3>` + us.map((u) =>
-      `<a href="#${anchor(u.id)}" data-id="${anchor(u.id)}" style="--c:${P.unitColor(u)}"><span class="orb${u.kind === "interlude" ? " il" : ""}" style="--c:${P.unitColor(u)}"></span><b>${tick(u)}</b><span>${P.esc(P.unitTitle(u))}</span></a>`).join("");
-  }).join("");
-  toc.innerHTML = tocHtml;
-  document.getElementById("jump").textContent = "Chapters";
-  document.getElementById("jump").addEventListener("click", () => {
-    const s = P.sheet(`<h2 style="font-size:2rem">Chapters</h2><nav class="jr-sheet-toc">${tocHtml}</nav>`, { label: "Chapters", cls: "sheet-toc" });
-    s.querySelectorAll("a").forEach((a) => a.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      s.close();
-      setTimeout(() => go(a.dataset.id, { smooth: true }), 300);
-    }));
-  });
-
-  // scrollspy: the contents follow the reading
-  const tocLinks = Object.fromEntries([...toc.querySelectorAll("a")].map((a) => [a.dataset.id, a]));
-  const io = new IntersectionObserver((es) => {
-    es.forEach((e) => {
-      if (!e.isIntersecting) return;
-      Object.values(tocLinks).forEach((a) => a.classList.toggle("active", a.dataset.id === e.target.id));
-      const a = tocLinks[e.target.id];
-      if (a && toc.scrollHeight > toc.clientHeight) a.scrollIntoView({ block: "nearest" });
-    });
-  }, { rootMargin: "-30% 0px -60% 0px" });
-  list.querySelectorAll(".jr-ch:not(.jr-fold), .jr-row").forEach((li) => io.observe(li));
-
-  // filters: one viewpoint at a time, or only Wade's words
-  const povCount = {};
-  shown.forEach((u) => u.pov.forEach((id) => { povCount[id] = (povCount[id] || 0) + 1; }));
-  const povs = document.getElementById("povs");
-  povs.innerHTML = `<button type="button" class="chip" data-p="" aria-pressed="true">Every chapter<span class="n">${shown.length}</span></button>` +
-    Object.entries(povCount).sort((a, b) => b[1] - a[1]).map(([id, n]) =>
-      `<button type="button" class="chip" data-p="${id}" aria-pressed="false" style="--c:${P.povColor(id)}"><span class="dot"></span>${P.esc(P.entName(id))}<span class="n">${n}</span></button>`).join("");
-  let pov = "";
-  const through = (ids) => !pov || ids.some((id) => P.unitById[id] && P.unitById[id].pov.includes(pov));
-  function filter() {
-    const seen = new Set();
-    list.querySelectorAll(".jr-ch").forEach((li) => {
-      let hide;
-      if (li.classList.contains("jr-fold")) {
-        // a fold keeps the chapters and paragraphs through the chosen eyes
-        li.querySelectorAll(".jr-row").forEach((r) => r.classList.toggle("hide", !through([r.dataset.u])));
-        li.querySelectorAll("blockquote.wade.signed").forEach((q) => q.classList.toggle("hide", !through(q.dataset.on.split(" "))));
-        li.querySelectorAll(".jr-ref").forEach((x) => x.classList.toggle("hide", !through([x.dataset.u])));
-        li.querySelectorAll(".jr-row-part").forEach((m) => m.classList.toggle("hide",
-          ![...li.querySelectorAll(".jr-row:not(.hide)")].some((r) => partOf(P.unitById[r.dataset.u]) === m.dataset.part)));
-        hide = !li.querySelector(".jr-row:not(.hide)");
-      } else hide = !!pov && !li.dataset.pov.split(" ").includes(pov);
-      li.classList.toggle("hide", hide);
-      if (!hide) seen.add(li.dataset.g);
-    });
-    list.querySelectorAll(".jr-part").forEach((li) => {
-      const fold = li.dataset.after && document.getElementById(li.dataset.after);
-      li.classList.toggle("hide", !seen.has(li.dataset.g) || !!(fold && !fold.classList.contains("hide")));
-    });
-    Object.entries(tocLinks).forEach(([id, a]) => a.classList.toggle("hide", document.getElementById(id).classList.contains("hide")));
-  }
-  const setPov = (p) => {
-    pov = p;
-    povs.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.p === p)));
-    filter();
-  };
-  povs.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => setPov(c.dataset.p)));
-  document.getElementById("voice").addEventListener("change", (ev) => list.classList.toggle("voice-only", ev.target.checked));
-
-  // go to a chapter, or to one of Wade's paragraphs: open what hides it, scroll, light it
-  function go(id, opts = {}) {
-    const t = document.getElementById(id);
-    if (!t) return;
-    if (t.closest(".hide")) setPov("");
-    const d = t.matches("details") ? t : t.closest("details");
-    if (d) d.open = true;
-    if (t.matches(".jr-ch") && !t.matches(".jr-fold")) { const n = t.querySelector(".jr-notes"); if (n) n.open = true; }
-    const clamp = t.closest(".jr-clamp");
-    if (clamp && more.get(clamp)) more.get(clamp)(true);
-    requestAnimationFrame(() => {
-      t.scrollIntoView({ behavior: opts.smooth && !P.reducedMotion ? "smooth" : "auto", block: opts.block || "start" });
-      history.replaceState(null, "", `#${id}`);
-      const lit = opts.hit ? [...t.closest(".jr-fold").querySelectorAll(`blockquote.wade.signed`)].filter((q) => q.dataset.on.split(" ").includes(opts.hit)) : [t];
-      if (t.matches("blockquote") || opts.hit) lit.forEach((q) => { q.classList.remove("jr-hit"); void q.offsetWidth; q.classList.add("jr-hit"); });
-    });
-  }
-  list.addEventListener("click", (ev) => {
-    const a = ev.target.closest("[data-go]");
-    if (!a) return;
-    ev.preventDefault();
-    go(a.dataset.go, { smooth: true, block: a.dataset.go.includes("-p") ? "center" : "start", hit: a.dataset.hit });
-  });
-
-  // a pointer opens his whole paragraph; when that runs long, bring its sentence into view
-  list.addEventListener("toggle", (ev) => {
-    const d = ev.target;
-    if (!d.matches(".jr-ref") || !d.open) return;
-    const m = d.querySelector("mark");
-    if (m && m.getBoundingClientRect().bottom > innerHeight - 24) {
-      m.scrollIntoView({ behavior: P.reducedMotion ? "auto" : "smooth", block: "center" });
+    // a chip per chapter a paragraph is on; in a fold every chapter, on its own card the others
+    function chips(it, skip) {
+      const on = (it.on || []).filter((id) => id !== skip && P.unitById[id]);
+      if (!on.length) return "";
+      return `<span class="wq-on">${on.map((id) =>
+        `<a class="wq-ch" href="#${anchor(id)}" data-go="${anchor(id)}" style="--c:${P.unitColor(P.unitById[id])}">${P.esc(shortOf(id))}</a>`).join("")}</span>`;
     }
-  }, true);
+    function quote(it, skip) {
+      const c = chips(it, skip);
+      const isNew = P.isNew(it.h);
+      const sig = `<footer class="wq-sig"><span class="wq-by">${isNew ? "Wade · new" : "Wade"}</span>${c}</footer>`;
+      return it.html.replace(/^<blockquote class="wade"/, `<blockquote class="wade signed" data-on="${(it.on || []).join(" ")}"${isNew ? ' data-new="1"' : ""}`)
+        .replace(/<\/blockquote>$/, `${sig}</blockquote>`);
+    }
+    // a chapter's own card: its quotes with their signature, then any other lines (the stamp)
+    function voiceOf(u) {
+      let html = "";
+      u.sections.filter(isWade).forEach((s) => s.items.filter((it) => P.visible(it.h)).forEach((it) => {
+        html += it.kind === "quote" ? quote(it, u.id) : it.html;
+      }));
+      return html;
+    }
+    // a chapter Wade came back to in a later note: a one-line pointer that opens his whole paragraph
+    function refsOf(ids) {
+      return ids.flatMap((id) => (P.unitById[id].refs || []).filter((r) => !r.same && P.visible(r.h)).map((r) => ({ ...r, on: id })))
+        .map((r) => {
+          const from = P.unitById[r.from], at = P.unitById[r.stamp];
+          // "Wade, after ch 32", the stamp's own wording; in a fold, which of its chapters
+          const what = ids.length > 1 ? ` on ${P.esc(shortOf(r.on))}` : "";
+          return `<details class="jr-ref" data-u="${r.on}" style="--c:${P.unitColor(at)}"${P.isNew(r.h) ? ' data-new="1"' : ""}>
+            <summary><span class="jr-ref-k">Wade${what},<i>after ${P.esc(at.short)}</i></span>
+              <span class="jr-ref-t">${P.esc(P.clip(r.text, 140))}</span></summary>
+            <div class="jr-ref-body">${r.html}<a class="jr-ref-go arrow-link" href="#${r.id}" data-go="${r.id}">Read it in his note</a></div></details>`;
+        }).join("");
+    }
+    function notesOf(u) {
+      const rest = u.sections.filter((s) => !isWade(s));
+      return { html: P.renderSections(rest, { skipTitles: rest.length < 2 }), n: rest.reduce((k, s) => k + P.sectionCount(s), 0) };
+    }
+    function head(u, tag = "h2") {
+      const c = P.unitColor(u);
+      const pov = u.pov.map((id) => `<a class="jr-pov" href="codex.html#${id}" style="--pc:${P.povColor(id)}"><i></i>${P.esc(P.entName(id))}</a>`).join(" ");
+      return `<span class="orb jr-num${word(u) ? " word" : ""}${u.kind === "interlude" ? " il" : ""}" style="--c:${c}" aria-hidden="true">${word(u) ? P.esc(u.label.slice(0, 3)) : P.esc(u.kind === "interlude" ? u.short : u.n)}</span>
+        <div><p class="jr-meta"><span class="lab">${P.esc(u.label)}</span>${pov ? `<span>through ${pov}</span>` : ""}${u.when ? `<span class="when">${P.esc(P.whenOf(u))}</span>` : ""}</p>
+        <${tag}>${P.esc(P.unitTitle(u))}</${tag}></div>`;
+    }
 
-  if (location.hash) {
-    const id = location.hash.slice(1);
-    requestAnimationFrame(() => requestAnimationFrame(() => go(id, { block: id.includes("-p") ? "center" : "start" })));
+    function card(u, gi) {
+      const c = P.unitColor(u);
+      const voice = voiceOf(u), refs = refsOf([u.id]);
+      const { html: notesHtml, n } = notesOf(u);
+      const said = voice || refs;
+      return `<li class="jr-ch${said ? "" : " quiet"}" id="${anchor(u.id)}" data-g="${gi}" data-pov="${u.pov.join(" ")}" style="--c:${c}"${P.isNew(u.h) ? ' data-new="1"' : ""}>
+          <header class="jr-ch-head">${head(u)}</header>
+          <div class="jr-body">
+            <div class="jr-voice">${voice ? `<div class="jr-clamp">${voice}</div>` : ""}${refs ? `<div class="jr-refs">${refs}</div>` : ""}${said ? "" : '<p class="none">Wade didn\'t leave a note on this one.</p>'}</div>
+            ${notesHtml ? `<details class="jr-notes"${wide ? " open" : ""}><summary>What happened <span>${n} note${n === 1 ? "" : "s"}</span></summary><div class="prose">${notesHtml}</div></details>` : ""}
+          </div></li>`;
+    }
+
+    function fold(note, gi) {
+      const us = note.covers.map((id) => P.unitById[id]);
+      const ps = note.paras.map((id) => para[id]).filter(Boolean);
+      const seg = us.map((u, i) => `${P.unitColor(u)} ${(i / us.length * 100).toFixed(2)}% ${((i + 1) / us.length * 100).toFixed(2)}%`).join(", ");
+      const rows = us.map((u, i) => {
+        const { html: notesHtml, n } = notesOf(u);
+        const mine = ps.filter((it) => (it.on || []).includes(u.id));
+        const prev = us[i - 1];
+        const part = prev && partOf(prev) !== partOf(u) && u.part ? partMark(u) : "";
+        return `${part}<details class="jr-row" id="${anchor(u.id)}" data-pov="${u.pov.join(" ")}" data-u="${u.id}" style="--c:${P.unitColor(u)}"${P.isNew(u.h) ? ' data-new="1"' : ""}>
+            <summary>${head(u, "h2")}<span class="jr-row-n" title="${mine.length ? `${mine.length} of Wade's paragraphs are on this chapter` : "In this note"}">${mine.length ? `<b>“</b>${mine.length}` : ""}</span></summary>
+            <div class="jr-row-body">${mine.length ? `<a class="jr-row-go" href="#${mine[0].id}" data-go="${mine[0].id}" data-hit="${u.id}">Wade on this chapter</a>` : ""}
+              ${notesHtml ? `<div class="prose">${notesHtml}</div>` : `<p class="muted small">No notes yet.</p>`}</div>
+          </details>`;
+      }).join("");
+      const pov = [...new Set(us.flatMap((u) => u.pov))].join(" ");
+      const refs = refsOf(note.covers);
+      return `<li class="jr-ch jr-fold" id="${note.id}" data-g="${gi}" data-pov="${pov}" style="--c:${P.unitColor(us[us.length - 1])};--seg:linear-gradient(90deg, ${seg})"${P.isNew(note.h) ? ' data-new="1"' : ""}>
+          <p class="jr-kick"><span>One note · ${P.esc(range(note.covers))}</span>${note.date ? `<time datetime="${note.date}">${P.esc(pdate(note.date))}</time>` : ""}</p>
+          <div class="jr-body">
+            <div class="jr-rows">${rows}</div>
+            <div class="jr-voice"><div class="jr-clamp">${ps.filter((it) => P.visible(it.h)).map((it) => quote(it, null)).join("")}</div>${refs ? `<div class="jr-refs">${refs}</div>` : ""}</div>
+          </div></li>`;
+    }
+
+    // cards in reading order: a chapter of its own, or the fold of the note that covers it
+    const cards = [];
+    shown.forEach((u) => {
+      const n = foldOf[u.id];
+      if (!n) cards.push({ u, key: partOf(u) });
+      else if (n.covers[0] === u.id) {
+        const parts = n.covers.map((id) => partOf(P.unitById[id]));
+        cards.push({ note: n, u, key: partOf(u), opens: parts.filter((k, i) => i && k !== parts[i - 1]) });
+      }
+    });
+    // A fold sits in the part of its first chapter. When a part begins inside it, the fold marks
+    // that line itself, and the part's own header stands in only while a filter hides the fold.
+    const groups = [];
+    cards.forEach((c, i) => {
+      if (!groups.length || groups[groups.length - 1].key !== c.key) {
+        const prev = cards[i - 1];
+        groups.push({ key: c.key, cards: [], after: prev && prev.opens && prev.opens.includes(c.key) ? prev.note.id : "" });
+      }
+      groups[groups.length - 1].cards.push(c);
+    });
+    const html = [];
+    groups.forEach((g, gi) => {
+      const [a, b] = partName(g.key, g.cards.map((c) => c.u));
+      html.push(`<li class="jr-part${g.after ? " hide" : ""}" data-g="${gi}"${g.after ? ` data-after="${g.after}"` : ""}><div><small>${P.esc(b ? a : "Before Part One")}</small><h2>${P.esc(b || a)}</h2></div></li>`);
+      g.cards.forEach((c) => html.push(c.note ? fold(c.note, gi) : card(c.u, gi)));
+    });
+    list.innerHTML = html.join("");
+
+    // long notes open clamped; one tap shows all of Wade's words
+    const more = new Map();
+    requestAnimationFrame(() => list.querySelectorAll(".jr-clamp").forEach((c) => {
+      if (c.scrollHeight <= c.clientHeight + 48) { c.classList.add("fits"); return; }
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "jr-more";
+      b.textContent = "Keep reading";
+      b.setAttribute("aria-expanded", "false");
+      const set = (open) => {
+        c.classList.toggle("open", open);
+        b.textContent = open ? "Show less" : "Keep reading";
+        b.setAttribute("aria-expanded", String(open));
+      };
+      b.addEventListener("click", () => {
+        const open = !c.classList.contains("open");
+        set(open);
+        if (!open) c.closest(".jr-ch").scrollIntoView({ block: "nearest" });
+      });
+      more.set(c, set);
+      c.after(b);
+    }));
+
+    // table of contents: every chapter under its own part, a fold's chapters included
+    const tocGroups = [];
+    shown.forEach((u) => {
+      if (!tocGroups.length || tocGroups[tocGroups.length - 1].key !== partOf(u)) tocGroups.push({ key: partOf(u), us: [] });
+      tocGroups[tocGroups.length - 1].us.push(u);
+    });
+    const tocHtml = tocGroups.map(({ key, us }) => {
+      const [a, b] = partName(key, us);
+      return `<h3>${P.esc(b ? a : "Before Part One")}</h3>` + us.map((u) =>
+        `<a href="#${anchor(u.id)}" data-id="${anchor(u.id)}" style="--c:${P.unitColor(u)}"><span class="orb${u.kind === "interlude" ? " il" : ""}" style="--c:${P.unitColor(u)}"></span><b>${tick(u)}</b><span>${P.esc(P.unitTitle(u))}</span></a>`).join("");
+    }).join("");
+    toc.innerHTML = tocHtml;
+    document.getElementById("jump").textContent = "Chapters";
+    document.getElementById("jump").addEventListener("click", () => {
+      const s = P.sheet(`<h2 style="font-size:2rem">Chapters</h2><nav class="jr-sheet-toc">${tocHtml}</nav>`, { label: "Chapters", cls: "sheet-toc" });
+      s.querySelectorAll("a").forEach((a) => a.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        s.close();
+        setTimeout(() => go(a.dataset.id, { smooth: true }), 300);
+      }));
+    });
+
+    // scrollspy: the contents follow the reading
+    const tocLinks = Object.fromEntries([...toc.querySelectorAll("a")].map((a) => [a.dataset.id, a]));
+    const io = new IntersectionObserver((es) => {
+      es.forEach((e) => {
+        if (!e.isIntersecting) return;
+        Object.values(tocLinks).forEach((a) => a.classList.toggle("active", a.dataset.id === e.target.id));
+        const a = tocLinks[e.target.id];
+        if (a && toc.scrollHeight > toc.clientHeight) a.scrollIntoView({ block: "nearest" });
+      });
+    }, { rootMargin: "-30% 0px -60% 0px" });
+    list.querySelectorAll(".jr-ch:not(.jr-fold), .jr-row").forEach((li) => io.observe(li));
+
+    // filters: one viewpoint at a time, or only Wade's words
+    const povCount = {};
+    shown.forEach((u) => u.pov.forEach((id) => { povCount[id] = (povCount[id] || 0) + 1; }));
+    const povs = document.getElementById("povs");
+    povs.innerHTML = `<button type="button" class="chip" data-p="" aria-pressed="true">Every chapter<span class="n">${shown.length}</span></button>` +
+      Object.entries(povCount).sort((a, b) => b[1] - a[1]).map(([id, n]) =>
+        `<button type="button" class="chip" data-p="${id}" aria-pressed="false" style="--c:${P.povColor(id)}"><span class="dot"></span>${P.esc(P.entName(id))}<span class="n">${n}</span></button>`).join("");
+    let pov = "";
+    const through = (ids) => !pov || ids.some((id) => P.unitById[id] && P.unitById[id].pov.includes(pov));
+    function filter() {
+      const seen = new Set();
+      list.querySelectorAll(".jr-ch").forEach((li) => {
+        let hide;
+        if (li.classList.contains("jr-fold")) {
+          // a fold keeps the chapters and paragraphs through the chosen eyes
+          li.querySelectorAll(".jr-row").forEach((r) => r.classList.toggle("hide", !through([r.dataset.u])));
+          li.querySelectorAll("blockquote.wade.signed").forEach((q) => q.classList.toggle("hide", !through(q.dataset.on.split(" "))));
+          li.querySelectorAll(".jr-ref").forEach((x) => x.classList.toggle("hide", !through([x.dataset.u])));
+          li.querySelectorAll(".jr-row-part").forEach((m) => m.classList.toggle("hide",
+            ![...li.querySelectorAll(".jr-row:not(.hide)")].some((r) => partOf(P.unitById[r.dataset.u]) === m.dataset.part)));
+          hide = !li.querySelector(".jr-row:not(.hide)");
+        } else hide = !!pov && !li.dataset.pov.split(" ").includes(pov);
+        li.classList.toggle("hide", hide);
+        if (!hide) seen.add(li.dataset.g);
+      });
+      list.querySelectorAll(".jr-part").forEach((li) => {
+        const fold = li.dataset.after && document.getElementById(li.dataset.after);
+        li.classList.toggle("hide", !seen.has(li.dataset.g) || !!(fold && !fold.classList.contains("hide")));
+      });
+      Object.entries(tocLinks).forEach(([id, a]) => a.classList.toggle("hide", document.getElementById(id).classList.contains("hide")));
+    }
+    const setPov = (p) => {
+      pov = p;
+      povs.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.p === p)));
+      filter();
+    };
+    povs.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => setPov(c.dataset.p)));
+    document.getElementById("voice").addEventListener("change", (ev) => list.classList.toggle("voice-only", ev.target.checked));
+
+    // go to a chapter, or to one of Wade's paragraphs: open what hides it, scroll, light it
+    function go(id, opts = {}) {
+      const t = document.getElementById(id);
+      if (!t) return;
+      if (t.closest(".hide")) setPov("");
+      const d = t.matches("details") ? t : t.closest("details");
+      if (d) d.open = true;
+      if (t.matches(".jr-ch") && !t.matches(".jr-fold")) { const n = t.querySelector(".jr-notes"); if (n) n.open = true; }
+      const clamp = t.closest(".jr-clamp");
+      if (clamp && more.get(clamp)) more.get(clamp)(true);
+      requestAnimationFrame(() => {
+        t.scrollIntoView({ behavior: opts.smooth && !P.reducedMotion ? "smooth" : "auto", block: opts.block || "start" });
+        history.replaceState(null, "", `#${id}`);
+        const lit = opts.hit ? [...t.closest(".jr-fold").querySelectorAll(`blockquote.wade.signed`)].filter((q) => q.dataset.on.split(" ").includes(opts.hit)) : [t];
+        if (t.matches("blockquote") || opts.hit) lit.forEach((q) => { q.classList.remove("jr-hit"); void q.offsetWidth; q.classList.add("jr-hit"); });
+      });
+    }
+    list.addEventListener("click", (ev) => {
+      const a = ev.target.closest("[data-go]");
+      if (!a) return;
+      ev.preventDefault();
+      go(a.dataset.go, { smooth: true, block: a.dataset.go.includes("-p") ? "center" : "start", hit: a.dataset.hit });
+    });
+
+    // a pointer opens his whole paragraph; when that runs long, bring its sentence into view
+    list.addEventListener("toggle", (ev) => {
+      const d = ev.target;
+      if (!d.matches(".jr-ref") || !d.open) return;
+      const m = d.querySelector("mark");
+      if (m && m.getBoundingClientRect().bottom > innerHeight - 24) {
+        m.scrollIntoView({ behavior: P.reducedMotion ? "auto" : "smooth", block: "center" });
+      }
+    }, true);
+
+    if (location.hash) {
+      const id = location.hash.slice(1);
+      requestAnimationFrame(() => requestAnimationFrame(() => go(id, { block: id.includes("-p") ? "center" : "start" })));
+    }
   }
-})();
+
+  // ============================================================ the reading edition's two other views
+  const D = P.data, esc = P.esc, all = P.units, h = P.limit(), cap = P.ceiling(), here = all[h];
+  const q = new URLSearchParams(location.search);
+  const mode = ["read", "returns"].includes(q.get("mode")) ? q.get("mode") : "all";
+  const $ = (id) => document.getElementById(id);
+  const read = (u, id = "") => `journal.html?mode=read&at=${u.id}${id ? "#" + id : ""}`;
+  const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+  const plain = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content.textContent.trim(); };
+  const fmt = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+  const isWadeS = (s) => /wade/i.test(s.title);
+  const units = all.slice(0, h + 1);
+  const paras = units.flatMap((u) => u.sections.filter(isWadeS).flatMap((s) => s.items.filter((i) => i.kind === "quote" && i.h <= h).map((i) => ({ ...i, u }))));
+  const byId = new Map(paras.map((i) => [i.id, i]));
+  const notesAll = (D.notes || []).filter((n) => n.h <= h);
+  const noteAt = (u) => notesAll.find((n) => n.covers.includes(u.id));
+  const paragraphs = (u) => { const n = noteAt(u); return n ? n.paras.map((id) => byId.get(id)).filter(Boolean) : paras.filter((i) => i.u === u); };
+  const dateAt = (t) => fmt((D.checkpoints.find((c) => c.h >= t && c.h <= h) || {}).date);
+  const facts = (u, at = h) => P.renderSections(u.sections.filter((s) => !isWadeS(s)), { h: at, skipTitles: true });
+  const span = (a, b) => (a === b ? all[a].label : `${all[a].label} – ${all[b].short}`);
+  const refs = units.flatMap((u) => (u.refs || []).filter((r) => !r.same && r.h <= h && byId.has(r.id)).map((r) => ({ ...r, u })))
+    .sort((a, b) => a.h - b.h || a.u.h - b.u.h);
+  const paraUrl = (i) => (noteAt(i.u) || i.u.h === i.h ? read(all[i.h], i.id) : `journal.html?at=${all[i.h].id}#${i.id}`);
+  const details = (title, body, open = false, cls = "") => body ? `<details class="ra-leaf ${cls}"${open ? " open" : ""}><summary>${title}</summary><div class="ra-inside">${body}</div></details>` : "";
+
+  // the head, the three views, and (for Every chapter) main's own bar and list
+  const tabs = `<nav class="ed-tabs" aria-label="Ways to read the journal">
+    <a href="${read(here)}"${mode === "read" ? ' aria-current="page"' : ""}>Read Along</a>
+    <a href="journal.html"${mode === "all" ? ' aria-current="page"' : ""}>Every chapter</a>
+    <a href="journal.html?mode=returns"${mode === "returns" ? ' aria-current="page"' : ""}>What I came back to</a></nav>`;
+  function context(u) {
+    const pov = u.pov.filter((id) => P.entityById[id] && P.entityById[id].h <= h).map((id) =>
+      `<a class="ra-pov" href="codex.html#${id}" style="--pc:${P.povColor(id, u.h)}"><i></i>${esc(P.entName(id))}</a>`).join("");
+    const where = (u.setting || []).filter((id) => P.entityById[id] && P.entityById[id].h <= h).map((id) => P.entLink(id)).join(" · ");
+    return `<p class="ra-context">${pov}${u.when ? `<span class="ra-when">${esc(P.whenOf(u))}</span>` : ""}${where ? `<span class="ra-where">${where}</span>` : ""}</p>`;
+  }
+
+  // ------------------------------------------------------------ the chapter dock: every part on a thread, the chosen part's spheres
+  function dock(cur) {
+    const reach = all.slice(0, cap + 1);
+    const parts = [];
+    reach.forEach((u) => { const k = u.part || ""; if (!parts.length || parts[parts.length - 1].key !== k) parts.push({ key: k, units: [] }); parts[parts.length - 1].units.push(u); });
+    const mine = parts.findIndex((p) => p.units.includes(cur));
+    const ROMAN = { One: "I", Two: "II", Three: "III", Four: "IV", Five: "V", Six: "VI" };
+    const label = (p) => {
+      if (!p.key) return `<span class="lg">Opening</span><span class="sh">Open</span>`;
+      const name = p.key.split(/:\s*/)[0], word = name.replace(/^Part /, "");
+      return `<span class="lg">${esc(name.replace(/^Part /, "Part\u00a0"))}</span><span class="sh">${esc(ROMAN[word] || word)}</span>`;
+    };
+    const thread = parts.map((p, i) => `<button type="button" class="hm-tp${p.key ? "" : " first"}" data-i="${i}" style="--n:${p.units.length}" aria-pressed="${i === mine}">
+      <span class="hm-tp-l">${label(p)}</span><span class="hm-tp-dots">${p.units.map((u) => `<i style="--c:${P.unitColor(u)}"${u === cur ? ' class="now"' : ""}></i>`).join("")}</span></button>`).join("");
+    const orbs = (i) => parts[i].units.map((u) => `<a class="ra-stop${u === cur ? " here" : ""}" href="${read(u)}" data-free aria-label="${esc(u.h <= h ? P.unitLabel(u) : u.label)}"${u === cur ? ' aria-current="page"' : ""}>
+      <span class="orb${u.kind === "interlude" ? " il" : ""}${u === cur ? " now" : ""}" style="--c:${P.unitColor(u)}"></span><span class="hm-n">${esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3))}</span></a>`).join("");
+    const prev = cur.h > 0 ? `<a class="ra-step" data-free href="${read(all[cur.h - 1])}" aria-label="Previous: ${esc(all[cur.h - 1].label)}">‹</a>` : `<span class="ra-step" aria-hidden="true"></span>`;
+    const next = cur.h < cap ? `<a class="ra-step" data-free href="${read(all[cur.h + 1])}" aria-label="Next: ${esc(all[cur.h + 1].label)}">›</a>` : `<span class="ra-step" aria-hidden="true"></span>`;
+    const html = `<div class="ra-dock"><div class="ra-dock-top">${prev}<div class="hm-thread ra-thread" role="group" aria-label="Parts">${thread}</div>${next}</div>
+      <div class="ra-stops" id="ra-stops">${orbs(mine)}</div></div>`;
+    return { html, wire(box) {
+      box.querySelector(".ra-thread").addEventListener("click", (ev) => {
+        const b = ev.target.closest(".hm-tp"); if (!b) return;
+        box.querySelectorAll(".ra-thread .hm-tp").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+        box.querySelector("#ra-stops").innerHTML = orbs(Number(b.dataset.i));
+      });
+    } };
+  }
+
+  // ------------------------------------------------------------ Wade's paragraphs, upright, in the warm-ink frame
+  function written(i) {
+    const chips = (i.on || []).map((id) => P.unitById[id]).filter((u) => u && u.h <= h)
+      .map((u) => `<a class="wq-ch" href="${read(u)}" style="--c:${P.unitColor(u)}">${esc(u.short)}</a>`).join("");
+    const body = i.html.replace(/^<blockquote class="wade"/, '<blockquote class="wade ra-q"');
+    return `<div class="ra-para" id="${i.id}">${body.replace(/ id="[^"]*"/, "")}
+      <footer class="ra-sig"><span class="wq-by">Wade · after ${esc(all[i.h].short)}${P.isNew(i.h) ? " · new" : ""}</span><span class="wq-on">${chips}</span>
+        <button type="button" class="ra-link" data-link="${i.id}" aria-label="Copy a link to this paragraph" title="Copy a link to this paragraph">${P.icon("expand", "ico")}</button></footer></div>`;
+  }
+  function copyLink(btn) {
+    const url = new URL(paraUrl(byId.get(btn.dataset.link)), location.href).href;
+    const done = () => { btn.classList.add("copied"); btn.title = "Link copied"; setTimeout(() => { btn.classList.remove("copied"); btn.title = "Copy a link to this paragraph"; }, 1800); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(done, () => location.assign(url));
+    else location.assign(url);
+  }
+
+  // what changed between two chapters: the theories touched, the names and ties first recorded
+  const entries = [...D.predictions, ...D.questions].filter((e) => e.h <= h);
+  const additions = (e, from, to) => e.sections.flatMap((s) => s.items.map((it) => ({ ...it, heading: s.title }))).filter((it) => it.h > from && it.h <= to).sort((a, b) => a.h - b.h);
+  const changes = (from, to) => entries.filter((e) => e.h <= to).map((e) => ({ e, fresh: e.h > from, added: additions(e, from, to) })).filter((r) => r.fresh || r.added.length);
+  const thought = ({ e, fresh, added }) => `<li class="ra-th"><a href="ledger.html#${e.id}"><b>${e.id}</b> · ${fresh ? `Filed at ${esc(all[e.h].short)}` : `${esc(added.map((a) => a.heading).filter((x, k, xs) => xs.indexOf(x) === k).join(", "))} · ${esc(all[added[added.length - 1].h].short)}`}</a><p>${e.question || e.claim}</p></li>`;
+  function shelf(from, to) {
+    const names = D.entities.filter((e) => e.h > from && e.h <= to);
+    const ties = D.relations.filter((t) => { const k = Math.max(t.h, (P.entityById[t.from] || {}).h ?? Infinity, (P.entityById[t.to] || {}).h ?? Infinity); return from < k && k <= to; });
+    return details(plural(names.length, "new Codex entry", "new Codex entries"), names.length ? `<div class="ra-names">${names.map((e) => P.entLink(e.id)).join("")}</div>` : "") +
+      details(plural(ties.length, "new tie"), ties.map((t) => `<p class="ra-tie">${P.entLink(t.from)} <span>${esc(t.label)}</span> ${P.entLink(t.to)} <a class="cite" href="journal.html#${P.unitAnchor(t.cite)}">${esc(P.unitById[t.cite].short)}</a></p>`).join(""));
+  }
+
+  // ------------------------------------------------------------ Read Along: one chapter, or one sitting, at a time
+  function readAlong() {
+    const ps = paragraphs(here), n = noteAt(here);
+    const later = (D.notes || []).find((x) => x.covers.includes(here.id) && x.h > h && x.h <= cap);
+    // a note on this chapter filed after it (not in a sitting): where to find it, within the bookmark
+    const own = !later && all.slice(0, cap + 1).flatMap((u) => u.sections.filter(isWadeS).flatMap((s) => s.items.filter((i) => i.kind === "quote" && i.h > h && i.h <= cap && (i.on || [u.id]).includes(here.id)).map((i) => ({ ...i, u }))))[0];
+    const sitting = n && q.get("span") === "sitting";
+    const from = sitting ? P.unitById[n.covers[0]].h - 1 : h - 1;
+    const covered = n ? n.covers.map((id) => P.unitById[id]) : [here];
+    const kick = ps.length ? (n ? `One note · ${esc(span(covered[0].h, n.h))} · ${esc(fmt(n.date))}` : `Wade's journal · ${esc(dateAt(h))}`) : `What happened · ${esc(here.label)}`;
+    const record = facts(here);
+    const backs = refs.filter((r) => covered.includes(r.u));
+    const rows = changes(from, h);
+    let place = null;
+    try { place = JSON.parse(P.store.get("palanaeum.place")); } catch (e) { place = null; }
+    const resume = place && P.unitById[place.u] && P.unitById[place.u].h <= cap && place.u !== here.id ? P.unitById[place.u] : null;
+    const latest = paras.slice().sort((a, b) => b.h - a.h)[0];
+    const d = dock(here);
+    $("mast").innerHTML = P.mast("journal", P.unitTitle(here), here.part || "Before Part One", { kick: `Read Along · ${here.label}`, extra: context(here) });
+    $("body").innerHTML = `${tabs}${d.html}
+      <div class="ra-grid"><article class="ra-main">
+        <div class="ra-paper${ps.length ? "" : " ra-record"}">
+          <p class="ed-kick">${kick}</p>
+          ${ps.length ? ps.map(written).join("") : `<div class="prose">${record || "<p>No chapter notes here yet.</p>"}</div>`}
+          ${!ps.length && own ? `<p class="ra-later">Wade's note on this chapter came after ${esc(all[own.h].short)}. <a data-free href="${read(all[own.h], own.id)}">Read it at ${esc(all[own.h].short)} →</a></p>` : ""}
+          ${!ps.length && later ? `<p class="ra-later">Wade wrote about this chapter after ${esc(all[later.h].short)}, in one note on ${esc(span(P.unitById[later.covers[0]].h, later.h).replace(/^Chapter /, "chapters ").replace(" – ch ", "–"))}. <a data-free href="${read(all[later.h])}">Read it at ${esc(all[later.h].short)} →</a></p>` : ""}
+          ${ps.length ? details("What happened", n ? covered.map((u) => `<h3>${esc(P.unitLabel(u))}</h3><div class="prose">${facts(u)}</div>`).join("") : `<div class="prose">${record}</div>`) : ""}
+          ${backs.map((r) => details(`Wade came back to ${esc(r.u.short)} · after ${esc(all[r.h].short)}`, `${r.html}<a class="gold" href="${paraUrl(byId.get(r.id))}">Read the whole note →</a>`, false, "ra-back")).join("")}
+        </div>
+        <div class="ra-changed" id="changed">
+          <div class="ra-changed-head"><h2>What changed</h2>${n && n.covers.length > 1 ? `<div class="ra-scope" role="group" aria-label="Changes over">
+            <a data-free href="${read(here)}&span=chapter#changed" aria-pressed="${!sitting}">${esc(here.short)}</a><a data-free href="${read(here)}&span=sitting#changed" aria-pressed="${!!sitting}">The whole sitting</a></div>` : ""}</div>
+          ${rows.length ? details(plural(rows.length, "question or prediction", "questions and predictions"), `<ul class="ra-ths">${rows.map(thought).join("")}</ul>`, true) : ""}
+          ${shelf(from, h) || `<p class="muted small">Nothing new recorded here.</p>`}
+        </div>
+        <div class="ra-foot">${h > 0 ? `<a data-free href="${read(all[h - 1])}">← ${esc(all[h - 1].label)}</a>` : "<span></span>"}
+          ${h < cap ? `<a class="cta ra-next" data-free href="${read(all[h + 1])}">Next · ${esc(all[h + 1].label)} →</a>` : `<a class="arrow-link" href="chronicle.html">You're at ${f(cap)}. Catch up in the Chronicle</a>`}</div>
+      </article>
+      <aside class="ra-side">
+        <p class="ed-kick">Explore ${esc(here.short)}</p>
+        <div class="ra-maps"><a class="cta ghost" href="atlas.html?at=${here.id}">${P.icon("atlas")}Atlas</a><a class="cta ghost" href="unfolding.html?at=${here.id}">${P.icon("unfolding")}The Unfolding</a><a class="cta ghost" href="codex.html?at=${here.id}&only=chapter">${P.icon("codex")}Names on this page</a></div>
+        ${ps.length > 2 ? `<p class="ed-kick">In this note</p><ol class="ra-locator">${ps.map((i) => `<li><a href="#${i.id}">${esc(P.clip(plain(i.html), 60))}</a></li>`).join("")}</ol>` : ""}
+        <p class="ed-kick">Shortcuts</p><div class="ra-short">${resume ? `<a data-free href="${read(resume, place.id || "")}">Resume · ${esc(resume.label)}</a>` : ""}${latest ? `<a data-free href="${paraUrl(latest)}">Wade's latest note</a>` : ""}<a data-free href="${read(all[0])}">Start at the beginning</a></div>
+      </aside></div>`;
+    d.wire($("body"));
+    $("body").addEventListener("click", (ev) => { const b = ev.target.closest(".ra-link"); if (b) copyLink(b); });
+    // remember the paragraph the reader is on, for Resume
+    const remember = (id) => P.store.set("palanaeum.place", JSON.stringify({ u: here.id, id }));
+    remember(byId.has(location.hash.slice(1)) ? location.hash.slice(1) : "");
+    if (ps.length) {
+      let t;
+      const save = () => { const nodes = [...document.querySelectorAll(".ra-para")]; const first = nodes.find((x) => x.getBoundingClientRect().bottom > 120) || nodes[nodes.length - 1]; remember(first.id); };
+      addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(save, 150); }, { passive: true });
+    }
+    document.title = `${here.label} · Read Along · The Wade of Kings`;
+  }
+  function f(x) { return esc(all[x].short); }
+
+  // ------------------------------------------------------------ What I came back to: the arcs, and each pair side by side
+  function returns() {
+    $("mast").innerHTML = P.mast("journal", "What I came back to", "Earlier pages beside the notes that return to them, joined by Wade's own words.");
+    if (!refs.length) {
+      $("body").innerHTML = `${tabs}<div class="empty"><strong>No returns yet at ${esc(here.label)}.</strong>When Wade's later notes go back to an earlier page, the pair shows up here.</div>`;
+      return;
+    }
+    const key = (r) => `${r.id}-${r.u.h}`;
+    let index = Math.max(0, refs.findIndex((r) => key(r) === q.get("pair")));
+    const W = innerWidth < 700 ? 560 : 1000, base = 196, X = (t) => 26 + (W - 52) * t / Math.max(h, 1);
+    const partStarts = units.filter((u, k) => u.part && (k === 0 || units[k - 1].part !== u.part));
+    const arcs = refs.map((r, i) => {
+      const a = X(r.u.h), b = X(r.h), rise = Math.min(176, 20 + Math.abs(b - a) * (W < 1000 ? 0.62 : 0.42));
+      const d = `M${a.toFixed(1)} ${base} C${a.toFixed(1)} ${base - rise * 1.3} ${b.toFixed(1)} ${base - rise * 1.3} ${b.toFixed(1)} ${base}`;
+      return `<a class="ra-arc" data-i="${i}" href="journal.html?mode=returns&pair=${encodeURIComponent(key(r))}" aria-label="${esc(r.u.label)}, came back to after ${esc(all[r.h].label)}">
+        <title>${esc(r.u.short)} → ${esc(all[r.h].short)}</title><path class="hit" d="${d}"/><path class="line" d="${d}"/></a>`;
+    }).join("");
+    const svg = `<svg class="ra-arcs" viewBox="0 0 ${W} 236" role="group" aria-label="Reading order from the start to ${esc(here.short)}; each arc joins an earlier page to the note that came back to it">
+      <path class="ra-base" d="M20 ${base}H${W - 20}"/>${partStarts.map((u) => `<g class="ra-part"><path d="M${X(u.h - 0.5).toFixed(1)} ${base - 6}V${base + 14}"/><text x="${(X(u.h - 0.5) + 5).toFixed(1)}" y="${base + 30}">${esc(u.part.split(/:\s*/)[0])}</text></g>`).join("")}
+      ${arcs}${units.map((u) => `<circle cx="${X(u.h).toFixed(1)}" cy="${base}" r="${u.kind === "interlude" ? 2.6 : 3.6}" fill="${P.unitColor(u)}"/>`).join("")}
+      ${W < 1000 ? "" : `<text class="ra-end" x="${W - 20}" y="${base + 30}" text-anchor="end">${esc(here.short)}</text>`}</svg>`;
+    const chips = refs.map((r, i) => `<button type="button" class="ra-pairchip" data-i="${i}" style="--c:${P.unitColor(r.u)}">${esc(r.u.short)} → ${esc(all[r.h].short)}</button>`).join("");
+    $("body").innerHTML = `${tabs}<div class="ra-returns">
+      <div class="ra-arcs-wrap">${svg}</div>
+      <div class="ra-pairs-head"><p class="ed-kick">${plural(refs.length, "return")} · in reading order</p>
+        <div class="ra-pairnav"><button type="button" id="pp" aria-label="Previous pair">←</button><span id="pn"></span><button type="button" id="np" aria-label="Next pair">→</button></div></div>
+      <div class="ra-chips" id="chips">${chips}</div>
+      <div id="pair" class="ra-pair" aria-live="polite"></div></div>`;
+    function show(i, push) {
+      index = (i + refs.length) % refs.length;
+      const r = refs[index];
+      const original = paras.filter((x) => x.u === r.u && x.h <= r.u.h);
+      $("pair").innerHTML = `<div class="ra-then"><p class="ed-kick">Then · ${esc(r.u.label)}</p><h2>${esc(P.unitTitle(r.u))}</h2>
+          ${original.length ? original.map((x) => x.html.replace(/ id="[^"]*"/, "")).join("") : `<p class="muted small">No note from Wade at this point. From the chapter record:</p><div class="prose">${facts(r.u, r.u.h)}</div>`}
+          <a class="gold" data-free href="${read(r.u)}">Read along at ${esc(r.u.short)} →</a></div>
+        <div class="ra-bridge" aria-hidden="true"><span>✦</span></div>
+        <div class="ra-now"><p class="ed-kick">Came back to it after ${esc(all[r.h].short)} · ${esc(dateAt(r.h))}</p>${r.html}
+          <a class="gold" href="${paraUrl(byId.get(r.id))}">Read that paragraph in its note →</a></div>`;
+      $("pn").textContent = `${index + 1} of ${refs.length}`;
+      document.querySelectorAll(".ra-arc").forEach((a) => a.classList.toggle("on", Number(a.dataset.i) === index));
+      const sel = document.querySelector(`.ra-arc[data-i="${index}"]`);
+      if (sel) sel.parentNode.appendChild(sel);
+      document.querySelectorAll(".ra-pairchip").forEach((c) => c.setAttribute("aria-pressed", String(Number(c.dataset.i) === index)));
+      const chip = document.querySelector(`.ra-pairchip[data-i="${index}"]`);
+      if (chip && push !== undefined) chip.scrollIntoView({ block: "nearest", inline: "center", behavior: P.reducedMotion ? "auto" : "smooth" });
+      if (push) history.replaceState(null, "", `journal.html?mode=returns&pair=${encodeURIComponent(key(r))}${P.viewing() !== null ? `&at=${here.id}` : ""}`);
+      P.carry(h, $("pair"));
+    }
+    document.querySelector(".ra-arcs").addEventListener("click", (ev) => { const a = ev.target.closest(".ra-arc"); if (!a) return; ev.preventDefault(); show(Number(a.dataset.i), true); });
+    $("chips").addEventListener("click", (ev) => { const c = ev.target.closest(".ra-pairchip"); if (c) show(Number(c.dataset.i), true); });
+    $("pp").addEventListener("click", () => show(index - 1, true));
+    $("np").addEventListener("click", () => show(index + 1, true));
+    document.querySelectorAll(".ra-arc").forEach((a) => {
+      a.addEventListener("mouseenter", () => a.classList.add("hover"));
+      a.addEventListener("mouseleave", () => a.classList.remove("hover"));
+    });
+    show(index);
+  }
+
+  if (mode === "read") readAlong();
+  else if (mode === "returns") returns();
+  else {
+    $("mast").innerHTML = P.mast("journal", "Journal", "Every chapter in reading order: whose eyes it's told through, what happened, and what Wade made of it, in his own words.");
+    $("body").innerHTML = `${tabs}<div class="jr-bar">
+      <button type="button" class="chip jr-jump" id="jump">Chapters</button>
+      <div class="chips scroll" id="povs" role="group" aria-label="Show one viewpoint"></div>
+      <label class="jr-toggle"><input type="checkbox" id="voice"> Wade's words only</label>
+    </div>
+    <div class="jr-grid">
+      <nav class="jr-toc" id="toc" aria-label="Chapters"></nav>
+      <ol class="jr-list" id="chapters"></ol>
+    </div>`;
+    everyChapter();
+  }
+  P.carry(h);
+  P.markNew();
+  if (mode !== "all" && location.hash) {
+    const t = document.getElementById(location.hash.slice(1));
+    if (t) requestAnimationFrame(() => { t.scrollIntoView({ block: "center" }); t.classList.add("jr-hit"); });
+  }
+});
 </script>
 </body>
 </html>

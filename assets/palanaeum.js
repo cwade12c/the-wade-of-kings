@@ -132,7 +132,51 @@
     const own = ownH(), hold = holdH();
     return hold === null ? own : own === null ? hold : Math.min(own, hold);
   }
-  const limit = () => (friendH() ?? H);
+  // The reading edition: the reader's bookmark (the ceiling) and the chapter a page is showing are
+  // two things. ?at=<unit> on any page but the two maps (and ?chapter= on a dispatch, whose films
+  // keep a numeric ?at for seconds) shows the site as of an earlier chapter; the bookmark never
+  // moves. A chapter past the bookmark is never shown: the page stays at the bookmark.
+  const ceiling = () => friendH() ?? H;
+  const page = document.body.dataset.page;
+  const isMap = page === "atlas" || page === "unfolding";
+  const atParam = (() => {
+    const q = new URLSearchParams(location.search);
+    const id = (page === "dispatch" ? q.get("chapter") : q.get("at")) || "";
+    return isMap ? undefined : unitById[id.toLowerCase()];
+  })();
+  const limit = () => (atParam ? Math.min(atParam.h, ceiling()) : ceiling());
+  // what the page is showing, if that's earlier than the bookmark (null when it's the bookmark)
+  const viewing = () => (atParam && atParam.h < ceiling() ? atParam.h : null);
+  // P.carry(h): the chapter on screen rides along on links to the other pages, so the next page
+  // opens at it. Nothing rides when it's the bookmark itself, or on a link marked data-free.
+  let carried = viewing();
+  const CARRIES = /^(?:\.\.\/\.\.\/)?(?:(?:index|atlas|unfolding|codex|journal|ledger|chronicle|dispatches)\.html|dispatches\/[^?#]+\.html)(?:[?#]|$)/;
+  function carryLink(a) {
+    if (carried === null || a.hasAttribute("data-free")) return;
+    const raw = a.getAttribute("href");
+    if (!raw || !CARRIES.test(raw)) return;
+    const url = new URL(raw, location.href);
+    const key = /dispatches\/[^?#]+\.html/.test(raw) ? "chapter" : "at";
+    if (url.searchParams.has(key) && !a.hasAttribute("data-carried")) return;
+    if (carried >= ceiling()) url.searchParams.delete(key);
+    else url.searchParams.set(key, units[carried].id);
+    a.setAttribute("data-carried", "");
+    const s = url.searchParams.toString().replace(/%3A/gi, ":");
+    a.setAttribute("href", raw.split(/[?#]/)[0] + (s ? "?" + s : "") + url.hash);
+  }
+  function carry(h, box = document) {
+    carried = h;
+    box.querySelectorAll("a[href]").forEach(carryLink);
+  }
+  ["pointerdown", "focusin", "click", "contextmenu"].forEach((ev) => document.addEventListener(ev, (e) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (a) carryLink(a);
+  }, true));
+  // A page restored from the back cache, or open in another tab, follows a bookmark changed since.
+  let shownAt = null;
+  addEventListener("pagehide", () => { shownAt = ceiling(); });
+  addEventListener("pageshow", (e) => { if (e.persisted && shownAt !== null && shownAt !== ceiling()) location.reload(); });
+  addEventListener("storage", (e) => { if (e.key === FRIEND_KEY) location.reload(); });
   // The one way a reader's choice is stored (h null: everything up to Wade's). A bookmark that
   // moves forward leaves the one it had as PREV_KEY. Any choice answers the question for good,
   // and ends what a link held or offered this visit.
@@ -219,9 +263,8 @@
   const layerOf = (e) => LAYER_OF[e.folder] || "lore";
 
   // "New since last visit": anything stamped after the horizon the visitor last saw.
-  const lastSeen = (() => { const v = localStorage.getItem(SEEN_KEY); return v === null ? null : Number(v); })();
-  const isNew = (h) => lastSeen !== null && h > lastSeen && visible(h);
-  setTimeout(() => localStorage.setItem(SEEN_KEY, String(H)), 4000);
+  // (The reader's own last visit, so a friend behind Wade is never moved on to Wade's chapter.)
+  const isNew = (h) => { const v = lastVisit(); return v !== null && h > v && visible(h); };
 
   // New since (playbooks/unfolding/new-since.md, N.1). The reader's latest chapter is their own
   // bookmark, or Wade's when they read up to his (a link held for the visit doesn't change it).
@@ -364,12 +407,21 @@
   function banner() {
     const f = friendH(), own = ownH(), hold = holdH(), offer = offerH();
     const rows = [];
+    // looking back: the page as of an earlier chapter, the bookmark where it was
+    const v = viewing();
+    if (v !== null) {
+      const q = new URLSearchParams(location.search);
+      q.delete(page === "dispatch" ? "chapter" : "at");
+      const s = q.toString().replace(/%3A/gi, ":");
+      rows.push(`<div class="wrap fb-view"><span>As of <b>${esc(units[v].label)}</b> · your bookmark is unchanged</span>
+        <span class="fb-btns"><a data-free href="${esc(location.pathname.split("/").pop() + (s ? "?" + s : "") + location.hash)}">Return to ${esc(units[ceiling()].short)} →</a></span></div>`);
+    }
     if (hold !== null && hold === f) {
       rows.push(`<div class="wrap"><span>Showing this link's chapter, <b>${esc(units[hold].label)}</b>.${own !== null ? ` Your bookmark is ${esc(units[own].label)}.` : ""}</span>
         <span class="fb-btns"><button type="button" data-act="back">${own !== null ? "Back to mine" : "Back to everything"}</button></span></div>`);
     } else if (f !== null) {
-      rows.push(`<div class="wrap"><span>Friend mode: showing only what's established by <b>${esc(unitLabel(units[f]))}</b>, your bookmark.</span>
-        <span class="fb-btns"><button type="button" data-act="all">Show everything up to Wade's bookmark</button></span></div>`);
+      rows.push(`<div class="wrap"><span>Your bookmark · <b>${esc(unitLabel(units[f]))}</b>. Nothing past it shows.</span>
+        <span class="fb-btns"><button type="button" data-act="all">Catch up to Wade</button></span></div>`);
     }
     if (offer !== null && own !== null && offer > own) {
       rows.push(`<div class="wrap fb-offer"><span>This link was made at ${esc(units[offer].label)}. Your bookmark is ${esc(units[own].label)}.</span>
@@ -503,14 +555,16 @@
     if (!asking) { asking = true; document.body.classList.add("asking"); chrome(); }
     const hz = unitById[DATA.meta.horizon.id];
     const el = document.createElement("div");
-    el.className = "ask";
-    el.setAttribute("role", "dialog");
-    el.setAttribute("aria-modal", "true");
+    // opts.inline: the question sits in the page (Home's opening) instead of over it
+    const inline = opts.inline || null;
+    el.className = inline ? "ask ask-inline" : "ask";
+    el.setAttribute("role", inline ? "region" : "dialog");
+    if (!inline) el.setAttribute("aria-modal", "true");
     el.setAttribute("aria-labelledby", "ask-h");
     el.setAttribute("aria-describedby", "ask-p");
     el.innerHTML = `<div class="ask-box"><div class="ask-panel">
       <h2 id="ask-h">How far have you read?</h2>
-      <p id="ask-p">This map follows one first read of ${esc(DATA.meta.horizon.book)}, and it has reached ${esc(hz.label)}. Set your own bookmark and nothing past it shows, here or on any page.</p>
+      <p id="ask-p">This site follows Wade's first read of ${esc(DATA.meta.horizon.book)}, now at ${esc(hz.label)}. Set your own bookmark and nothing past it shows, on any page.</p>
       <label class="bp-label" for="ask-sel">Your bookmark</label>
       <select id="ask-sel" class="friend-select"><option value="" selected disabled>Choose a chapter</option>${units.slice(0, -1).map((u) => `<option value="${u.h}">${esc(u.label)}</option>`).join("")}</select>
       <div class="ask-btns"><button type="button" class="cta ghost" id="ask-set">Set my bookmark</button>
@@ -522,9 +576,9 @@
       el.style.setProperty("--ask-top", `${Math.max(0, r.top)}px`);
       el.style.setProperty("--ask-h", `${Math.min(innerHeight, r.bottom) - Math.max(0, r.top)}px`);
     };
-    const others = [...document.body.children];
+    const others = inline ? [] : [...document.body.children];
     others.forEach((n) => { n.inert = true; });
-    document.body.append(el);
+    if (inline) inline.append(el); else document.body.append(el);
     place();
     addEventListener("resize", place);
     const sel = el.querySelector("#ask-sel"), set = el.querySelector("#ask-set"), all = el.querySelector("#ask-all");
@@ -537,8 +591,10 @@
       stops[(i + (ev.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
     };
     const hold = (ev) => { if (!el.contains(ev.target)) all.focus(); };
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("focusin", hold);
+    if (!inline) {
+      document.addEventListener("keydown", onKey, true);
+      document.addEventListener("focusin", hold);
+    }
     sel.addEventListener("change", () => sel.classList.remove("want"));
     const answer = (h) => {
       setBookmark(h);
@@ -557,7 +613,7 @@
       answer(Number(sel.value));
     });
     all.addEventListener("click", () => answer(null));
-    all.focus({ preventScroll: true });
+    if (!inline) all.focus({ preventScroll: true });
   }
 
   function markNew() {
@@ -654,14 +710,149 @@
     ? `${DATA.meta.portraits.credit} They're off until you turn on Faces from the pages, ${where}.` : "");
 
   // ------------------------------------------------------------ the profile of a codex entry
+  // Lazy per-DATA indexes built per collection on first use so tiesOf/pairOf/storyOf/interactionsAt/
+  // placesAt/onStageAt/wordOf run in O(degree) without paying upfront index costs for unused tables.
+  let _idxData = null, _relByEnt = null, _impByEnt = null, _relIdx = null;
+  let _ixByH = null, _ixByEnt = null, _ixByPlace = null, _povByEnt = null, _unitsByPlace = null, _saidIdx = null;
+  function checkIdx() {
+    if (_idxData !== DATA) {
+      _idxData = DATA;
+      _relByEnt = _impByEnt = _relIdx = _ixByH = _ixByEnt = _ixByPlace = _povByEnt = _unitsByPlace = _saidIdx = null;
+    }
+  }
+  function getRelByEnt() {
+    checkIdx();
+    if (_relByEnt) return _relByEnt;
+    const tbl = _relByEnt = Object.create(null);
+    const rels = DATA ? DATA.relations || [] : [];
+    for (let i = 0; i < rels.length; i++) {
+      const r = rels[i], a = r.from, b = r.to;
+      if (entityById[a] && entityById[b]) {
+        (tbl[a] || (tbl[a] = [])).push(r);
+        if (b !== a) (tbl[b] || (tbl[b] = [])).push(r);
+      }
+    }
+    return tbl;
+  }
+  function getImpByEnt() {
+    checkIdx();
+    if (_impByEnt) return _impByEnt;
+    const tbl = _impByEnt = Object.create(null);
+    const imps = DATA ? DATA.implied || [] : [];
+    for (let i = 0; i < imps.length; i++) {
+      const r = imps[i], a = r.from, b = r.to;
+      if (entityById[a] && entityById[b]) {
+        (tbl[a] || (tbl[a] = [])).push(r);
+        if (b !== a) (tbl[b] || (tbl[b] = [])).push(r);
+      }
+    }
+    return tbl;
+  }
+  function getRelIdx() {
+    checkIdx();
+    if (_relIdx) return _relIdx;
+    _relIdx = new Map();
+    const rels = DATA ? DATA.relations || [] : [];
+    for (let i = 0; i < rels.length; i++) _relIdx.set(rels[i], i);
+    return _relIdx;
+  }
+  function getIxByH() {
+    checkIdx();
+    if (_ixByH) return _ixByH;
+    const tbl = _ixByH = [];
+    const ixs = DATA ? DATA.interactions || [] : [];
+    for (let i = 0; i < ixs.length; i++) {
+      const x = ixs[i];
+      if (entityById[x.from] && entityById[x.to]) (tbl[x.h] || (tbl[x.h] = [])).push(x);
+    }
+    return tbl;
+  }
+  function getIxByEnt() {
+    checkIdx();
+    if (_ixByEnt) return _ixByEnt;
+    const tbl = _ixByEnt = Object.create(null);
+    const ixs = DATA ? DATA.interactions || [] : [];
+    for (let i = 0; i < ixs.length; i++) {
+      const x = ixs[i], a = x.from, b = x.to;
+      if (entityById[a] && entityById[b]) {
+        (tbl[a] || (tbl[a] = [])).push(x);
+        if (b !== a) (tbl[b] || (tbl[b] = [])).push(x);
+      }
+    }
+    return tbl;
+  }
+  function getIxByPlace() {
+    checkIdx();
+    if (_ixByPlace) return _ixByPlace;
+    const tbl = _ixByPlace = Object.create(null);
+    const ixs = DATA ? DATA.interactions || [] : [];
+    for (let i = 0; i < ixs.length; i++) {
+      const x = ixs[i];
+      if (x.place && entityById[x.from] && entityById[x.to]) (tbl[x.place] || (tbl[x.place] = [])).push(x);
+    }
+    return tbl;
+  }
+  function getPovByEnt() {
+    checkIdx();
+    if (_povByEnt) return _povByEnt;
+    const tbl = _povByEnt = Object.create(null);
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i], pv = u.pov || [];
+      for (let j = 0; j < pv.length; j++) (tbl[pv[j]] || (tbl[pv[j]] = [])).push(u.h);
+    }
+    return tbl;
+  }
+  function getUnitsByPlace() {
+    checkIdx();
+    if (_unitsByPlace) return _unitsByPlace;
+    const tbl = _unitsByPlace = Object.create(null);
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i], st = u.setting || [];
+      for (let j = 0; j < st.length; j++) (tbl[st[j]] || (tbl[st[j]] = [])).push(u);
+    }
+    return tbl;
+  }
+  function getSaidIdx() {
+    checkIdx();
+    if (_saidIdx) return _saidIdx;
+    const bySpeaker = Object.create(null), rows = [];
+    const rels = DATA ? DATA.relations || [] : [];
+    for (let i = 0; i < rels.length; i++) {
+      const r = rels[i];
+      if (r.basis === "said" && r.said_by) {
+        rows.push(r);
+        (bySpeaker[r.said_by] || (bySpeaker[r.said_by] = [])).push([r, i]);
+      }
+    }
+    _saidIdx = { bySpeaker, rows };
+    return _saidIdx;
+  }
+
   // Stated ties first; with { implied: true }, then the family ties that follow from them.
-  const tiesOf = (id, h, opts = {}) => DATA.relations.concat(opts.implied ? DATA.implied || [] : [])
-    .filter((r) => r.h <= h && (r.from === id || r.to === id) &&
-      entityById[r.from] && entityById[r.to] && entityById[r.from].h <= h && entityById[r.to].h <= h);
+  function tiesOf(id, h, opts = {}) {
+    const out = [];
+    const rs = getRelByEnt()[id];
+    if (rs) {
+      for (let i = 0; i < rs.length; i++) {
+        const r = rs[i];
+        if (r.h <= h && entityById[r.from].h <= h && entityById[r.to].h <= h) out.push(r);
+      }
+    }
+    if (opts.implied && DATA && DATA.implied && DATA.implied.length) {
+      const im = getImpByEnt()[id];
+      if (im) {
+        for (let i = 0; i < im.length; i++) {
+          const r = im[i];
+          if (r.h <= h && entityById[r.from].h <= h && entityById[r.to].h <= h) out.push(r);
+        }
+      }
+    }
+    return out;
+  }
   const stated = (ties) => ties.filter((r) => r.basis !== "follows").length;
   // who interacts with whom on the page in unit h, in file order (codex/interactions.toml);
   // only units whose sweep is done have any
-  const interactionsAt = (h) => (DATA.interactions || []).filter((x) => x.h === h && entityById[x.from] && entityById[x.to]);
+  const interactionsAt = (h) => (getIxByH()[h] || []).slice();
   // Between two names at h (never past limit()): null if either isn't met by then; else
   // { ties }, every stated row between them, member marks included, in the order web.js merges a
   // pair's ties (family, hostile, command, support, other), then file order; { implied }, the
@@ -669,20 +860,28 @@
   // { meets }, what has passed between them on the page: [{ h, rows }] by unit in book order,
   // each unit's rows in file order. Worked out on the page, so a friend's comes from their own h.
   const PAIR_ORDER = ["family", "hostile", "command", "support", "other"];
+  const PAIR_RANK = Object.fromEntries(PAIR_ORDER.map((k, i) => [k, i]));
   function pairOf(a, b, h) {
     h = Math.min(h, limit());
     const ea = entityById[a], eb = entityById[b];
     if (!ea || !eb || a === b || ea.h > h || eb.h > h) return null;
     const between = (r) => (r.from === a && r.to === b) || (r.from === b && r.to === a);
-    const ties = DATA.relations.filter((r) => r.h <= h && between(r))
-      .map((r, i) => [r, i]).sort((x, y) => PAIR_ORDER.indexOf(x[0].type) - PAIR_ORDER.indexOf(y[0].type) || x[1] - y[1]).map((x) => x[0]);
-    const implied = ties.some((r) => r.type === "family") ? [] : (DATA.implied || []).filter((r) => r.h <= h && between(r));
+    const relIdx = getRelIdx();
+    const rawTies = (getRelByEnt()[a] || []).filter((r) => r.h <= h && between(r));
+    const ties = rawTies
+      .sort((x, y) => (PAIR_RANK[x.type] ?? -1) - (PAIR_RANK[y.type] ?? -1) || relIdx.get(x) - relIdx.get(y));
+    const implied = ties.some((r) => r.type === "family") || !(DATA && DATA.implied && DATA.implied.length)
+      ? [] : (getImpByEnt()[a] || []).filter((r) => r.h <= h && between(r));
     const meets = [];
-    (DATA.interactions || []).filter((x) => x.h <= h && between(x)).forEach((x) => {
-      let m = meets.find((y) => y.h === x.h);
-      if (!m) meets.push(m = { h: x.h, rows: [] });
+    const byH = new Map();
+    const ixs = getIxByEnt()[a] || [];
+    for (let i = 0; i < ixs.length; i++) {
+      const x = ixs[i];
+      if (x.h > h || !between(x)) continue;
+      let m = byH.get(x.h);
+      if (!m) { m = { h: x.h, rows: [] }; byH.set(x.h, m); meets.push(m); }
       m.rows.push(x);
-    });
+    }
     meets.sort((x, y) => x.h - y.h);
     return { a, b, ties, implied, meets };
   }
@@ -694,15 +893,19 @@
   // tie cited at or before h (never past limit()), as { id, name, voice }: codex names first,
   // by name, then voices, by name; never ranked or counted. wordOf(s, h): that speaker's said
   // ties up to h, in the order cited (file order within a unit).
-  const said = (h) => DATA.relations.filter((r) => r.basis === "said" && r.said_by && r.h <= Math.min(h, limit()));
+  const said = (h) => { const lim = Math.min(h, limit()); return getSaidIdx().rows.filter((r) => r.h <= lim); };
   function speakersAt(h) {
     const ids = [...new Set(said(h).map((r) => r.said_by))];
     const byName = (a, b) => a.name.localeCompare(b.name);
     const all = ids.map((s) => ({ id: s, name: entName(s), voice: !entityById[s] }));
     return all.filter((s) => !s.voice).sort(byName).concat(all.filter((s) => s.voice).sort(byName));
   }
-  const wordOf = (s, h) => said(h).map((r, i) => [r, i]).filter((x) => x[0].said_by === s)
-    .sort((x, y) => x[0].h - y[0].h || x[1] - y[1]).map((x) => x[0]);
+  function wordOf(s, h) {
+    const lim = Math.min(h, limit());
+    const rows = getSaidIdx().bySpeaker[s];
+    if (!rows) return [];
+    return rows.filter(([r]) => r.h <= lim).sort((x, y) => x[0].h - y[0].h || x[1] - y[1]).map((x) => x[0]);
+  }
 
   // Places (playbooks/unfolding/places.md, P.1). A unit's setting is where its journal files it,
   // not where everyone in it is; an interaction's place is its row's own, or its unit's one
@@ -715,25 +918,26 @@
   const byPlaceName = (a, b) => sortName(entName(a)).localeCompare(sortName(entName(b)));
   function placesAt(h) {
     h = Math.min(h, limit());
-    const first = new Map();
-    units.forEach((u) => {
-      if (u.h > h) return;
-      (u.setting || []).forEach((id) => {
-        const e = entityById[id];
-        if (e && e.h <= h && !first.has(id)) first.set(id, u);
-      });
-    });
+    const first = new Map(), tbl = getUnitsByPlace();
+    for (const id in tbl) {
+      const e = entityById[id];
+      if (!e || e.h > h) continue;
+      const us = tbl[id];
+      if (us[0].h <= h) first.set(id, us[0]);
+    }
     return [...first.keys()].sort(byPlaceName).map((id) => ({ id, name: entName(id), first: first.get(id) }));
   }
   function onStageAt(id, h) {
     h = Math.min(h, limit());
     const e = entityById[id];
     if (!e || e.h > h) return null;
-    const set = units.filter((u) => u.h <= h && (u.setting || []).includes(id));
+    const allSet = getUnitsByPlace()[id];
+    if (!allSet) return null;
+    const set = allSet.filter((u) => u.h <= h);
     if (!set.length) return null;
     const ok = (x) => entityById[x] && entityById[x].h <= h;
     const povs = [...new Set(set.flatMap((u) => u.pov || []))].filter(ok).sort(byPlaceName);
-    const meets = (DATA.interactions || []).filter((x) => x.place === id && x.h <= h && ok(x.from) && ok(x.to));
+    const meets = (getIxByPlace()[id] || []).filter((x) => x.h <= h && ok(x.from) && ok(x.to));
     const met = [...new Set(meets.flatMap((x) => [x.from, x.to]))].sort(byPlaceName);
     const names = met.concat(povs.filter((p) => !met.includes(p)));
     return { id, units: set, povs, interactions: meets, names };
@@ -804,29 +1008,107 @@
     h = Math.min(h, limit());
     const e = entityById[id];
     if (!e || e.h > h) return [];
+    const povByEnt = getPovByEnt(), ixByEnt = getIxByEnt();
     const rows = new Map();
     const row = (uh) => {
       if (!rows.has(uh)) rows.set(uh, { unit: units[uh], mark: "named", met: [], ties: [], lines: [], stop: false });
       return rows.get(uh);
     };
     row(e.h);
-    (e.units || []).forEach((uid) => { const u = unitById[uid]; if (u && u.h <= h) row(u.h); });
-    const eyes = new Set(units.filter((u) => u.h <= h && u.pov.includes(id)).map((u) => u.h));
-    eyes.forEach((uh) => row(uh));
-    (DATA.interactions || []).forEach((x) => {
-      if (x.h <= h && (x.from === id || x.to === id) && entityById[x.from] && entityById[x.to]) row(x.h).met.push(x);
-    });
-    tiesOf(id, h).forEach((r) => { if (!r.member) row(r.h).ties.push(r); });
-    (e.sections || []).forEach((s) => {
-      if (s.title === "Wade's read") return;
-      s.items.forEach((it) => { if (it.h !== null && it.h !== undefined && it.h <= h) row(it.h).lines.push(it); });
-    });
+    const eUnits = e.units || [];
+    for (let i = 0; i < eUnits.length; i++) { const u = unitById[eUnits[i]]; if (u && u.h <= h) row(u.h); }
+    const eyes = new Set();
+    const povs = povByEnt[id];
+    if (povs) {
+      for (let i = 0; i < povs.length; i++) {
+        if (povs[i] > h) break;
+        eyes.add(povs[i]);
+        row(povs[i]);
+      }
+    }
+    const ixs = ixByEnt[id];
+    if (ixs) {
+      for (let i = 0; i < ixs.length; i++) {
+        const x = ixs[i];
+        if (x.h <= h) row(x.h).met.push(x);
+      }
+    }
+    const ts = tiesOf(id, h);
+    for (let i = 0; i < ts.length; i++) { const r = ts[i]; if (!r.member) row(r.h).ties.push(r); }
+    const secs = e.sections || [];
+    for (let i = 0; i < secs.length; i++) {
+      const s = secs[i];
+      if (s.title === "Wade's read") continue;
+      for (let j = 0; j < s.items.length; j++) { const it = s.items[j]; if (it.h !== null && it.h !== undefined && it.h <= h) row(it.h).lines.push(it); }
+    }
     return [...rows.keys()].sort((a, b) => a - b).map((uh) => {
       const r = rows.get(uh);
       r.mark = eyes.has(uh) ? "eyes" : r.met.length ? "page" : "named";
       r.stop = r.mark !== "named" || r.ties.length > 0 || r.lines.length > 0;
       return r;
     });
+  }
+  // Exact O(1)-amortised short-circuit equivalents of storyOf(id, h).length >= 2 and
+  // storyOf(id, h).filter(r => r.stop).length >= 2, avoiding building getIxByEnt() unless needed.
+  function hasStoryAt(id, h) {
+    h = Math.min(h, limit());
+    const e = entityById[id];
+    if (!e || e.h > h) return false;
+    const firstH = e.h;
+    const eUnits = e.units || [];
+    for (let i = 0; i < eUnits.length; i++) { const u = unitById[eUnits[i]]; if (u && u.h <= h && u.h !== firstH) return true; }
+    const povs = getPovByEnt()[id];
+    if (povs) for (let i = 0; i < povs.length; i++) { if (povs[i] > h) break; if (povs[i] !== firstH) return true; }
+    const rs = getRelByEnt()[id];
+    if (rs) for (let i = 0; i < rs.length; i++) {
+      const r = rs[i];
+      if (!r.member && r.h <= h && r.h !== firstH && entityById[r.from].h <= h && entityById[r.to].h <= h) return true;
+    }
+    const secs = e.sections || [];
+    for (let i = 0; i < secs.length; i++) {
+      const s = secs[i];
+      if (s.title === "Wade's read") continue;
+      for (let j = 0; j < s.items.length; j++) { const it = s.items[j]; if (it.h !== null && it.h !== undefined && it.h <= h && it.h !== firstH) return true; }
+    }
+    const ixs = getIxByEnt()[id];
+    if (ixs) for (let i = 0; i < ixs.length; i++) if (ixs[i].h <= h && ixs[i].h !== firstH) return true;
+    return false;
+  }
+  function hasTwoStopsAt(id, h) {
+    h = Math.min(h, limit());
+    const e = entityById[id];
+    if (!e || e.h > h) return false;
+    let s1 = -1;
+    const povs = getPovByEnt()[id];
+    if (povs) for (let i = 0; i < povs.length; i++) {
+      const uh = povs[i];
+      if (uh > h) break;
+      if (s1 === -1) s1 = uh; else if (uh !== s1) return true;
+    }
+    const rs = getRelByEnt()[id];
+    if (rs) for (let i = 0; i < rs.length; i++) {
+      const r = rs[i];
+      if (!r.member && r.h <= h && entityById[r.from].h <= h && entityById[r.to].h <= h) {
+        if (s1 === -1) s1 = r.h; else if (r.h !== s1) return true;
+      }
+    }
+    const secs = e.sections || [];
+    for (let i = 0; i < secs.length; i++) {
+      const s = secs[i];
+      if (s.title === "Wade's read") continue;
+      for (let j = 0; j < s.items.length; j++) {
+        const it = s.items[j];
+        if (it.h !== null && it.h !== undefined && it.h <= h) {
+          if (s1 === -1) s1 = it.h; else if (it.h !== s1) return true;
+        }
+      }
+    }
+    const ixs = getIxByEnt()[id];
+    if (ixs) for (let i = 0; i < ixs.length; i++) {
+      const uh = ixs[i].h;
+      if (uh <= h) { if (s1 === -1) s1 = uh; else if (uh !== s1) return true; }
+    }
+    return false;
   }
 
   // The few words on how a tie is known: "says Adolin", "Wade's reading", "through Gavilar".
@@ -850,6 +1132,7 @@
     const others = [];
     ties.slice().sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type)).forEach((r) => {
       const o = r.from === e.id ? r.to : r.from;
+      if (opts.only && !opts.only.has(o)) return;
       let slot = others.find((x) => x.id === o);
       if (!slot) others.push(slot = { id: o, rels: [] });
       slot.rels.push(r);
@@ -1004,14 +1287,100 @@
       <text y="7" text-anchor="middle" class="g-num">${p}<tspan class="g-pct" dy="-9" font-size="12">%</tspan></text></svg>`;
   }
 
+  // ------------------------------------------------------------ the reading edition's engravings
+  // P.seal(kind, centre): a gold medallion, a ring of ticks and stars that turns very slowly (never
+  // under reduced motion), with an engraved motif for its section at the centre, or `centre` (HTML,
+  // such as Home's chapter numeral) in its place.
+  const MOTIFS = {
+    codex: "M-58 -34 Q-23 -44 0 -22 Q22 -44 58 -34 V41 Q25 32 0 54 Q-22 32 -58 41Z M0 -22V54 M-50 -44Q-21 -52 0 -29 Q21 -52 50 -44 M-47 -15 Q-26 -19 -11 -8 M-47 0Q-26 -4 -11 7 M-47 15Q-26 11 -11 22 M33 -18L38 -2L49 3L38 7L33 24L28 7L17 3L28 -2Z",
+    journal: "M-49 55 Q-16 -5 56 -59 Q54 -5 24 10 L11 11 L15 16 Q1 32 -33 31 Q-34 -18 4 -38 L0 -21 L14 -43 Q39 -57 56 -59 M-31 29 Q19 6 56 -59 M-40 48 Q5 42 34 34 Q62 27 47 42 Q28 57 2 55",
+    ledger: "M-65 0 Q0 -76 65 0 Q0 76 -65 0Z M-23 0A23 23 0 1 0 23 0 A23 23 0 1 0 -23 0 M0 -23 L5 -5 L19 0 L5 5 L0 23 L-5 5 L-19 0 L-5 -5Z M0 -68 V-46 M-35 -58L-22 -41 M35 -58L22 -41 M0 68 V46 M-35 58L-22 41 M35 58L22 41",
+    chronicle: "M-43 -53H43 M-43 53H43 M-34 -48 C-34 14 34 -14 34 48H-34 C-34 -14 34 14 34 -48Z M-26 -29H26 M-26 42 Q0 16 26 42Z M0 7V25",
+    dispatches: "M0 -62 L48 -12 L34 35 L0 62 L-34 35 L-48 -12Z M0 -62 L24 -11L0 62 L-24 -11Z M-48 -12 L0 -5 L48 -12 M-34 35 L0 -5 L34 35 M0 -62 V-5",
+    home: "M0 -38 A38 38 0 1 0 0.01 -38 Z M-20 -16 A24 24 0 0 1 2 -28 M0 -62 V-50 M0 50 V62 M-62 0 H-50 M50 0 H62 M-44 -44 L-36 -36 M44 44 L36 36 M44 -44 L36 -36 M-44 44 L-36 36",
+  };
+  function seal(kind, centre = "") {
+    const ticks = Array.from({ length: 72 }, (_, i) => i);
+    const ring = ticks.map((i) => `<path opacity="${i % 3 ? 0.4 : 1}" transform="rotate(${i * 5})" d="M0 -120v${i % 3 ? 4 : 10}"/>`).join("") +
+      [77, 82, 105, 123, 145].map((r) => `<circle r="${r}" opacity=".56" stroke-width=".7"/>`).join("") +
+      ticks.slice(0, 12).map((i) => `<g transform="rotate(${30 * i})"><path d="M0 -82L24 -103 L0 -91L-24 -103Z" opacity=".52"/><path fill="currentColor" d="M0 -${i % 3 ? 139 : 163} Q1 -126 6 -124 Q1 -123 0 -112Q-1 -123 -6 -124 Q-1 -126 0 -${i % 3 ? 139 : 163}"/><circle r="2" cx="35" cy="-132" fill="currentColor"/></g>`).join("");
+    return `<div class="seal" aria-hidden="true"><svg viewBox="-170 -170 340 340" fill="none" stroke="currentColor"><g class="orbit">${ring}</g>
+      <g opacity=".52" stroke-width=".7"><ellipse rx="166" ry="83" transform="rotate(-32)"/><ellipse rx="166" ry="83" transform="rotate(32)"/></g>
+      ${centre ? "" : `<path d="${MOTIFS[kind] || MOTIFS.journal}" stroke-width="2" stroke-linejoin="round"/>`}</svg>${centre}</div>`;
+  }
+  // P.mast(kind, title, sub, opts): a page's head on the long horizon, its section's medallion
+  // beside it. opts.kick (above the title; "As of <chapter>" by default), opts.extra (HTML after).
+  function mast(kind, title, sub, opts = {}) {
+    const kick = opts.kick ?? `As of ${unitLabel(units[limit()])}`;
+    return `<header class="vista" data-kind="${kind}"><div class="wrap mast"><div class="mast-copy">
+      <p class="mast-kick">${esc(kick)}</p><h1>${esc(title)}</h1>${sub ? `<p class="mast-sub">${esc(sub)}</p>` : ""}${opts.extra || ""}</div>
+      ${seal(kind)}</div></header>`;
+  }
+  // P.emblem(id): each living guide's own engraving, moving in its own way (still under reduced
+  // motion). Each is drawn from what its guide already shows on its card and cover, nothing more.
+  const EMBLEMS = {
+    // Spherelight: a gem cut inside a sphere; a glint crosses its facets and its light breathes
+    "001": `<circle r="52" class="e-line"/><circle r="44" class="e-faint"/><g class="e-breathe"><circle r="30" class="e-glow"/></g>
+      <path class="e-line" d="M0 -30 L26 -8 L16 24 L-16 24 L-26 -8 Z M-26 -8 L26 -8 M0 -30 L-10 -8 L0 24 L10 -8 Z M-16 24 L-10 -8 M16 24 L10 -8"/>
+      <clipPath id="e001c{{K}}"><path d="M0 -30 L26 -8 L16 24 L-16 24 L-26 -8 Z"/></clipPath><g clip-path="url(#e001c{{K}})"><g class="e-glint"><path d="M-40 -60 L-28 -60 L40 60 L28 60 Z" class="e-shine"/></g></g>`,
+    // The colour of rank: an eye whose iris turns from light to dark and back, and blinks now and then
+    "002": `<g class="e-blink"><path class="e-line" d="M-58 0 Q0 -46 58 0 Q0 46 -58 0 Z"/>
+      <circle r="22" class="e-iris e-iris-a"/><circle r="22" class="e-iris e-iris-b"/>
+      ${Array.from({ length: 16 }, (_, i) => `<path class="e-faint" transform="rotate(${i * 22.5})" d="M0 -10 V-21"/>`).join("")}
+      <circle r="8" class="e-pupil"/></g><path class="e-faint" d="M-44 -22 Q0 -58 44 -22 M-44 22 Q0 58 44 22"/>`,
+    // Hearthstone: a stone hearth, its fire flickering, a ring of the town's people around it
+    "007": `${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return `<circle class="e-dot" cx="${(Math.cos(a) * 54).toFixed(1)}" cy="${(Math.sin(a) * 54).toFixed(1)}" r="3.4" style="--d:${i}"/>`; }).join("")}
+      <path class="e-line" d="M-26 26 V-6 Q-26 -30 0 -30 Q26 -30 26 -6 V26 Z M-34 26 H34 M-26 4 H-16 M16 4 H26 M-26 -14 H-20 M20 -14 H26"/>
+      <g class="e-flame"><path class="e-fire" d="M0 22 C-14 14 -10 2 -4 -6 C-3 2 2 2 2 -2 C6 -10 4 -16 2 -20 C14 -10 16 8 0 22 Z"/></g>`,
+    // The City of Bells: a bell that swings, its ring spreading outward
+    "010": `<g class="e-ring"><path class="e-faint" d="M-46 -6 Q-56 14 -46 34 M46 -6 Q56 14 46 34"/></g><g class="e-ring e-ring2"><path class="e-faint" d="M-58 -12 Q-72 14 -58 40 M58 -12 Q72 14 58 40"/></g>
+      <g class="e-swing"><path class="e-line" d="M0 -48 V-38 M-6 -48 H6 M-26 22 Q-26 -36 0 -38 Q26 -36 26 22 Q32 26 34 30 H-34 Q-32 26 -26 22 Z M-24 10 H24"/><circle cx="0" cy="36" r="5" class="e-line"/></g>`,
+    // The Heralds: nine swords in a ring around the spire, and the tenth place empty; a gleam goes round
+    "011": `<circle r="10" class="e-line"/><path class="e-faint" d="M0 -10 L4 0 L0 10 L-4 0 Z"/>${Array.from({ length: 10 }, (_, i) => i === 9
+      ? `<g transform="rotate(${i * 36})"><circle cy="-44" r="3" class="e-empty"/></g>`
+      : `<g transform="rotate(${i * 36})" class="e-sword" style="--d:${i}"><path class="e-line" d="M0 -24 L-3 -30 V-56 L0 -60 L3 -56 V-30 Z M-7 -30 H7"/></g>`).join("")}
+      <circle r="66" class="e-faint"/>`,
+  };
+  let emblemN = 0;
+  const emblem = (id) => (EMBLEMS[id] ? `<svg class="emblem e${id}" viewBox="-75 -75 150 150" aria-hidden="true">${EMBLEMS[id].replace(/\{\{K\}\}/g, String((emblemN += 1)))}</svg>` : "");
+
+  // P.dispatchCard(d, opts): one dispatch as a card, the same on Home and the Dispatches page. Its
+  // kind shows at a glance: a film carries a play mark and its running time, a living guide its own
+  // moving emblem, a print stays still. A reader before a living guide's latest change sees its
+  // emblem in place of the cover, and a line that holds at any chapter. opts.feature: the wide card.
+  const DKIND = {
+    film: ["Film", "Watch the film"], guide: ["Living guide", "Explore the guide"],
+    poster: ["Poster", "Open the poster"], chart: ["Chart", "See the chart"],
+  };
+  const dispatchKind = (d) => (d.runtime ? "film" : d.living ? "guide" : d.kind === "image" ? "chart" : "poster");
+  function dispatchCard(d, opts = {}) {
+    const h = opts.h ?? limit(), kind = dispatchKind(d), [label, go] = DKIND[kind];
+    const full = h >= d.changed;
+    const [title, ...rest] = d.title.split(/:\s*/);
+    const cover = full && d.preview
+      ? `<img src="${esc(root + d.preview)}" alt="" loading="${opts.feature ? "eager" : "lazy"}" decoding="async"><img class="dp-fill" src="${esc(root + d.preview)}" alt="" aria-hidden="true" loading="lazy">`
+      : `<span class="dp-plate">${d.living ? emblem(d.id) : seal("dispatches")}</span>`;
+    const mark = kind === "film" ? `<span class="dp-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8.5 5.8v12.4L18.6 12z" fill="currentColor"/></svg></span>`
+      : kind === "guide" && full ? `<span class="dp-badge" aria-hidden="true">${emblem(d.id)}</span>` : "";
+    const meta = kind === "film" ? `${esc(d.runtime)} · with sound` : kind === "guide" ? "Grows as Wade reads" : kind === "chart" ? "Drawn by Wade" : "Made for print";
+    const caption = full ? d.caption : "A living guide to what the book has told us, kept to your chapter.";
+    return `<a class="dp-card2 dp-${kind}${opts.feature ? " dp-wide" : ""}" href="${esc(root + d.url)}"${isNew(d.changed) ? ' data-new="1"' : ""}>
+      <span class="dp-cover">${cover}${mark}</span>
+      <span class="dp-copy"><span class="dp-kick">№ ${esc(d.id)} · ${label}${opts.feature ? " · the latest" : ""}</span>
+        <span class="dp-title">${esc(title)}${rest.length ? `<small>${esc(rest.join(": "))}</small>` : ""}</span>
+        <span class="dp-meta">${meta}</span>
+        ${opts.feature || opts.wall ? `<span class="dp-cap">${caption}</span>` : ""}
+        <span class="dp-go">${go} →</span></span></a>`;
+  }
+
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   window.P = {
     data: DATA, esc, units, unitById, entities, entityById, H, TYPES, FOLDERS, FOLDER_COLOR, NAV, icon,
-    friendH, limit, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, predictionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
+    friendH, limit, ceiling, viewing, carry, store, seal, mast, emblem, dispatchCard, dispatchKind, setBookmark, askFirst, linkHere, visible, visibleAt, questionStatus, predictionStatus, onMind, isNew, isPov, summaryOf, unitLabel, unitTitle, unitNumeral, unitAnchor,
     entName, entLink, renderSections, sectionCount, markNew, lightbox, sheet, gauge,
     povColor, unitColor, entColor, whenOf, firstQuote, clip, INTERLUDE, sigil, faceAt, portrait, facesOn, setFaces, facesVisit: () => facesVisit, facesSwitch, facesCredit, seg, egoWeb, presence, profile, openProfile, tiesOf, interactionsAt,
-    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt, mindAt, mindMarks, mindPins, pinOf,
+    BASES, STYLES, basisNote, stated, reducedMotion, mentionsAt, onPage, layerOf, pairOf, joined, storyOf, hasStoryAt, hasTwoStopsAt, speakersAt, wordOf, partsAt, sinceAt, lastVisit, lastBookmark, placesAt, onStageAt, mindAt, mindMarks, mindPins, pinOf,
   };
 
   if (!DATA) {

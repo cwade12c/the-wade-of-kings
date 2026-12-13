@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dispatch #011 · The Heralds · The Wade of Kings</title>
-<link rel="stylesheet" href="../../assets/palanaeum.css">
+<title>Dispatch · The Wade of Kings</title>
+<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-1">
 <style>
   .dx .living { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--rule); border-radius: 999px; padding: .1rem .65rem; color: var(--sphere); }
   .dx .living i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--sphere); box-shadow: 0 0 10px var(--sphere); }
@@ -65,10 +65,11 @@
   .qstat { color: var(--mist); font-size: var(--step--2); }
 </style>
 </head>
-<body data-page="dispatch" data-horizon="wok:38" data-root="../../">
+<body data-page="dispatch" data-root="../../" data-ask data-piece="011">
+<template id="work">
 <main class="wrap dispatch-page dx">
   <header class="page-head">
-    <p class="eyebrow">Dispatch #011 · <span class="living"><i></i>Living</span> · safe through <span class="stamp">wok:39</span></p>
+    <p class="eyebrow">Dispatch #011 · <span class="living"><i></i>Living</span> · safe through <span class="stamp"></span></p>
     <h1>The Heralds</h1>
     <p class="lede">What the book has told us about the Heralds: the meeting at the spire in the Prelude, every Herald named so far, and how the Vorin world prays to them, carves them and swears by them. This page grows as Wade reads. Every line is cited.</p>
   </header>
@@ -104,8 +105,6 @@
 
   <p class="made">The spire and the swords are drawn in code from the Prelude's description: a sketch, not to scale.</p>
 </main>
-<script src="../../data/palanaeum.js"></script>
-<script src="../../assets/palanaeum.js"></script>
 <script>
 (function () {
   "use strict";
@@ -311,5 +310,9 @@
   else document.getElementById("dark-block").hidden = true;
 })();
 </script>
+</template>
+<script src="../../data/palanaeum.js"></script>
+<script src="../../assets/palanaeum.js?v=edition-1"></script>
+<script src="../../assets/dispatch-gate.js?v=edition-1"></script>
 </body>
 </html>

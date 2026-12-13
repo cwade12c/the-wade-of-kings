@@ -5,124 +5,328 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>Codex · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=faces-codex">
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-1">
 </head>
-<body data-page="codex">
-<main class="wrap">
-  <header class="page-head cx-head">
-    <h1>Codex</h1>
-    <p class="lede">Everyone and everything met so far, each line cited to the chapter that shows it.</p>
-    <div class="cx-find">
-      <div class="cx-search">
+<body data-page="codex" data-ask>
+<main>
+  <div id="mast"></div>
+  <div class="wrap cx2" id="cx">
+    <div class="cx2-tools" id="tools">
+      <div class="cx-search cx2-search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <label class="visually-hidden" for="find">Find a name</label>
-        <input id="find" type="search" placeholder="Find a name" autocomplete="off" enterkeyhint="search">
+        <label class="visually-hidden" for="find">Find a name or term</label>
+        <input id="find" type="search" placeholder="Find a name or term" autocomplete="off" enterkeyhint="search">
       </div>
-      <div class="cx-faces" id="cx-faces" hidden></div>
       <div class="chips scroll" id="folders" role="group" aria-label="Show one kind of entry"></div>
+      <div class="cx2-row"><div class="chips" id="quick" role="group" aria-label="Tied to the chapter you're on"></div>
+        <div class="cx2-faces"><div class="cx-faces" id="cx-faces" hidden></div><button type="button" class="cx2-info" id="faces-info" aria-expanded="false" aria-controls="faces-pop" hidden title="About the portraits">i</button>
+          <div class="cx2-pop" id="faces-pop" role="note" hidden></div></div></div>
+      <p class="cx2-count" id="count" role="status"></p>
     </div>
-  </header>
-  <div class="cx-grid">
-    <nav class="cx-list" id="shelves" aria-label="Codex entries"></nav>
-    <article class="cx-entry" id="entry" aria-live="polite"></article>
+    <div class="cx2-stage" id="stage">
+      <nav class="cx2-rail" id="rail" aria-label="Entries"></nav>
+      <div class="cx2-grid" id="grid"></div>
+      <article class="cx2-entry" id="entry" aria-live="polite"></article>
+    </div>
   </div>
-  <p class="uf-credit cx-credit" id="cx-credit" hidden></p>
 </main>
+<div class="cx2-dock" id="dock" hidden></div>
 <script src="data/palanaeum.js"></script>
-<script src="assets/palanaeum.js?v=faces-codex"></script>
+<script src="assets/palanaeum.js?v=edition-1"></script>
 <script>
-(function () {
+P.askFirst(function codex() {
   "use strict";
-  const D = P.data;
-  const all = D.entities.filter((e) => P.visible(e.h)).sort((a, b) => a.name.replace(/^The /, "").localeCompare(b.name.replace(/^The /, "")));
-  const shelves = document.getElementById("shelves");
-  const entry = document.getElementById("entry");
-  const find = document.getElementById("find");
-  const folders = document.getElementById("folders");
-  let folder = "";
+  const D = P.data, esc = P.esc, h = P.limit(), here = P.units[h], $ = (id) => document.getElementById(id);
+  const sortName = (n) => n.replace(/^The /, "");
+  const all = D.entities.filter((e) => P.visible(e.h)).sort((a, b) => sortName(a.name).localeCompare(sortName(b.name)));
+  const q = new URLSearchParams(location.search);
+  const QUICK = {
+    chapter: ["On this page", (e) => (e.units || []).includes(here.id)],
+    new: ["Introduced here", (e) => e.h === h],
+    eyes: ["Viewpoints", (e) => P.isPov(e.id)],
+  };
+  let folder = P.FOLDERS[q.get("kind")] ? q.get("kind") : "";
+  let only = QUICK[q.get("only")] ? q.get("only") : "";
+  const find = $("find");
+  find.value = q.get("find") || "";
+  const wide = () => matchMedia("(min-width: 980px)").matches;
+  const read = (u) => `journal.html?mode=read&at=${u.id}`;
+  const firstOf = (e) => P.unitById[String(e.first_seen || "").split("@")[0]] || P.units[e.h];
+  const fold = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+  $("mast").innerHTML = P.mast("codex", "Codex", "Everyone and everything met so far, each line cited to the chapter that shows it.");
+
+  // ------------------------------------------------------------ a name's cameo: the portrait set in its orb, or its sigil
+  function cameo(e, size) {
+    const face = P.portrait(e, { size, h });
+    return `<span class="cx2-cameo${face ? " has-face" : ""}${P.isPov(e.id) ? " lit" : ""}" style="--c:${P.entColor(e)};--s:${size}px">${face || P.sigil(e, { size, h })}</span>`;
+  }
+  // the one line a card can carry: the summary, else the first fact on record, else where it was first listed
+  function line(e) {
+    const s = P.summaryOf(e, h);
+    if (s) return s;
+    const fact = (e.sections || []).filter((x) => !/wade/i.test(x.title)).flatMap((x) => x.items).find((i) => i.kind === "li" && i.h <= h);
+    return fact ? fact.html.replace(/^<li>|<\/li>$/g, "") : `First listed in ${esc(firstOf(e).label)}.`;
+  }
+  const strip = (html) => html.replace(/<a class="cite"[\s\S]*?<\/a>/g, "").replace(/<span class="basis[^"]*">[\s\S]*?<\/span>/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();
+
+  // ------------------------------------------------------------ chips: kinds of entry, and the three tied to your chapter
   const counts = Object.entries(P.FOLDERS).map(([k, t]) => [k, t, all.filter((x) => x.folder === k).length]).filter(([, , n]) => n);
-
-  folders.innerHTML = `<button type="button" class="chip" data-f="" aria-pressed="true">Everything<span class="n">${all.length}</span></button>` +
-    counts.map(([k, t, n]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="false" style="--c:${P.FOLDER_COLOR[k]}"><span class="dot"></span>${t}<span class="n">${n}</span></button>`).join("");
-  folders.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => setFolder(c.dataset.f)));
-  function setFolder(f) {
-    folder = f;
-    folders.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.f === f)));
-    drawList();
+  $("folders").innerHTML = `<button type="button" class="chip" data-f="">Everything<span class="n">${all.length}</span></button>` +
+    counts.map(([k, t, n]) => `<button type="button" class="chip" data-f="${k}" style="--c:${P.FOLDER_COLOR[k]}"><span class="dot"></span>${t}<span class="n">${n}</span></button>`).join("");
+  $("quick").innerHTML = `<span class="cx2-quick-k">At ${esc(here.short)}</span>` + Object.entries(QUICK).map(([k, [t, test]]) =>
+    `<button type="button" class="chip cx2-q" data-q="${k}">${t}<span class="n">${all.filter(test).length}</span></button>`).join("");
+  function mark() {
+    $("folders").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.f === folder)));
+    $("quick").querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.q === only)));
   }
-
-  function drawList() {
-    const needle = find.value.trim().toLowerCase();
-    const match = (e) => (!folder || e.folder === folder) && (!needle || [e.name, ...(P.friendH() === null ? e.aka : [])].some((n) => n.toLowerCase().includes(needle)));
-    const here = location.hash.slice(1);
-    shelves.innerHTML = Object.entries(P.FOLDERS).map(([key, title]) => {
-      const items = all.filter((e) => e.folder === key && match(e));
-      if (!items.length) return "";
-      return `<section class="cx-shelf"><h2><span>${title}</span><span>${items.length}</span></h2><ul>${items.map((e) =>
-        `<li><a href="#${e.id}" style="--c:${P.entColor(e)}"${e.id === here ? ' aria-current="true"' : ""}${P.isNew(e.h) ? ' data-new="1"' : ""}>${P.sigil(e, { size: 28 })}<span>${P.esc(e.name)}</span>${P.isPov(e.id) ? '<small title="Viewpoint character">viewpoint</small>' : ""}</a></li>`).join("")}</ul></section>`;
-    }).join("") || `<p class="muted">Nothing by that name yet.</p>`;
-    P.markNew();
+  function keep() {
+    const p = new URLSearchParams(location.search);
+    [["kind", folder], ["only", only], ["find", find.value.trim()]].forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k)));
+    const s = p.toString().replace(/%3A/gi, ":");
+    history.replaceState(history.state, "", `${location.pathname}${s ? `?${s}` : ""}${location.hash}`);
   }
-
-  function welcome() {
-    const eyes = all.filter((e) => P.isPov(e.id));
-    return `<div class="cx-welcome"><h2>Pick a name</h2>
-      <p>The codex holds ${all.length} entries so far. Names start as a one-line glossary entry and earn a full page once they show up in three chapters.</p>
-      <div class="cx-counts">${counts.map(([k, t, n]) => `<button type="button" data-f="${k}"><b>${n}</b><span>${t}</span></button>`).join("")}</div>
-      <p class="sec-kick" style="margin-top:2rem">Whose eyes we've read through</p>
-      <div class="cx-eyes">${eyes.map((e) => `<a href="#${e.id}">${P.sigil(e, { size: 58 })}<span>${P.esc(e.name)}</span></a>`).join("")}</div></div>`;
+  $("folders").addEventListener("click", (ev) => { const c = ev.target.closest(".chip"); if (!c) return; folder = c.dataset.f; changed(); });
+  $("quick").addEventListener("click", (ev) => { const c = ev.target.closest(".chip"); if (!c) return; only = only === c.dataset.q ? "" : c.dataset.q; changed(); });
+  find.addEventListener("input", () => changed());
+  const lines = new Map(all.map((e) => [e.id, fold(strip(line(e)))]));
+  function list() {
+    const needle = fold(find.value.trim());
+    return all.filter((e) => (!folder || e.folder === folder) && (!only || QUICK[only][1](e)) &&
+      (!needle || [e.name, ...(h === P.H ? e.aka : [])].some((n) => fold(n).includes(needle)) || (needle.length > 2 && lines.get(e.id).includes(needle))));
   }
+  const describe = () => [folder ? P.FOLDERS[folder] : "", only ? QUICK[only][0] : "", find.value.trim() ? `“${find.value.trim()}”` : ""].filter(Boolean).join(" · ");
 
-  function drawEntry(id) {
-    const e = P.entityById[id];
-    if (!e || !P.visible(e.h)) {
-      entry.classList.remove("has-entry");
-      document.documentElement.classList.remove("locked");
-      entry.innerHTML = welcome();
-      entry.querySelectorAll(".cx-counts button").forEach((b) => b.addEventListener("click", () => { setFolder(b.dataset.f); shelves.scrollIntoView({ behavior: "smooth" }); }));
-      document.title = "Codex · The Wade of Kings";
-      return;
-    }
-    entry.classList.add("has-entry");
-    entry.innerHTML = `<div class="cx-entry-bar"><a class="cx-back" href="#" id="back">${P.icon("back")}Codex</a>
-      <a class="arrow-link" href="unfolding.html#${e.id}">In the web</a></div>${P.profile(e, { face: true })}
-      ${P.tiesOf(e.id, P.limit()).length ? `<p style="margin-top:1.5rem"><a class="cta ghost" href="unfolding.html#${e.id}">${P.icon("unfolding")}See ${P.esc(e.name)} in The Unfolding</a></p>` : ""}`;
-    entry.querySelector("#back").addEventListener("click", (ev) => {
-      ev.preventDefault();
-      if (cameFromList) history.back();
-      else { history.replaceState(null, "", location.pathname); route(); }
+  // ------------------------------------------------------------ browsing: the grid, by letter, with an A–Z rail
+  let shownList = [];
+  function drawGrid() {
+    shownList = list();
+    const groups = [];
+    shownList.forEach((e) => {
+      const L = (sortName(e.name)[0] || "#").toUpperCase().replace(/[^A-Z]/, "#");
+      if (!groups.length || groups[groups.length - 1].L !== L) groups.push({ L, es: [] });
+      groups[groups.length - 1].es.push(e);
     });
+    $("count").innerHTML = `<b>${shownList.length}</b> of ${all.length} entries${describe() ? ` · ${esc(describe())}` : ""}${folder || only || find.value ? ` <button type="button" class="cx2-clear" id="clear">Clear</button>` : ""}`;
+    $("grid").innerHTML = shownList.length ? `<nav class="cx2-az" aria-label="Jump to a letter">${groups.map((g) => `<a href="#L-${g.L}" data-free>${g.L}</a>`).join("")}</nav>` +
+      groups.map((g) => `<section class="cx2-letter" id="L-${g.L}"><h2>${g.L}</h2><div class="cx2-cards">${g.es.map((e) => {
+        const first = firstOf(e);
+        return `<a class="cx2-card" href="#${e.id}" data-id="${e.id}" style="--c:${P.entColor(e)}"${P.isNew(e.h) ? ' data-new="1"' : ""}>${cameo(e, 46)}
+          <span class="cx2-card-t"><b>${esc(e.name)}</b><small><span class="cx2-kind">${esc(P.FOLDERS[e.folder] || "")}${P.isPov(e.id) ? " · viewpoint" : ""} · </span>${esc(first.short)}</small>
+          <span class="cx2-line">${esc(P.clip(strip(line(e)), 160))}</span></span></a>`;
+      }).join("")}</div></section>`).join("") : `<p class="muted cx2-none">Nothing by that name${describe() ? ` in ${esc(describe())}` : ""} yet.</p>`;
+    const c = $("clear");
+    if (c) c.addEventListener("click", () => { folder = ""; only = ""; find.value = ""; changed(); });
+    $("grid").querySelectorAll(".cx2-az a").forEach((a) => a.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      const t = document.getElementById(a.getAttribute("href").slice(1));
+      if (t) t.scrollIntoView({ behavior: P.reducedMotion ? "auto" : "smooth", block: "start" });
+    }));
     P.markNew();
-    document.title = `${e.name} · Codex · The Wade of Kings`;
-    if (matchMedia("(max-width: 860px)").matches) { document.documentElement.classList.add("locked"); entry.scrollTop = 0; }
-    else if (entry.getBoundingClientRect().top < 0) entry.scrollIntoView({ block: "start" });
+  }
+  // the same names as the grid, one short row each, beside an open profile on a wide screen
+  function drawRail(cur) {
+    shownList = list();
+    $("rail").innerHTML = `<div class="cx2-rail-top"><a class="cx2-all" href="#" id="all">${P.icon("back")}All entries</a><span>${shownList.length}${describe() ? ` · ${esc(describe())}` : ""}</span></div>
+      <ul>${shownList.map((e) => `<li><a href="#${e.id}" data-id="${e.id}"${e.id === cur ? ' aria-current="true"' : ""} style="--c:${P.entColor(e)}">${cameo(e, 30)}<span>${esc(e.name)}</span>${P.isPov(e.id) ? "<small>viewpoint</small>" : ""}</a></li>`).join("")}</ul>`;
+    $("all").addEventListener("click", (ev) => { ev.preventDefault(); closeEntry(); });
+    const on = $("rail").querySelector("[aria-current]");
+    if (on) on.scrollIntoView({ block: "nearest" });
   }
 
-  let cameFromList = false;
-  shelves.addEventListener("click", (ev) => { if (ev.target.closest("a")) cameFromList = true; });
-  entry.addEventListener("click", (ev) => { if (ev.target.closest('a[href^="#"]:not(#back), a[href*="codex.html#"]')) cameFromList = true; });
+  // ------------------------------------------------------------ a name's page: main's first impression, kept to a height
+  function egoOnly(e, n) {
+    const ties = P.tiesOf(e.id, h, { implied: true });
+    const count = {};
+    ties.forEach((r) => { const o = r.from === e.id ? r.to : r.from; count[o] = (count[o] || 0) + (r.basis === "follows" ? 0.5 : 1); });
+    const rank = Object.keys(count).sort((a, b) => count[b] - count[a] || P.mentionsAt(P.entityById[b], h) - P.mentionsAt(P.entityById[a], h));
+    return { only: new Set(rank.slice(0, n)), total: rank.length };
+  }
+  function profile(e) {
+    const first = firstOf(e);
+    const ties = P.tiesOf(e.id, h, { implied: true });
+    const drawn = P.stated(ties), more = ties.length - drawn;
+    const onstage = (e.units || []).map((u) => P.unitById[u]).filter((u) => u && u.h <= h);
+    const povN = P.units.filter((u) => u.h <= h && u.pov.includes(e.id)).length;
+    const facts = (e.sections || []).filter((s) => !/wade/i.test(s.title));
+    const wade = (e.sections || []).filter((s) => /wade/i.test(s.title));
+    const latest = facts.flatMap((s) => s.items).filter((i) => i.kind === "li" && i.h <= h).sort((a, b) => b.h - a.h)[0];
+    const face = P.faceAt(e.id, h);
+    const { only: top, total } = egoOnly(e, wide() ? 16 : 10);
+    const tieRows = ties.map((r) => {
+      const other = r.from === e.id ? r.to : r.from, u = P.unitById[r.cite], who = P.basisNote(r);
+      return `<li style="--c:${P.TYPES[r.type].hex}" data-q="${esc(fold(P.entName(other) + " " + r.label + " " + P.TYPES[r.type].label))}"><span class="tie-swatch ${r.basis}" title="${P.TYPES[r.type].label}"></span>
+        <a class="tie-who" href="#${other}">${esc(P.entName(other))}</a><span class="tie-what">${esc(r.label)}${who ? ` <span class="muted small">· ${who}</span>` : ""}</span>
+        <a class="cite" href="journal.html#${P.unitAnchor(r.cite)}">${esc(P.unitLabel(u, { short: true }))}</a></li>`;
+    }).join("");
+    const sec = (s) => {
+      const body = P.renderSections([s], { h, skipTitles: true });
+      return body ? `<details class="ra-leaf cx2-sec"><summary>${esc(s.title)} <span class="n">${P.sectionCount(s, h)}</span></summary><div class="ra-inside prose">${body}</div></details>` : "";
+    };
+    const wadeHtml = wade.map((s) => P.renderSections([s], { h, skipTitles: true })).join("");
+    const factsHtml = facts.map(sec).join("");
+    return `<div class="pf cx2-pf" style="--pc:${P.entColor(e)}">
+      <header class="cx2-pf-head">${cameo(e, 112)}
+        <div><p class="pf-kind">${esc(P.FOLDERS[e.folder] || "")}${P.isPov(e.id) ? ' · <span class="pf-pov">a viewpoint</span>' : ""}${e.dossier ? "" : " · glossary entry"}</p>
+          <h1 class="pf-name" id="pf-name" tabindex="-1">${esc(e.name)}</h1>
+          ${e.aka.length && h === P.H ? `<p class="pf-aka">also ${e.aka.map(esc).join(", ")}</p>` : ""}
+          ${face ? `<p class="cx2-facenote">Portrait from the pages, as of ${esc(P.units[face.h].short)}</p>` : ""}</div></header>
+      <p class="pf-summary">${line(e)}</p>
+      <div class="pf-stats">
+        <div><b>${esc(P.unitNumeral(first))}</b><span>first met, <a href="${read(first)}">${esc(P.unitTitle(first))}</a></span></div>
+        <div><b>${onstage.length}</b><span>chapter${onstage.length === 1 ? "" : "s"} on the page</span></div>
+        <div><b>${drawn}</b><span>tie${drawn === 1 ? "" : "s"} drawn${more ? `, ${more} more implied` : ""}</span></div>
+        <div><b>${povN}</b><span>through their eyes</span></div>
+      </div>
+      <section class="pf-sec"><h2>On the page</h2>${P.presence(e, h)}
+        <p class="muted small">Lit spheres are chapters whose text names this entry; ringed ones are told through their eyes.</p></section>
+      ${ties.length ? `<section class="pf-sec cx2-ties"><div class="cx2-sec-head"><h2>Ties</h2>${P.tiesOf(e.id, h).length ? `<a class="arrow-link" href="unfolding.html#${e.id}">In The Unfolding</a>` : ""}</div>
+        <div class="cx2-ego">${P.egoWeb(e, h, { link: (id) => `#${id}`, only: top })}</div>
+        ${total > top.size ? `<p class="muted small">The ${top.size} names ${esc(e.name)} shares the most ties with. All ${total} are in the list below.</p>` : ""}
+        <details class="ra-leaf cx2-alltie"${ties.length <= 8 ? " open" : ""}><summary>${ties.length <= 8 ? "The ties" : `All ${ties.length} ties`}</summary><div class="ra-inside">
+          ${ties.length > 8 ? `<input class="cx2-tiefind" type="search" placeholder="Find a name or a tie" aria-label="Find a tie">` : ""}<ul class="ties">${tieRows}</ul></div></details></section>` : ""}
+      ${latest ? `<section class="pf-sec cx2-latest"><p class="ed-kick">Latest on record · ${esc(P.units[latest.h].short)}</p><div class="prose">${latest.html.replace(/^<li>|<\/li>$/g, "")}</div></section>` : ""}
+      ${wadeHtml ? `<section class="pf-sec pf-wade cx2-wade"><h2>Wade's read</h2><div class="prose cx2-clamp">${wadeHtml}</div></section>` : ""}
+      ${factsHtml ? `<section class="pf-sec cx2-facts"><h2>On record</h2>${factsHtml}</section>` : ""}
+      <p class="cx2-pf-links"><a href="${read(first)}">First listed in ${esc(first.label)} →</a></p>
+    </div>`;
+  }
+
+  // ------------------------------------------------------------ open, move between, and close a profile
+  let gridY = 0, last = "";
+  const stage = $("stage"), entry = $("entry");
+  const isOpen = () => document.documentElement.classList.contains("cx2-open");
+  function openEntry(id) {
+    const e = P.entityById[id];
+    if (!e || !P.visible(e.h)) { closeEntry(true); return; }
+    if (!isOpen()) gridY = scrollY;
+    document.documentElement.classList.add("cx2-open");
+    const where = [folder ? P.FOLDERS[folder] : "", only ? QUICK[only][0] : ""].filter(Boolean).join(" · ");
+    entry.innerHTML = `<div class="cx2-entry-bar"><a class="cx2-backbtn" href="#" id="back">${P.icon("back")}<span>All entries</span></a>
+      <span class="cx2-crumb">Codex${where ? ` · ${esc(where)}` : ""} · <b>${esc(e.name)}</b></span></div>${profile(e)}`;
+    $("back").addEventListener("click", (ev) => { ev.preventDefault(); closeEntry(); });
+    if (wide()) drawRail(id); else dock(id);
+    const tf = entry.querySelector(".cx2-tiefind");
+    if (tf) tf.addEventListener("input", () => entry.querySelectorAll(".cx2-alltie li").forEach((li) => { li.hidden = !li.dataset.q.includes(fold(tf.value.trim())); }));
+    const clamp = entry.querySelector(".cx2-clamp");
+    if (clamp) requestAnimationFrame(() => {
+      if (clamp.scrollHeight <= clamp.clientHeight + 48) { clamp.classList.add("fits"); return; }
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "jr-more"; b.textContent = "Keep reading"; b.setAttribute("aria-expanded", "false");
+      b.addEventListener("click", () => { const o = !clamp.classList.contains("open"); clamp.classList.toggle("open", o); b.textContent = o ? "Show less" : "Keep reading"; b.setAttribute("aria-expanded", String(o)); });
+      clamp.after(b);
+    });
+    document.title = `${e.name} · Codex · The Wade of Kings`;
+    P.markNew();
+    P.carry(h, entry);
+    entry.scrollTop = 0;
+    if (wide()) { measure(); scrollTo({ top: Math.max(0, $("tools").getBoundingClientRect().top + scrollY - headH()), behavior: "auto" }); }
+    else scrollTo({ top: Math.max(0, stage.getBoundingClientRect().top + scrollY - headH() - 8), behavior: "auto" });
+    $("pf-name").focus({ preventScroll: true });
+  }
+  const headH = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--head-h")) * 16 || 60;
+  // the tools' height, so the workspace below them fills the rest of the screen
+  function measure() { document.documentElement.style.setProperty("--cx2-tools", `${$("tools").getBoundingClientRect().height}px`); }
+  if (window.ResizeObserver) new ResizeObserver(() => { if (isOpen()) measure(); }).observe($("tools"));
+  function closeEntry(silent) {
+    const was = isOpen();
+    document.documentElement.classList.remove("cx2-open");
+    $("dock").hidden = true;
+    entry.innerHTML = "";
+    if (!silent && location.hash) history.pushState(null, "", location.pathname + location.search);
+    document.title = "Codex · The Wade of Kings";
+    drawGrid();
+    if (!was) return;
+    requestAnimationFrame(() => {
+      scrollTo({ top: gridY, behavior: "auto" });
+      const lit = $("grid").querySelector(`.cx2-card[data-id="${last}"]`);
+      if (lit) { lit.classList.add("cx2-was"); setTimeout(() => lit.classList.remove("cx2-was"), 1600); }
+    });
+  }
+  // a phone's name dock: the set you were browsing as a row of orbs, this name large in the middle
+  function dock(id) {
+    shownList = list();
+    const i = shownList.findIndex((e) => e.id === id);
+    const set = i < 0 ? [P.entityById[id]] : shownList;
+    const k = Math.max(0, i);
+    const el = $("dock");
+    el.hidden = false;
+    el.innerHTML = `<div class="cx2-dock-in"><button type="button" class="cx2-dock-step" data-d="-1" aria-label="Previous name"${set.length < 2 ? " disabled" : ""}>‹</button>
+      <div class="cx2-dock-row" id="dock-row">${set.map((e, j) => `<a href="#${e.id}" class="cx2-dock-o${j === k ? " on" : ""}" aria-label="${esc(e.name)}"${j === k ? ' aria-current="true"' : ""}>${cameo(e, j === k ? 40 : 28)}</a>`).join("")}</div>
+      <button type="button" class="cx2-dock-step" data-d="1" aria-label="Next name"${set.length < 2 ? " disabled" : ""}>›</button></div>
+      <button type="button" class="cx2-dock-label" id="dock-label"><b>${esc(set[k].name)}</b><span>${set.length > 1 ? `${k + 1} of ${set.length}` : "1 entry"}${describe() ? ` · ${esc(describe())}` : ""} · all ↑</span></button>`;
+    const row = $("dock-row"), on = row.querySelector(".on");
+    if (on) row.scrollLeft = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
+    el.querySelectorAll(".cx2-dock-step").forEach((b) => b.addEventListener("click", () => step(Number(b.dataset.d))));
+    $("dock-label").addEventListener("click", () => {
+      const s = P.sheet(`<h2 style="font-size:1.8rem">${esc(describe() || "Every entry")}</h2><ul class="cx2-sheetlist">${set.map((e) =>
+        `<li><a href="#${e.id}"${e.id === id ? ' aria-current="true"' : ""}>${cameo(e, 30)}<span>${esc(e.name)}</span></a></li>`).join("")}</ul>`, { label: "Entries" });
+      s.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => s.close()));
+      const cur = s.querySelector("[aria-current]");
+      if (cur) cur.scrollIntoView({ block: "center" });
+    });
+  }
+  function step(d) {
+    const i = shownList.findIndex((e) => e.id === last);
+    if (i < 0 || shownList.length < 2) return;
+    location.hash = shownList[(i + d + shownList.length) % shownList.length].id;
+  }
+  // a sideways swipe on a phone's profile moves along the set
+  let sx = null, sy = 0;
+  entry.addEventListener("touchstart", (ev) => { if (ev.touches.length === 1) { sx = ev.touches[0].clientX; sy = ev.touches[0].clientY; } }, { passive: true });
+  entry.addEventListener("touchend", (ev) => {
+    if (sx === null || wide()) return;
+    const dx = ev.changedTouches[0].clientX - sx, dy = ev.changedTouches[0].clientY - sy;
+    sx = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy) && !ev.target.closest(".presence, .ties, input, svg")) step(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  // on a wide screen, the arrow keys step through the list beside the profile
+  document.addEventListener("keydown", (ev) => {
+    if (!isOpen() || ev.target.matches("input, textarea, select") || ev.altKey || ev.metaKey || ev.ctrlKey) return;
+    const inRail = ev.target.closest && ev.target.closest("#rail");
+    if (inRail && ev.key === "ArrowDown") { ev.preventDefault(); step(1); requestAnimationFrame(() => { const a = $("rail").querySelector("[aria-current]"); if (a) a.focus(); }); }
+    if (inRail && ev.key === "ArrowUp") { ev.preventDefault(); step(-1); requestAnimationFrame(() => { const a = $("rail").querySelector("[aria-current]"); if (a) a.focus(); }); }
+    if (ev.key === "Escape" && !document.querySelector(".sheet.open")) closeEntry();
+  });
+
   function route() {
     const id = location.hash.slice(1);
-    drawList();
-    drawEntry(id);
-    if (!id) cameFromList = false;
+    if (id && P.entityById[id]) { last = id; openEntry(id); }
+    else if (!id || !id.startsWith("L-")) closeEntry(true);
   }
-  // Faces from the pages (2026-12-05): the same switch and stored choice as The Unfolding's, shown
-  // only while the portraits are published; off, no portrait shows and none is fetched. An entry
-  // then shows its person's latest portrait as of the reader's bookmark (or a friend's ?upto=).
-  // A tap ends a ?portraits=1 visit, so it leaves the address and a reload keeps the stored choice.
-  P.facesSwitch(document.getElementById("cx-faces"), { id: "cx-faces", tag: "span", cls: "sm", onChange: () => {
-    const q = new URLSearchParams(location.search);
-    if (q.has("portraits")) { q.delete("portraits"); const t = q.toString().replace(/%3A/gi, ":"); history.replaceState(null, "", `${location.pathname}${t ? `?${t}` : ""}${location.hash}`); }
-    const id = location.hash.slice(1);
-    if (id && P.entityById[id] && P.visible(P.entityById[id].h)) drawEntry(id);
+  function changed() {
+    mark(); keep();
+    if (isOpen()) { if (wide()) drawRail(last); else dock(last); }
+    else drawGrid();
+  }
+  // Faces from the pages: the same opt-in switch as The Unfolding's; off, no portrait is fetched
+  P.facesSwitch($("cx-faces"), { id: "cx-faces", tag: "span", cls: "sm", onChange: () => {
+    const p = new URLSearchParams(location.search);
+    if (p.has("portraits")) { p.delete("portraits"); const t = p.toString().replace(/%3A/gi, ":"); history.replaceState(null, "", `${location.pathname}${t ? `?${t}` : ""}${location.hash}`); }
+    if (isOpen()) openEntry(last); else drawGrid();
   } });
-  const credit = P.facesCredit("at the top of the Codex");
-  if (credit) { const c = document.getElementById("cx-credit"); c.textContent = credit; c.hidden = false; }
-  find.addEventListener("input", drawList);
-  window.addEventListener("hashchange", route);
+  const credit = P.facesCredit("beside the search in the Codex");
+  if (credit) {
+    const info = $("faces-info"), pop = $("faces-pop");
+    pop.textContent = credit;
+    info.hidden = false;
+    const set = (open) => { pop.hidden = !open; info.setAttribute("aria-expanded", String(open)); };
+    info.addEventListener("click", (ev) => { ev.stopPropagation(); set(pop.hidden); });
+    document.addEventListener("click", (ev) => { if (!pop.hidden && !pop.contains(ev.target)) set(false); });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !pop.hidden) set(false); });
+  }
+  addEventListener("hashchange", route);
+  let wasWide = wide();
+  addEventListener("resize", () => {
+    if (wide() === wasWide || !isOpen()) return;
+    wasWide = wide();
+    if (wasWide) { $("dock").hidden = true; drawRail(last); } else dock(last);
+  });
+  mark();
+  drawGrid();
   route();
-})();
+  P.carry(h);
+});
 </script>
 </body>
 </html>

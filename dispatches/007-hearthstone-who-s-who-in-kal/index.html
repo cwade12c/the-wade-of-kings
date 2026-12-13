@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dispatch #007 · Hearthstone · The Wade of Kings</title>
-<link rel="stylesheet" href="../../assets/palanaeum.css">
+<title>Dispatch · The Wade of Kings</title>
+<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-1">
 <style>
   .dx .living { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--rule); border-radius: 999px; padding: .1rem .65rem; color: var(--sphere); }
   .dx .living i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--sphere); box-shadow: 0 0 10px var(--sphere); }
@@ -125,7 +125,8 @@
   }
 </style>
 </head>
-<body data-page="dispatch" data-horizon="wok:22" data-root="../../">
+<body data-page="dispatch" data-root="../../" data-ask data-piece="007">
+<template id="work">
 <main class="wrap dispatch-page dx">
   <header class="page-head">
     <p class="eyebrow">Dispatch #007 · <span class="living"><i></i>Living</span> · safe through <span id="safe"></span></p>
@@ -170,8 +171,6 @@
     <ul class="facts unknowns" id="unknowns"></ul>
   </section>
 </main>
-<script src="../../data/palanaeum.js"></script>
-<script src="../../assets/palanaeum.js"></script>
 <script>
 (function () {
   "use strict";
@@ -639,5 +638,9 @@
   else document.getElementById("dark-block").hidden = true;
 })();
 </script>
+</template>
+<script src="../../data/palanaeum.js"></script>
+<script src="../../assets/palanaeum.js?v=edition-1"></script>
+<script src="../../assets/dispatch-gate.js?v=edition-1"></script>
 </body>
 </html>

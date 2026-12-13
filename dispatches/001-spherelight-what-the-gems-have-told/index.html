@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dispatch #001 · Spherelight · The Wade of Kings</title>
-<link rel="stylesheet" href="../../assets/palanaeum.css">
+<title>Dispatch · The Wade of Kings</title>
+<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-1">
 <style>
   .dx { --velvet: #0d1219; }
   .dx .page-head { padding-bottom: 0.5rem; }
@@ -101,7 +101,8 @@
   }
 </style>
 </head>
-<body data-page="dispatch" data-horizon="wok:15" data-root="../../">
+<body data-page="dispatch" data-root="../../" data-ask data-piece="001">
+<template id="work">
 <main class="wrap dispatch-page dx">
   <header class="page-head">
     <p class="eyebrow">Dispatch #001 · <span class="living"><i></i>Living</span> · safe through <span id="safe"></span></p>
@@ -174,8 +175,6 @@
     <ul class="facts unknowns" id="unknowns"></ul>
   </section>
 </main>
-<script src="../../data/palanaeum.js"></script>
-<script src="../../assets/palanaeum.js"></script>
 <script src="../../assets/art.js"></script>
 <script>
 (function () {
@@ -437,5 +436,9 @@
   document.getElementById("unknowns").innerHTML = UNK.map((f) => li(f, "#7d8899")).join("");
 })();
 </script>
+</template>
+<script src="../../data/palanaeum.js"></script>
+<script src="../../assets/palanaeum.js?v=edition-1"></script>
+<script src="../../assets/dispatch-gate.js?v=edition-1"></script>
 </body>
 </html>

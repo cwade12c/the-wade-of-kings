@@ -5,22 +5,58 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>Chronicle · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css">
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-1">
 </head>
-<body data-page="chronicle">
-<main class="wrap narrow">
-  <header class="page-head">
-    <h1>Chronicle</h1>
-    <p class="lede">The read itself, day by day: when Wade moved his bookmark, and what the ardent filed.</p>
-  </header>
-  <ol class="ch-list" id="chronicle"></ol>
+<body data-page="chronicle" data-ask>
+<main>
+  <div id="mast"></div>
+  <div class="wrap narrow ed-body">
+    <section class="ch-range" aria-label="Choose a stretch of the read">
+      <div class="ch-pick"><label>From<select id="from" class="friend-select"></select></label><span class="ch-arrow" aria-hidden="true">→</span><label>Through<select id="through" class="friend-select"></select></label></div>
+      <div class="ch-orbs" id="orbs"></div>
+      <p class="ch-sum" id="sum"></p>
+    </section>
+    <ol class="ch-list" id="chronicle"></ol>
+  </div>
 </main>
 <script src="data/palanaeum.js"></script>
-<script src="assets/palanaeum.js"></script>
+<script src="assets/palanaeum.js?v=edition-1"></script>
 <script>
-(function () {
+P.askFirst(function chronicle() {
   "use strict";
-  const D = P.data;
+  const D = P.data, esc = P.esc, all = P.units, cap = P.limit(), $ = (id) => document.getElementById(id);
+  $("mast").innerHTML = P.mast("chronicle", "Chronicle", "The read itself, day by day: when Wade moved his bookmark, and what the ardent filed. Choose a stretch to see what it brought.");
+  // the stretch: From the beginning (or a chapter, ?from=) Through your chapter (or ?through=)
+  const q = new URLSearchParams(location.search);
+  const through = Math.min(cap, (P.unitById[q.get("through")] || all[cap]).h);
+  const fromU = P.unitById[q.get("from")];
+  const from = fromU && fromU.h < through ? fromU.h : -1;
+  const opt = (u, sel) => `<option value="${u.id}"${sel ? " selected" : ""}>${esc(P.unitLabel(u))}</option>`;
+  $("from").innerHTML = `<option value=""${from < 0 ? " selected" : ""}>The beginning</option>` + all.slice(0, through).map((u) => opt(u, u.h === from)).join("");
+  $("through").innerHTML = all.slice(0, cap + 1).map((u) => opt(u, u.h === through)).join("");
+  const go = (f, t) => {
+    const p = new URLSearchParams(location.search);
+    if (f) p.set("from", f); else p.delete("from");
+    if (t && P.unitById[t].h < cap) p.set("through", t); else p.delete("through");
+    const s = p.toString().replace(/%3A/gi, ":");
+    location.assign(`chronicle.html${s ? `?${s}` : ""}`);
+  };
+  $("from").addEventListener("change", (e) => go(e.target.value, all[through].id));
+  $("through").addEventListener("change", (e) => go(from >= 0 && from < P.unitById[e.target.value].h ? all[from].id : "", e.target.value));
+  const inRange = (h) => h > from && h <= through;
+  const span = all.filter((u) => inRange(u.h));
+  $("orbs").innerHTML = span.map((u) => `<a class="ch-orb" href="journal.html?mode=read&at=${u.id}" title="${esc(P.unitLabel(u))}" aria-label="Read along at ${esc(P.unitLabel(u))}"><span class="orb${u.kind === "interlude" ? " il" : ""}" style="--c:${P.unitColor(u)}"></span><span class="hm-n">${esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3))}</span></a>`).join("");
+  const isWade = (s) => /wade/i.test(s.title);
+  const allParas = all.slice(0, cap + 1).flatMap((u) => u.sections.filter(isWade).flatMap((s) => s.items.filter((i) => i.kind === "quote" && inRange(i.h))));
+  const entries = [...D.predictions, ...D.questions].filter((e) => e.h <= through);
+  const fresh = entries.filter((e) => inRange(e.h)).length;
+  const grown = entries.filter((e) => e.h <= from && e.sections.some((s) => s.items.some((i) => inRange(i.h)))).length;
+  const names = D.entities.filter((e) => inRange(e.h)).length;
+  const ties = D.relations.filter((t) => inRange(Math.max(t.h, (P.entityById[t.from] || {}).h ?? Infinity, (P.entityById[t.to] || {}).h ?? Infinity))).length;
+  const n = (k, one, many = one + "s") => (k ? `<b>${k}</b> ${k === 1 ? one : many}` : "");
+  $("sum").innerHTML = [n(span.length, "chapter"), n(allParas.length, "paragraph from Wade", "paragraphs from Wade"), n(fresh, "new prediction or question", "new predictions and questions"),
+    n(grown, "earlier one with new material", "earlier ones with new material"), n(names, "new Codex entry", "new Codex entries"), n(ties, "new tie")].filter(Boolean).join(" · ") || "Nothing recorded in this stretch.";
+
   // commit types, in the order a day's work is told
   const KINDS = {
     milestone: ["Milestones", "#f0c36a"], checkpoint: ["Bookmark", "#d8ecff"], capture: ["Captured", "#b993ff"],
@@ -29,11 +65,11 @@
   };
   const days = {};
   for (const c of D.checkpoints) {
-    if (!P.visible(c.h)) continue;
+    if (!inRange(c.h)) continue;
     (days[c.date] ||= { date: c.date, h: c.h, moves: [], entries: [] }).moves.push(c);
   }
   for (const d of D.chronicle) {
-    if (!P.visible(d.h)) continue;
+    if (!inRange(d.h)) continue;
     const day = (days[d.date] ||= { date: d.date, h: d.h, moves: [], entries: [] });
     day.entries.push(...d.entries);
     day.h = Math.max(day.h, d.h);
@@ -59,8 +95,9 @@
         return `<div class="ch-g" style="--c:${c}"><span>${label} · ${items.length}</span><div><ul>${li(items.slice(0, 4))}</ul>
           ${items.length > 4 ? `<details><summary>${items.length - 4} more</summary><ul>${li(items.slice(4))}</ul></details>` : ""}</div></div>`;
       }).join("")}</div>` : ""}</div></li>`;
-  }).join("") : `<li><div class="empty">Nothing yet.</div></li>`;
-})();
+  }).join("") : `<li><div class="empty">Nothing in this stretch.</div></li>`;
+  P.carry(cap);
+});
 </script>
 </body>
 </html>

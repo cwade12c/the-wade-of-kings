@@ -5,26 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>Theories · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=mind">
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-1">
 </head>
-<body data-page="ledger">
-<main class="wrap">
-  <header class="page-head">
-    <h1>Theories</h1>
-    <p class="lede">Wade's predictions and open questions, in his exact words, frozen the moment he said them. They're settled only when the book settles them.</p>
-    <div id="epigraph"></div>
-  </header>
+<body data-page="ledger" data-ask>
+<main>
+  <div id="mast"></div>
+  <div class="wrap ed-body">
+  <div id="epigraph"></div>
   <div class="th-tabs" role="tablist" aria-label="Kinds of call" id="tabs"></div>
   <section class="th-panel" id="p-predictions" role="tabpanel" aria-labelledby="t-predictions"></section>
   <section class="th-panel" id="p-questions" role="tabpanel" aria-labelledby="t-questions" hidden></section>
   <section class="th-panel" id="p-deep-end" role="tabpanel" aria-labelledby="t-deep-end" hidden></section>
+  </div>
 </main>
 <script src="data/palanaeum.js?v=verdict"></script>
-<script src="assets/palanaeum.js?v=verdict"></script>
+<script src="assets/palanaeum.js?v=edition-1"></script>
 <script>
-(function () {
+P.askFirst(function theories() {
   "use strict";
   const D = P.data;
+  document.getElementById("mast").innerHTML = P.mast("ledger", "Theories", "Wade's predictions and open questions, in his exact words, frozen the moment he said them. They're settled only when the book settles them.");
+  // the filters live in the address, so a reload or a shared link keeps them
+  const qp0 = new URLSearchParams(location.search);
+  function keepFilters(pairs) {
+    const p = new URLSearchParams(location.search);
+    Object.entries(pairs).forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k)));
+    const t = p.toString().replace(/%3A/gi, ":");
+    history.replaceState(null, "", `${location.pathname}${t ? `?${t}` : ""}${location.hash}`);
+  }
   const unitOf = (id) => P.unitById[id.split("@")[0]];
   const at = (id) => P.unitLabel(unitOf(id), { short: true });
   const flags = (x) => [
@@ -54,8 +62,8 @@
   // ------------------------------------------------------------ predictions, filtered by verdict
   const preds = D.predictions.filter((p) => P.visible(p.h)).slice().reverse();
   const verdictOf = P.predictionStatus;
-  const VERDICTS = [["open", "Open", ""], ["called", "Called it", "#199e70"], ["partial", "Partly called", "#f0c36a"],
-    ["missed", "Missed", "#ea5f6f"], ["moot", "Moot", "#8b97a8"]];
+  const VERDICTS = [["open", "Open", ""], ["called", "Called it", "#f5cf8d"], ["partial", "Partly called", "#c99a52"],
+    ["missed", "Missed", "#8fa3c4"], ["moot", "Moot", "#6f7a8a"]];
   const nVerdict = Object.fromEntries(VERDICTS.map(([k]) => [k, preds.filter((p) => verdictOf(p) === k).length]));
   const predCard = (p) => {
     const conf = p.confidence.filter((c) => P.visible(c.h));
@@ -66,7 +74,7 @@
     const others = (p.sections || []).filter((s) => s !== fr && s !== ag && P.sectionCount(s));
     return `<article class="th-pred" id="${P.esc(p.id)}"${P.isNew(p.h) ? ' data-new="1"' : ""}>
       <div class="th-gauge">${P.gauge(last.p, 136)}<small>${conf.length > 1 ? `confidence ${conf.map((c) => `${c.p}%`).join(" → ")}` : "confidence when made"}
-        ${v !== "open" ? `<br><span class="stamp ${v}">${P.esc(label)}</span>` : ""}</small></div>
+        ${v !== "open" ? `<br><span class="th-mark ${v}"><i aria-hidden="true"></i>${P.esc(label)}</span>` : ""}</small></div>
       <div>
         <p class="th-meta"><span class="th-id">${P.esc(p.id)}</span><span>made at ${P.esc(at(p.made_at))}</span>${v === "partial" ? `<span>partly called in ${P.esc(at(p.partial_at))}</span>` : v !== "open" ? `<span>${P.esc(label.toLowerCase())} in ${P.esc(at(p.resolved_at))}</span>` : ""}${flags(p)}</p>
         <blockquote class="wade">${p.claim}</blockquote>
@@ -86,7 +94,7 @@
         <button type="button" class="chip" data-s="" aria-pressed="true">All<span class="n">${preds.length}</span></button></div>
     </div><div class="th-preds" id="p-list"></div>` : `<div class="empty"><strong>No predictions on the record yet.</strong>
       Wade just has to say “I bet…” to his ardent and it lands here with a confidence number, frozen in his own words.</div>`;
-  let verdict = "";
+  let verdict = ["open", "called", "partial", "missed", "moot"].includes(qp0.get("verdict")) ? qp0.get("verdict") : "";
   function drawPredictions() {
     const keep = preds.filter((p) => !verdict || verdictOf(p) === verdict);
     document.getElementById("p-list").innerHTML = keep.map(predCard).join("")
@@ -95,11 +103,13 @@
   }
   function setVerdict(s) {
     verdict = s;
+    keepFilters({ verdict: s });
     pp.querySelectorAll("#p-status .chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.s === s)));
     drawPredictions();
   }
   if (preds.length) {
     pp.querySelectorAll("#p-status .chip").forEach((c) => c.addEventListener("click", () => setVerdict(c.dataset.s)));
+    pp.querySelectorAll("#p-status .chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.s === verdict)));
     drawPredictions();
   }
 
@@ -116,15 +126,17 @@
   qp.innerHTML = qs.length ? `<div class="th-filter">
       <div class="chips" role="group" aria-label="Status" id="q-status">
         <button type="button" class="chip" data-s="open" aria-pressed="true">Open<span class="n">${nOpen}</span></button>
-        <button type="button" class="chip" data-s="partial" aria-pressed="false" style="--c:#f0c36a">Partial<span class="n">${nPartial}</span></button>
-        <button type="button" class="chip" data-s="answered" aria-pressed="false" style="--c:#199e70">Answered<span class="n">${nAnswered}</span></button>
+        <button type="button" class="chip" data-s="partial" aria-pressed="false" style="--c:#c99a52">Partial<span class="n">${nPartial}</span></button>
+        <button type="button" class="chip" data-s="answered" aria-pressed="false" style="--c:#f5cf8d">Answered<span class="n">${nAnswered}</span></button>
         <button type="button" class="chip" data-s="" aria-pressed="false">All<span class="n">${qs.length}</span></button></div>
       <div class="chips scroll" role="group" aria-label="About" id="q-topic">
         <button type="button" class="chip" data-t="" aria-pressed="true">Any topic</button>
         ${topics.map(([id, n]) => `<button type="button" class="chip" data-t="${id}" aria-pressed="false" style="--c:${P.entColor(P.entityById[id])}"><span class="dot"></span>${P.esc(P.entName(id))}<span class="n">${n}</span></button>`).join("")}</div>
     </div><div id="q-groups"></div>` : `<div class="empty"><strong>No questions yet.</strong>Anything Wade wonders about (“why did…”, “who was…”) gets filed here until the book answers it.</div>`;
 
-  let status = "open", topic = "";
+  const st0 = qp0.get("status");
+  let status = st0 === "all" ? "" : ["partial", "answered"].includes(st0) ? st0 : "open";
+  let topic = topics.some(([id]) => id === qp0.get("topic")) ? qp0.get("topic") : "";
   function drawQuestions() {
     const keep = qs.filter((q) => (!status || status === stateOf(q)) && (!topic || about(q).includes(topic)));
     const groups = {};
@@ -147,11 +159,15 @@
   }
   if (qs.length) {
     qp.querySelectorAll("#q-status .chip").forEach((c) => c.addEventListener("click", () => {
-      status = c.dataset.s; qp.querySelectorAll("#q-status .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === c))); drawQuestions();
+      status = c.dataset.s; qp.querySelectorAll("#q-status .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === c)));
+      keepFilters({ status: status === "open" ? "" : status || "all" }); drawQuestions();
     }));
     qp.querySelectorAll("#q-topic .chip").forEach((c) => c.addEventListener("click", () => {
-      topic = c.dataset.t; qp.querySelectorAll("#q-topic .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === c))); drawQuestions();
+      topic = c.dataset.t; qp.querySelectorAll("#q-topic .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === c)));
+      keepFilters({ topic }); drawQuestions();
     }));
+    qp.querySelectorAll("#q-status .chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.s === status)));
+    qp.querySelectorAll("#q-topic .chip").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.t === topic)));
     drawQuestions();
   }
 
@@ -215,7 +231,8 @@
   }
   const want = decodeURIComponent(location.hash.slice(1));
   if (!toEntry(want)) show(want);
-})();
+  P.carry(P.limit());
+});
 </script>
 </body>
 </html>

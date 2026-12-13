@@ -81,6 +81,8 @@
   const CAPTION_PX = 12, LEADING = 15;
   // which tie colours a pair's single line in The Cast
   const PRIORITY = ["family", "hostile", "command", "support", "other"];
+  const PRIO_RANK = { family: 0, hostile: 1, command: 2, support: 3, other: 4 };
+  const cmpStr = new Intl.Collator().compare;
   const ALWAYS = new Set(["cast", "groups"]);   // The Cast's layers that can't be switched off
   // the palette the stylesheet gives the web's text
   const INK = { name: "#ece4d2", minor: "#a9b3c1", halo: "#0e151e", terr: "#d9b77e" };
@@ -106,6 +108,23 @@
   }
   const EASE = bezier(0.25, 0.1, 0.25, 1), EASE_IN_OUT = bezier(0.42, 0, 0.58, 1), EASE_OUT = bezier(0, 0, 0.58, 1);
   const EASE_SOFT = bezier(0.2, 0.8, 0.2, 1), EASE_SPRING = bezier(0.2, 0.9, 0.3, 1.2);
+  // Precomputed (sqrt(di^2 + dj^2) + 1) for |di| <= 2, |dj| <= 2 in territory trace().
+  const FAR_SQRT = new Float64Array(25);
+  for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) FAR_SQRT[(dj + 2) * 5 + (di + 2)] = Math.sqrt(di * di + dj * dj) + 1;
+  // Lazy precomputed spiral offsets for project() (identical IEEE-754 arithmetic to 3*sqrt(i)*cos/sin).
+  let spiralCap = 0, spiralDx = new Float64Array(0), spiralDy = new Float64Array(0);
+  function ensureSpiral(n) {
+    if (n <= spiralCap) return;
+    const next = Math.max(256, n, spiralCap * 2);
+    const ndx = new Float64Array(next), ndy = new Float64Array(next);
+    ndx.set(spiralDx); ndy.set(spiralDy);
+    for (let i = spiralCap; i < next; i++) {
+      const dr = 3 * Math.sqrt(i), a = i * 2.399963;
+      ndx[i] = dr * Math.cos(a);
+      ndy[i] = dr * Math.sin(a);
+    }
+    spiralDx = ndx; spiralDy = ndy; spiralCap = next;
+  }
 
   P.web = function (el, opts = {}) {
     const lim = opts.limit ?? P.limit();
@@ -119,18 +138,30 @@
       n.i = i;
       n.h = n.e.h;
       n.r = n.rE;
-      n.square = ["group", "people"].includes(n.e.kind);
+      n.square = n.e.kind === "group" || n.e.kind === "people";
+      n.plain = n.e.name.replace(/^The /, "");
+      n.drawn = true;
+      n.pref = null;
+      n.half = false;
+      n.rimScale = 1;
+      n.hiGen = 0;
+      n.belongs = false;
+      n.twGen = 0;
+      n.dwGen = 0;
     });
 
     const pairs = {};
-    const links = rels.map((r) => {
-      const key = [r.from, r.to].sort().join("|");
+    const links = rels.map((r, li) => {
+      const key = r.from < r.to ? `${r.from}|${r.to}` : `${r.to}|${r.from}`;
       pairs[key] = (pairs[key] ?? -1) + 1;
-      return { ...r, source: byId[r.from], target: byId[r.to], idx: pairs[key], key };
+      return { ...r, li, source: byId[r.from], target: byId[r.to], idx: pairs[key], key, op: null, fl: null, hot: false, vis: false, chord: null, wd: false };
     });
-    links.forEach((l) => { l.total = pairs[l.key] + 1; });
-    // a tie goes on the map once it's cited and both its ends have been met
-    links.forEach((l) => { l.on = Math.max(l.h, l.source.h, l.target.h); });
+    for (let i = 0; i < links.length; i++) {
+      const l = links[i];
+      l.total = pairs[l.key] + 1;
+      l.on = Math.max(l.h, l.source.h, l.target.h);
+      l.maxOff = Math.max(Math.abs(l.idx - (l.total - 1) / 2) * 20, 55);
+    }
     // each name's ties, in the order they're listed
     const adj = new Map(nodes.map((n) => [n.id, []]));
     links.forEach((l) => { adj.get(l.source.id).push(l); if (l.target !== l.source) adj.get(l.target.id).push(l); });
@@ -196,25 +227,74 @@
         }
       } else points.forEach(d => { [d.x,d.y] = d.at; });
 
-      // Insert large disks first into a spatial hash. Move only a colliding disk.
-      // A deterministic spiral always reaches free space, including on a rounded map.
-      const cells = new Map(), out = new Map(), step = 2 * Math.max(...points.map(d => d.r));
-      points.sort((a,b) => b.r - a.r);
-      for (const d of points) {
+      // Insert large disks first into a fine single-cell spatial grid. Since points are sorted by
+      // decreasing radius, any placed disk p satisfies p.r >= d.r, so stamping p into all cells
+      // within 2*p.r guarantees a single-cell lookup per spiral step (exact). Cells completely
+      // inside (p.r + minR) are marked FULL and rejected in O(1) without distance math.
+      const out = new Map();
+      points.sort((a, b) => b.r - a.r);
+      const minR = points[points.length - 1].r;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i < points.length; i++) {
+        const d = points[i];
+        if (d.x < minX) minX = d.x;
+        if (d.x > maxX) maxX = d.x;
+        if (d.y < minY) minY = d.y;
+        if (d.y > maxY) maxY = d.y;
+      }
+      const cs = 16, invCs = 1 / cs, pad = 640;
+      const gx0 = Math.floor((minX - pad) * invCs), gx1 = Math.floor((maxX + pad) * invCs);
+      const gy0 = Math.floor((minY - pad) * invCs), gy1 = Math.floor((maxY + pad) * invCs);
+      const gCols = gx1 - gx0 + 1, gRows = gy1 - gy0 + 1;
+      const grid = new Array(gCols * gRows), FULL = [];
+      const overflow = new Map();
+      ensureSpiral(256);
+      for (let pi = 0; pi < points.length; pi++) {
+        const d = points[pi], dx0 = d.x, dy0 = d.y, dr0 = d.r;
         for (let i = 0; ; i++) {
-          const dr = 3 * Math.sqrt(i), a = i * 2.399963;
-          const x = d.x + dr * Math.cos(a), y = d.y + dr * Math.sin(a);
-          const ix = Math.floor(x / step), iy = Math.floor(y / step);
-          let hit = false;
-          for (let j = ix-1; j <= ix+1 && !hit; j++) for (let k = iy-1; k <= iy+1 && !hit; k++) {
-            const q = cells.get(j * 65536 + k);
-            if (q) hit = q.some(p => (p.x-x)**2 + (p.y-y)**2 < (p.r+d.r)**2);
+          if (i >= spiralCap) ensureSpiral(i + 1);
+          const x = dx0 + spiralDx[i], y = dy0 + spiralDy[i];
+          const ix = Math.floor(x * invCs), iy = Math.floor(y * invCs);
+          const inB = ix >= gx0 && ix <= gx1 && iy >= gy0 && iy <= gy1;
+          const q = inB ? grid[(iy - gy0) * gCols + (ix - gx0)] : overflow.get(ix * 65536 + iy);
+          if (q) {
+            if (q === FULL) continue;
+            let hit = false;
+            for (let p = 0; p < q.length; p += 3) {
+              const ex = q[p] - x, ey = q[p + 1] - y, rr = q[p + 2] + dr0;
+              if (ex * ex + ey * ey < rr * rr) { hit = true; break; }
+            }
+            if (hit) continue;
           }
-          if (hit) continue;
-          const key = ix * 65536 + iy;
-          if (!cells.has(key)) cells.set(key, []);
-          cells.get(key).push({ x, y, r: d.r });
-          out.set(d.id, [x,y]);
+          const reach = 2 * dr0 + 1e-6, fullR2 = (dr0 + minR) * (dr0 + minR) - 1e-6;
+          const cx0 = Math.floor((x - reach) * invCs), cx1 = Math.floor((x + reach) * invCs);
+          const cy0 = Math.floor((y - reach) * invCs), cy1 = Math.floor((y + reach) * invCs);
+          for (let cy = cy0; cy <= cy1; cy++) {
+            const y0 = cy * cs, y1 = y0 + cs;
+            const d0 = y0 - y, d1 = y1 - y;
+            const ad0 = d0 < 0 ? -d0 : d0, ad1 = d1 < 0 ? -d1 : d1;
+            const mdy = ad0 > ad1 ? ad0 : ad1, mdy2 = mdy * mdy;
+            const inY = cy >= gy0 && cy <= gy1, rOff = (cy - gy0) * gCols;
+            for (let cx = cx0; cx <= cx1; cx++) {
+              const x0 = cx * cs, x1 = x0 + cs;
+              const e0 = x0 - x, e1 = x1 - x;
+              const ae0 = e0 < 0 ? -e0 : e0, ae1 = e1 < 0 ? -e1 : e1;
+              const mdx = ae0 > ae1 ? ae0 : ae1;
+              const isFull = mdx * mdx + mdy2 < fullR2;
+              if (inY && cx >= gx0 && cx <= gx1) {
+                const idx = rOff + (cx - gx0);
+                if (grid[idx] === FULL) continue;
+                if (isFull) grid[idx] = FULL;
+                else { let cell = grid[idx]; if (!cell) grid[idx] = cell = []; cell.push(x, y, dr0); }
+              } else {
+                const key = cx * 65536 + cy;
+                if (overflow.get(key) === FULL) continue;
+                if (isFull) overflow.set(key, FULL);
+                else { let cell = overflow.get(key); if (!cell) overflow.set(key, cell = []); cell.push(x, y, dr0); }
+              }
+            }
+          }
+          out.set(d.id, [x, y]);
           break;
         }
       }
@@ -229,9 +309,11 @@
     }
     const layoutName = () => (page && state.spacing[state.view] === "spacious" ? "spacious" : "compact");
     let current = layoutName();
+    let movedNodes = [], allMoved = false;
     function setBase(name) {
       const pos = layout(name);
       current = name;
+      movedNodes.length = 0; allMoved = false;
       nodes.forEach((n) => { [n.bx, n.by] = pos.get(n.id); n.flip = name === "compact" && n.bx > W * 0.64; });
     }
     setBase(current);
@@ -255,31 +337,44 @@
     // A value that eases to where it's sent over ms, as a CSS transition would. Reading it while
     // it moves asks for another frame.
     let clock = performance.now(), busy = false;
-    function ramp(v, ms, curve = EASE) {
-      const r = { v, to: v, from: v, t0: 0, ms: 0 };
-      r.set = (to, dur = ms) => {
-        if (to === r.to) return;
-        r.from = r.now(); r.to = to; r.ms = P.reducedMotion ? 0 : dur; r.t0 = r.ms ? performance.now() : 0;   // no clock for a jump
+    class Ramp {
+      constructor(v, ms, curve = EASE) {
+        this.v = v; this.to = v; this.from = v; this.t0 = 0; this.ms = 0;
+        this.dur = ms; this.curve = curve;
+      }
+      set(to, dur = this.dur) {
+        if (to === this.to) return;
+        this.from = this.now(); this.to = to; this.ms = P.reducedMotion ? 0 : dur; this.t0 = this.ms ? performance.now() : 0;   // no clock for a jump
         invalidate();
-      };
-      r.jump = (to) => { r.to = to; r.ms = 0; };
-      r.now = () => {
-        if (!r.ms) return r.to;
-        const t = (clock - r.t0) / r.ms;
-        if (t >= 1) { r.ms = 0; return r.to; }
+      }
+      setAt(to, nowT, dur = this.dur) {
+        if (to === this.to) return;
+        this.from = this.now(); this.to = to; this.ms = P.reducedMotion ? 0 : dur; this.t0 = this.ms ? nowT : 0;
+      }
+      jump(to) { this.to = to; this.ms = 0; }
+      now() {
+        if (!this.ms) return this.to;
+        const t = (clock - this.t0) / this.ms;
+        if (t >= 1) { this.ms = 0; return this.to; }
         busy = true;
-        return r.from + (r.to - r.from) * curve(Math.max(0, t));
-      };
-      return r;
+        return this.from + (this.to - this.from) * this.curve(t < 0 ? 0 : t);
+      }
     }
+    const ramp = (v, ms, curve = EASE) => new Ramp(v, ms, curve);
+    { const _seed = new Ramp(0.5, 1); _seed.setAt(0.25, 0.5); _seed.now(); }
+    let bgAlpha = 1, bgLg = 1, nodeGen = 1;
+    const belongNodes = [];
+    const nAlpha = (n) => (n.hiGen === nodeGen ? n.alpha : bgAlpha);
+    const nLg = (n) => (n.hiGen === nodeGen ? n.lg : bgLg);
     nodes.forEach((n) => {
       n.alpha = 1;                 // the sphere's opacity (instant, as before)
       n.lg = 1;                    // its name's group opacity (instant)
       n.la = ramp(1, 250);         // its name's own opacity, placed or not
       n.hs = ramp(1, 400, EASE_SOFT);   // half size, for Ripples' second ring
     });
+    const castBg = { op: ramp(1, 300), custom: new Set() };
+    const everyBg = { op: ramp(1, 300), custom: new Set() };
     const tieLooks = (l) => { l.op = ramp(1, 300); l.fl = ramp(0, 300); l.hot = false; l.vis = false; };
-    links.forEach(tieLooks);
 
     // cached spheres: one image per look, shape, size (1 px steps) and zoom (0.1 steps)
     const sprites = new Map();
@@ -422,10 +517,10 @@
         p.ties.push(l);
       });
       castPairs.forEach((p) => {
-        const best = p.ties.slice().sort((x, y) => (faint(x) - faint(y)) || PRIORITY.indexOf(x.type) - PRIORITY.indexOf(y.type))[0];
-        Object.assign(p, { type: best.type, basis: best.basis, from: best.from, to: best.to, label: best.label, source: best.source, target: best.target });
+        const best = p.ties.slice().sort((x, y) => (faint(x) - faint(y)) || PRIO_RANK[x.type] - PRIO_RANK[y.type])[0];
+        Object.assign(p, { type: best.type, basis: best.basis, from: best.from, to: best.to, label: best.label, source: best.source, target: best.target, maxOff: 55 });
         p.on = Math.min(...p.ties.map((l) => l.on));
-        tieLooks(p);
+        p.op = null; p.fl = null; p.hot = false; p.vis = false; p.chord = null; p.wd = false;
       });
     }
     // each name's lines in either view: its pairs, and its ties
@@ -439,7 +534,7 @@
     function pairTie(p) {
       const on = p.ties.filter(shown);
       const stated = on.filter((l) => !faint(l));
-      const pick = (ls) => ls.slice().sort((x, y) => PRIORITY.indexOf(x.type) - PRIORITY.indexOf(y.type))[0];
+      const pick = (ls) => ls.slice().sort((x, y) => PRIO_RANK[x.type] - PRIO_RANK[y.type])[0];
       const drawn = stated.filter((l) => !l.member);
       if (drawn.length) return pick(drawn);
       const sel = state.selected;
@@ -451,7 +546,7 @@
     // stated tie that isn't a membership, else an implied one when nothing stated joins them
     function lineTie(p, on) {
       const ls = p.ties.filter(on), stated = ls.filter((l) => !faint(l) && !l.member);
-      if (stated.length) return stated.slice().sort((x, y) => PRIORITY.indexOf(x.type) - PRIORITY.indexOf(y.type))[0];
+      if (stated.length) return stated.slice().sort((x, y) => PRIO_RANK[x.type] - PRIO_RANK[y.type])[0];
       if (!p.ties.some((l) => !faint(l) && l.on <= state.h) && ls.length) return ls[0];
       return null;
     }
@@ -476,39 +571,74 @@
     const major = (n) => P.isPov(n.id, lim) || n.degree >= 3;
     const displayFont = '400 19px "Fell", Georgia, serif';
     const named = opts.labels !== "none";
-    const plain = (n) => n.e.name.replace(/^The /, "");
+    const plain = (n) => n.plain;
     let namesReady = !document.fonts;   // names are drawn once the web font is in
-    // measure each name at its on-screen size (and again when the web font arrives)
+    let fontGen = 1;
+    const capCharW = new Map();
+    const captionCache = new Map();
+    // measure each name lazily on first read (and invalidate when the web font arrives)
     function measure() {
+      fontGen += 1;
+      capCharW.clear();
+      captionCache.clear();
+    }
+    function twOf(n) {
+      if (n.twGen === fontGen) return n.tw;
       ctx.save();
       ctx.font = font(LABEL_PX);
-      nodes.forEach((n) => { n.tw = ctx.measureText(plain(n)).width; });
-      if (page) {
-        ctx.font = displayFont;
-        nodes.forEach((n) => { n.displayW = ctx.measureText(plain(n)).width + 2; });
-      }
+      n.tw = ctx.measureText(n.plain).width;
       ctx.restore();
+      n.twGen = fontGen;
+      return n.tw;
     }
-    measure();
+    function displayWOf(n) {
+      if (n.dwGen === fontGen) return n.displayW;
+      ctx.save();
+      ctx.font = displayFont;
+      n.displayW = ctx.measureText(n.plain).width + 2;
+      ctx.restore();
+      n.dwGen = fontGen;
+      return n.displayW;
+    }
 
     // ------------------------------------------------------------ territories (The Cast)
     // A group (a house, a crew, an order; never a whole people) with two or more marked
     // members on the map gets a soft region around them, drawn instead of their lines.
+    const memberRowsByGroup = new Map();
+    if (page) {
+      for (let i = 0; i < links.length; i++) {
+        const l = links[i];
+        if (!l.member) continue;
+        let arr = memberRowsByGroup.get(l.target.id);
+        if (!arr) memberRowsByGroup.set(l.target.id, arr = []);
+        arr.push(l);
+      }
+    }
     const terrs = !page ? [] : nodes.filter((n) => n.e.kind === "group").map((g) => ({
-      g, rows: links.filter((l) => l.member && l.target === g), op: ramp(1, 300), name: plain(g),
+      g, rows: memberRowsByGroup.get(g.id) || [], op: ramp(1, 300), name: g.plain,
     })).filter((t) => t.rows.length >= 2);
     // a territory's name, in small capitals spaced apart: each letter, its size and its advance
     function smallCaps(t) {
       if (t.caps) return t.caps;
-      ctx.save();
-      const caps = [...t.name.toLowerCase()].map((ch) => {
-        const up = ch.toUpperCase(), small = up !== ch;
-        ctx.font = font(small ? TERR_PX * 0.7 : TERR_PX, 700);
-        return { ch: up, px: small ? TERR_PX * 0.7 : TERR_PX, w: ctx.measureText(up).width + TERR_PX * 0.16 };
-      });
-      ctx.restore();
+      let saved = false, curPx = 0, tw = 0;
+      const lower = t.name.toLowerCase();
+      const caps = [];
+      for (const ch of lower) {
+        const up = ch.toUpperCase(), small = up !== ch, px = small ? TERR_PX * 0.7 : TERR_PX;
+        const ck = `${up}|${small ? 1 : 0}`;
+        let w = capCharW.get(ck);
+        if (w === undefined) {
+          if (!saved) { ctx.save(); saved = true; }
+          if (curPx !== px) { ctx.font = font(px, 700); curPx = px; }
+          w = ctx.measureText(up).width + TERR_PX * 0.16;
+          capCharW.set(ck, w);
+        }
+        caps.push({ ch: up, px, w });
+        tw += w;
+      }
+      if (saved) ctx.restore();
       t.caps = caps;
-      t.tw = caps.reduce((a, c) => a + c.w, 0);
+      t.tw = tw;
       return caps;
     }
     terrs.forEach(smallCaps);
@@ -532,58 +662,159 @@
     // Only regions on screen are traced, and a region is traced again only when something it's
     // drawn from has changed: the zoom, the detail, or where its members and neighbours stand.
     function trace(t, k, coarse) {
-      const mine = terrMembers(t).filter((n) => drawn.has(n.id));
-      const ids = new Set([t.g.id, ...terrMembers(t).map((n) => n.id)]);
       const pad = 13 / k, bar = 6 / k, blend = 16 / k, clear = 7 / k, cell = (coarse ? 10 : 4) / k;
-      const ms = [t.g, ...mine].map((n) => ({ x: n.x, y: n.y, R: n.r * S + pad, core: n.r * S + 2 / k }));
-      const bars = mine.map((n) => [n.x, n.y, t.g.x, t.g.y]);
       const m = blend + 2 * cell;
-      const x0 = Math.min(...ms.map((c) => c.x - c.R)) - m, x1 = Math.max(...ms.map((c) => c.x + c.R)) + m;
-      const y0 = Math.min(...ms.map((c) => c.y - c.R)) - m, y1 = Math.max(...ms.map((c) => c.y + c.R)) + m;
+      const tg = t.g, rows = t.rows, curh = state.h;
+      const tgR = tg.r * S + pad;
+      let x0 = tg.x - tgR, x1 = tg.x + tgR, y0 = tg.y - tgR, y1 = tg.y + tgR;
+      for (let i = 0; i < rows.length; i++) {
+        const l = rows[i];
+        if (l.on > curh) continue;
+        const n = l.source;
+        if (!n.drawn) continue;
+        const nx_ = n.x, ny_ = n.y, R = n.r * S + pad;
+        if (nx_ - R < x0) x0 = nx_ - R;
+        if (nx_ + R > x1) x1 = nx_ + R;
+        if (ny_ - R < y0) y0 = ny_ - R;
+        if (ny_ + R > y1) y1 = ny_ + R;
+      }
+      x0 -= m; x1 += m; y0 -= m; y1 += m;
       const [cw, ch] = stageSize();
       if (T.applyX(x1) < 0 || T.applyX(x0) > cw || T.applyY(y1) < 0 || T.applyY(y0) > ch) {
         t.key = null; t.path = null; t.rings = []; t.pts = []; t.area = 0;
         return;
       }
-      const others = nodes.filter((n) => drawn.has(n.id) && !ids.has(n.id))
-        .map((n) => ({ x: n.x, y: n.y, R: n.r * S + clear, core: n.r * S + 1 / k }))
-        .filter((c) => c.x + c.R > x0 && c.x - c.R < x1 && c.y + c.R > y0 && c.y - c.R < y1);
-      const key = [k, coarse ? 1 : 0, ...ms.flatMap((c) => [c.x, c.y, c.R]), "|", ...others.flatMap((c) => [c.x, c.y, c.R])].join(",");
+      const mine = [];
+      const ids = new Set([tg.id]);
+      for (let i = 0; i < rows.length; i++) {
+        const l = rows[i];
+        if (l.on > curh) continue;
+        const n = l.source;
+        ids.add(n.id);
+        if (n.drawn) mine.push(n);
+      }
+      const mLen = mine.length + 1;
+      const mx = new Float64Array(mLen), my = new Float64Array(mLen), mR = new Float64Array(mLen), mCore = new Float64Array(mLen);
+      let maxMR = 0;
+      for (let i = 0; i < mLen; i++) {
+        const n = i === 0 ? tg : mine[i - 1];
+        const R = n.r * S + pad, core = n.r * S + 2 / k;
+        mx[i] = n.x; my[i] = n.y; mR[i] = R; mCore[i] = core;
+        if (R > maxMR) maxMR = R;
+        if (core > maxMR) maxMR = core;
+      }
+      const others = [];
+      const invK = 1 / k;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!n.drawn || ids.has(n.id)) continue;
+        const R = n.r * S + clear;
+        if (n.x + R > x0 && n.x - R < x1 && n.y + R > y0 && n.y - R < y1) {
+          others.push(n.x, n.y, R, n.r * S + invK);
+        }
+      }
+      const oLen = others.length >> 2;
+      const keyParts = [k, coarse ? 1 : 0];
+      for (let i = 0; i < mLen; i++) keyParts.push(mx[i], my[i], mR[i]);
+      keyParts.push("|");
+      for (let i = 0; i < others.length; i += 4) keyParts.push(others[i], others[i + 1], others[i + 2]);
+      const key = keyParts.join(",");
       if (key === t.key) return;
       t.key = key;
       calls.trace += 1;
       const nx = Math.ceil((x1 - x0) / cell), ny = Math.ceil((y1 - y0) / cell);
-      // Each term is skipped when a cheap bound shows it can't change the value so far (a distance
-      // is at least its larger side, and a bar's at least its box's), so the value is the same
-      // number, worked out with fewer square roots. A blend term counts only within blend of it.
       const reach = blend * 1.001;
-      const bx = bars.map((b) => [Math.min(b[0], b[2]), Math.max(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[1], b[3])]);
-      const at = (px, py) => {
-        let d = Infinity;
-        for (const c of ms) {
-          const dx = px - c.x, dy = py - c.y;
-          if ((dx < 0 ? -dx : dx) - c.R < d + reach && (dy < 0 ? -dy : dy) - c.R < d + reach) d = smin(d, dist(dx, dy) - c.R, blend);
+      const bLen = mine.length;
+      const bax = new Float64Array(bLen), bay = new Float64Array(bLen), bbx = new Float64Array(bLen), bby = new Float64Array(bLen);
+      const bdx = new Float64Array(bLen), bdy = new Float64Array(bLen), bL = new Float64Array(bLen);
+      const bx0 = new Float64Array(bLen), bx1 = new Float64Array(bLen), by0 = new Float64Array(bLen), by1 = new Float64Array(bLen);
+      const gx = t.g.x, gy = t.g.y;
+      for (let i = 0; i < bLen; i++) {
+        const ax = mine[i].x, ay = mine[i].y;
+        bax[i] = ax; bay[i] = ay; bbx[i] = gx; bby[i] = gy;
+        const dx = gx - ax, dy = gy - ay;
+        bdx[i] = dx; bdy[i] = dy; bL[i] = dx * dx + dy * dy;
+        bx0[i] = ax < gx ? ax : gx; bx1[i] = ax > gx ? ax : gx;
+        by0[i] = ay < gy ? ay : gy; by1[i] = ay > gy ? ay : gy;
+      }
+      const ox = new Float64Array(oLen), oy = new Float64Array(oLen), oR = new Float64Array(oLen), oCore = new Float64Array(oLen);
+      for (let i = 0, p = 0; i < oLen; i++, p += 4) {
+        ox[i] = others[p]; oy[i] = others[p + 1]; oR[i] = others[p + 2]; oCore[i] = others[p + 3];
+      }
+      // Per-row scratch arrays (py is constant across every cell in a row).
+      const mAdR = new Float64Array(mLen), mCoAd = new Float64Array(mLen), mDy2 = new Float64Array(mLen);
+      const bYc1 = new Float64Array(bLen), bYc2 = new Float64Array(bLen), bPyAy = new Float64Array(bLen);
+      const rowO = new Int32Array(oLen), rowODy2 = new Float64Array(oLen), rowOAdR = new Float64Array(oLen), rowOAdC = new Float64Array(oLen);
+      const maxV = maxMR + blend * 0.5 + 1;
+      let rowOLen = 0;
+      const prepRow = (py) => {
+        for (let i = 0; i < mLen; i++) {
+          const dy = py - my[i], ady = dy < 0 ? -dy : dy;
+          mDy2[i] = dy * dy; mAdR[i] = ady - mR[i]; mCoAd[i] = mCore[i] - ady;
         }
-        for (let i = 0; i < bars.length; i++) {
-          const q = bx[i];
-          if (q[0] - px - bar < d + reach && px - q[1] - bar < d + reach && q[2] - py - bar < d + reach && py - q[3] - bar < d + reach) {
-            const b = bars[i];
-            d = smin(d, segDist(px, py, b[0], b[1], b[2], b[3]) - bar, blend);
+        for (let i = 0; i < bLen; i++) {
+          bYc1[i] = by0[i] - py - bar; bYc2[i] = py - by1[i] - bar; bPyAy[i] = py - bay[i];
+        }
+        rowOLen = 0;
+        for (let i = 0; i < oLen; i++) {
+          const dy = py - oy[i], ady = dy < 0 ? -dy : dy;
+          const adR = ady - oR[i];
+          if (adR < maxV) {
+            rowO[rowOLen] = i;
+            rowODy2[rowOLen] = dy * dy;
+            rowOAdR[rowOLen] = adR;
+            rowOAdC[rowOLen] = ady - oCore[i];
+            rowOLen++;
+          }
+        }
+      };
+      const atRow = (px) => {
+        let d = Infinity;
+        for (let i = 0; i < mLen; i++) {
+          const dx = px - mx[i], adx = dx < 0 ? -dx : dx;
+          const limD = d + reach;
+          if (adx - mR[i] < limD && mAdR[i] < limD) {
+            const b = Math.sqrt(dx * dx + mDy2[i]) - mR[i];
+            const diff = d - b;
+            const h = Math.max(blend - (diff < 0 ? -diff : diff), 0) / blend;
+            d = (d < b ? d : b) - h * h * blend * 0.25;
+          }
+        }
+        for (let i = 0; i < bLen; i++) {
+          const limD = d + reach;
+          if (bx0[i] - px - bar < limD && px - bx1[i] - bar < limD && bYc1[i] < limD && bYc2[i] < limD) {
+            const L = bL[i], pxAx = px - bax[i], pyAy = bPyAy[i];
+            let u = L ? (pxAx * bdx[i] + pyAy * bdy[i]) / L : 0;
+            if (u < 0) u = 0; else if (u > 1) u = 1;
+            const sx = pxAx - u * bdx[i], sy = pyAy - u * bdy[i];
+            const b = Math.sqrt(sx * sx + sy * sy) - bar;
+            const diff = d - b;
+            const h = Math.max(blend - (diff < 0 ? -diff : diff), 0) / blend;
+            d = (d < b ? d : b) - h * h * blend * 0.25;
           }
         }
         if (d > 0) return -d;   // outside every member: nothing below can bring it in
         let v = -d;
-        for (const c of others) {
-          const dx = px - c.x, dy = py - c.y;
-          if ((dx < 0 ? -dx : dx) - c.R < v && (dy < 0 ? -dy : dy) - c.R < v) v = Math.min(v, dist(dx, dy) - c.R);
+        for (let i = 0; i < rowOLen; i++) {
+          const p = rowO[i], dx = px - ox[p], adx = dx < 0 ? -dx : dx;
+          if (adx - oR[p] < v && rowOAdR[i] < v) {
+            const c = Math.sqrt(dx * dx + rowODy2[i]) - oR[p];
+            if (c < v) v = c;
+          }
         }
-        for (const c of ms) {   // a member's own sphere is always in
-          const dx = px - c.x, dy = py - c.y;
-          if (c.core - (dx < 0 ? -dx : dx) > v && c.core - (dy < 0 ? -dy : dy) > v) v = Math.max(v, c.core - dist(dx, dy));
+        for (let i = 0; i < mLen; i++) {   // a member's own sphere is always in
+          const dx = px - mx[i], adx = dx < 0 ? -dx : dx;
+          if (mCore[i] - adx > v && mCoAd[i] > v) {
+            const c = mCore[i] - Math.sqrt(dx * dx + mDy2[i]);
+            if (c > v) v = c;
+          }
         }
-        for (const c of others) {   // anyone else's never is
-          const dx = px - c.x, dy = py - c.y;
-          if ((dx < 0 ? -dx : dx) - c.core < v && (dy < 0 ? -dy : dy) - c.core < v) v = Math.min(v, dist(dx, dy) - c.core);
+        for (let i = 0; i < rowOLen; i++) {   // anyone else's never is
+          const p = rowO[i], dx = px - ox[p], adx = dx < 0 ? -dx : dx;
+          if (adx - oCore[p] < v && rowOAdC[i] < v) {
+            const c = Math.sqrt(dx * dx + rowODy2[i]) - oCore[p];
+            if (c < v) v = c;
+          }
         }
         return v;
       };
@@ -594,15 +825,26 @@
       // near the edge are worked out exactly, and a cell that is a reading keeps it.
       const C = 4, cx = Math.ceil(nx / C) + 1, cy = Math.ceil(ny / C) + 1;
       const rough = new Float64Array(cx * cy);
-      for (let J = 0; J < cy; J++) for (let I = 0; I < cx; I++) rough[J * cx + I] = at(x0 + (I * C + 0.5) * cell, y0 + (J * C + 0.5) * cell);
+      for (let J = 0; J < cy; J++) {
+        prepRow(y0 + (J * C + 0.5) * cell);
+        const rowOff = J * cx;
+        for (let I = 0; I < cx; I++) rough[rowOff + I] = atRow(x0 + (I * C + 0.5) * cell);
+      }
       const f = new Float64Array(nx * ny);
-      const Is = Array.from({ length: nx }, (_, i) => Math.min(cx - 1, Math.round(i / C)));
+      const Is = new Int32Array(nx);
+      for (let i = 0; i < nx; i++) Is[i] = Math.min(cx - 1, Math.round(i / C));
       for (let j = 0; j < ny; j++) {
-        const J = Math.min(cy - 1, Math.round(j / C)), dj = j - J * C;
+        const J = Math.min(cy - 1, Math.round(j / C)), dj = j - J * C, djRow = (dj + 2) * 5;
+        const rOff = J * cx, fOff = j * nx;
+        let rowReady = false;
         for (let i = 0; i < nx; i++) {
-          const I = Is[i], di = i - I * C, c = rough[J * cx + I];
-          const far = (Math.sqrt(di * di + dj * dj) + 1) * cell * 1.01;
-          f[j * nx + i] = c > far || c < -far || (!di && !dj) ? c : at(x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell);
+          const I = Is[i], di = i - I * C, c = rough[rOff + I];
+          const far = FAR_SQRT[djRow + (di + 2)] * cell * 1.01;
+          if (c > far || c < -far || (!di && !dj)) f[fOff + i] = c;
+          else {
+            if (!rowReady) { prepRow(y0 + (j + 0.5) * cell); rowReady = true; }
+            f[fOff + i] = atRow(x0 + (i + 0.5) * cell);
+          }
         }
       }
       // grid value i sits at contour coordinate i + 0.5, which is x0 + (i + 0.5) × cell
@@ -641,7 +883,7 @@
       });
       terrOrder = terrs.filter((t) => t.path).sort((a, b) => (b.area || 0) - (a.area || 0));   // the largest first, so small ones sit on top
       needTrace = false; traceFine = false;
-      needPlace = true;   // a territory's name follows its region
+      if (!focus && !state.path) needPlace = true;   // a territory's name follows its region (not drawn while focused or on a path)
     }
 
     function render() {
@@ -756,21 +998,27 @@
     // qualified tie belongs in the guide, where it can be read in full.
     function caption(tie, room) {
       if (!tie || (tie.basis && tie.basis !== "seen")) return null;
-      ctx.save();
-      ctx.font = font(CAPTION_PX, 700);
-      const lines = [];
-      for (const word of tie.label.split(/\s+/)) {
-        const i = lines.length - 1;
-        if (i < 0 || ctx.measureText(lines[i] + " " + word).width > room) lines.push(word);
-        else lines[i] += " " + word;
+      const key = `${tie.label}\0${room}`;
+      let hit = captionCache.get(key);
+      if (hit === undefined) {
+        ctx.save();
+        ctx.font = font(CAPTION_PX, 700);
+        const lines = [];
+        for (const word of tie.label.split(/\s+/)) {
+          const i = lines.length - 1;
+          if (i < 0 || ctx.measureText(lines[i] + " " + word).width > room) lines.push(word);
+          else lines[i] += " " + word;
+        }
+        const w = Math.max(...lines.map((line) => ctx.measureText(line).width));
+        ctx.restore();
+        hit = lines.length <= 2 && w <= room ? { lines, w } : null;
+        captionCache.set(key, hit);
       }
-      const w = Math.max(...lines.map(line => ctx.measureText(line).width));
-      ctx.restore();
-      return lines.length <= 2 && w <= room ? { lines, w, color: TINT[tie.type] } : null;
+      return hit ? { lines: hit.lines, w: hit.w, color: TINT[tie.type] } : null;
     }
     // A ring label and its leader are one placement. Run from the rim to
     // the nearest edge of the text block, leaving a little air before the ink.
-    function ringLeader(n, sx, sy, c, w, h, placed, spheres) {
+    function ringLeader(n, sx, sy, c, w, h, placed, spheres, spokes) {
       const dx = Math.max(c.x0 - sx, Math.min(0, c.x0 + w - sx));
       const dy = Math.max(c.y0 - sy, Math.min(0, c.y0 + h - sy));
       const len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
@@ -779,13 +1027,10 @@
       if (len < rim + 9) return null;
       // A leader that leaves along the name's own spoke reads as a doubled
       // line. Compare with the direction each tie to the picked name leaves.
-      for (const l of focus && n !== focus ? (cast() ? pairsOf.get(n.id) : adj.get(n.id)) || [] : []) {
-        if (!l.vis || (l.source !== focus && l.target !== focus)) continue;
-        const G = geom(l), atS = l.source === n;
-        const ox = atS ? G[0] : G[4], oy = atS ? G[1] : G[5];
-        const px = G[2] ?? (atS ? G[4] : G[0]), py = G[3] ?? (atS ? G[5] : G[1]);
-        const d = Math.hypot(px - ox, py - oy) || 1;
-        if (((px - ox) * ux + (py - oy) * uy) / d > .9) return null;
+      if (spokes) {
+        for (let i = 0; i < spokes.length; i += 2) {
+          if (spokes[i] * ux + spokes[i + 1] * uy > .9) return null;
+        }
       }
       const x = sx + ux * rim, y = sy + uy * rim;
       const ex = sx + ux * (len - 3), ey = sy + uy * (len - 3);
@@ -807,14 +1052,21 @@
       needPlace = false;
       if (!named) return;
       const k = T.k, [cw, ch] = stageSize();
-      const shownN = nodes.filter((n) => n.h <= curH && drawn.has(n.id));
+      const shownN = [];
       const anchored = page && !!focus;
       const spheres = grid();
-      shownN.forEach((n) => {
-        const cx = T.applyX(n.x), cy = T.applyY(n.y);
-        const cr = n.r * S * k * ringScale(n) * (anchored && n.square ? Math.SQRT2 : 1) + 3;
-        spheres.add({ cx, cy, cr, n }, [cx - cr, cy - cr, cx + cr, cy + cr]);
-      });
+      const tk = T.k, tx = T.x, ty = T.y, sk = S * k;
+      const cullM = page ? 500 : Infinity;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (n.h > curH || !n.drawn) continue;
+        shownN.push(n);
+        const cx = n.x * tk + tx, cy = n.y * tk + ty;
+        const cr = n.r * sk * ringScale(n) * (anchored && n.square ? Math.SQRT2 : 1) + 3;
+        if (!page || (cx + cr >= -cullM && cx - cr <= cw + cullM && cy + cr >= -cullM && cy - cr <= ch + cullM)) {
+          spheres.add({ cx, cy, cr, n }, [cx - cr, cy - cr, cx + cr, cy + cr]);
+        }
+      }
       const gap = anchored ? 10 : page ? 8 : 4, vertical = anchored ? gap : page ? 7 : 1;
       const placed = boxes();
       avoidBoxes().forEach(b => placed.add(b));
@@ -844,7 +1096,7 @@
       for (const n of order) {
         n.priority = (castNow ? rankCast(n) : rankEvery(n, now)) +
           (page && now.has(n.id) ? 2e5 : 0) + (state.selected === n ? 4e6 : 0) +
-          (page && focus && n.alpha === 1 ? 2e6 : 0);
+          (page && focus && nAlpha(n) === 1 ? 2e6 : 0);
       }
       order.sort((a,b) => b.priority - a.priority);
       const B = page && !focus ? Math.max(lit ? 12 : 0, budget(cw, ch)) : Infinity;
@@ -868,6 +1120,26 @@
       const tl = treeLaid() ? tree.at : null;
       const tbox = tl ? (({ cx, cy, res }) => [T.applyX(cx - res.w / 2), T.applyY(cy - res.h / 2), T.applyX(cx + res.w / 2), T.applyY(cy + res.h / 2)])(tree.a) : null;
       let tboxIn = false;
+      const spokeDirs = new Map();
+      const spokesOf = (n) => {
+        if (!focus || n === focus) return null;
+        let dirs = spokeDirs.get(n);
+        if (dirs !== undefined) return dirs;
+        const list = (castNow ? pairsOf.get(n.id) : adj.get(n.id)) || [];
+        dirs = [];
+        for (let i = 0; i < list.length; i++) {
+          const l = list[i];
+          if (!l.vis || (l.source !== focus && l.target !== focus)) continue;
+          const G = geom(l), atS = l.source === n;
+          const ox = atS ? G[0] : G[4], oy = atS ? G[1] : G[5];
+          const px = G[2] ?? (atS ? G[4] : G[0]), py = G[3] ?? (atS ? G[5] : G[1]);
+          const d = Math.hypot(px - ox, py - oy) || 1;
+          dirs.push((px - ox) / d, (py - oy) / d);
+        }
+        if (!dirs.length) dirs = null;
+        spokeDirs.set(n, dirs);
+        return dirs;
+      };
       for (const n of order) {
         if (count >= ringBudget) break;
         const tm = !!tl && tl.has(n.id);
@@ -891,14 +1163,14 @@
         }
         // Never promote a quiet spoke or substitute an older tie for a
         // missing interaction under This chapter.
-        const full = focus && !guideCamera && n.alpha === 1 && captions < captionLimit
+        const full = focus && !guideCamera && nAlpha(n) === 1 && captions < captionLimit
           ? caption((interactions || subs).get(n.id), cw < 600 ? 113 : 150) : null;
         const featured = page && !tl && (focus ? n === focus : n.lit);
         const prominent = page && !focus && castNow && n.srank < 2 * B;
         const important = prominent || forced || now.has(n.id) || P.isPov(n.id, curH) || n.degree >= 4;
         // the spots around the sphere for a box w × hh, in preference order
         const spots = (st, only) => {
-          const w = Math.max((featured ? n.displayW : n.tw) || n.e.name.length * LABEL_PX * 0.55, st ? st.w : 0);
+          const w = Math.max((featured ? displayWOf(n) : twOf(n)) || n.e.name.length * LABEL_PX * 0.55, st ? st.w : 0);
           const hh = (featured ? 21 : LABEL_PX) * 1.15 + (st ? LEADING * st.lines.length : 0);
           const mid = sy - (featured ? 21 : LABEL_PX) * 0.575;   // the name's line sits level with the sphere
           const d = r * 0.72 + (anchored ? 9 : page ? 5 : 0);   // the diagonal spots tuck in at the sphere's shoulders
@@ -936,7 +1208,7 @@
             const alone = n === focus && !spheres.near([b[0] - own - 4, b[1] - own - 4, b[2] + own + 4, b[3] + own + 4], m =>
               m.n !== n && (near(m.cx, m.cy) < own + 4 || near(m.cx, m.cy) - (m.cr - 3) < own - ownR + 4 || mid(m.cx, m.cy) < ownMid + 4));
             if (anchored && !alone) {
-              c.leader = ringLeader(n, sx, sy, c, w, hh, placed, spheres);
+              c.leader = ringLeader(n, sx, sy, c, w, hh, placed, spheres, spokesOf(n));
               if (!c.leader) return Infinity;
             }
             // A caption must not sit beside another sphere, where it could
@@ -1010,10 +1282,15 @@
         placed.add([pick.x0 - 2 - air, pick.y0 - air, pick.x0 + w + 2 + air, pick.y0 + hh + air]);
         count += 1;
       }
-      if (!focus && !state.path) placeTerrNames(placed, spheres, cw); else terrs.forEach(t => t.lab = null);
-      nodes.forEach((n) => {
-        if (n.lab) { n.shownLab = n.lab; n.la.set(1); } else n.la.set(0);
-      });
+      if (!focus && !state.path) placeTerrNames(placed, spheres, cw); else for (let i = 0; i < terrs.length; i++) terrs[i].lab = null;
+      const nowT = P.reducedMotion ? 0 : performance.now();
+      let laChanged = false;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i], to = n.lab ? 1 : 0;
+        if (n.lab) n.shownLab = n.lab;
+        if (n.la.to !== to) { n.la.setAt(to, nowT); laChanged = true; }
+      }
+      if (laChanged) invalidate();
     }
     // A traced path's ties carry their labels at their midpoints; names keep clear of them.
     function placePathLabels(placed) {
@@ -1030,6 +1307,7 @@
       const order = terrs.filter((t) => t.path && t.op.to > .3).sort((a, b) => (a.area || 0) - (b.area || 0));
       terrs.forEach((t) => { t.lab = null; });
       for (const t of order) {
+        if (!t.caps) smallCaps(t);
         const sp = t.pts.map(([x, y]) => [T.applyX(x), T.applyY(y)]);
         const xs = sp.map((p) => p[0]), ys = sp.map((p) => p[1]);
         const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -1137,13 +1415,24 @@
     let mover = null;
     function moveTo(target, ms) {
       if (mover) mover.stop();
-      const from = nodes.map((n) => [n.x, n.y]);
-      const to = nodes.map((n) => target.get(n.id) || [n.bx, n.by]);
       if (P.reducedMotion || !ms) {
-        nodes.forEach((n, i) => { [n.x, n.y] = to[i]; });
+        if (allMoved) {
+          for (let i = 0; i < nodes.length; i++) { const n = nodes[i]; n.x = n.bx; n.y = n.by; }
+          allMoved = false; movedNodes.length = 0;
+        } else if (movedNodes.length) {
+          for (let i = 0; i < movedNodes.length; i++) { const n = movedNodes[i]; n.x = n.bx; n.y = n.by; }
+          movedNodes.length = 0;
+        }
+        target.forEach((p, id) => {
+          const n = byId[id];
+          if (n) { n.x = p[0]; n.y = p[1]; movedNodes.push(n); }
+        });
         render(); layoutLabels();
         return;
       }
+      allMoved = true;
+      const from = nodes.map((n) => [n.x, n.y]);
+      const to = nodes.map((n) => target.get(n.id) || [n.bx, n.by]);
       mover = d3.timer((el) => {
         const t = Math.min(1, el / ms), e = d3.easeCubicInOut(t);
         nodes.forEach((n, i) => { n.x = from[i][0] + (to[i][0] - from[i][0]) * e; n.y = from[i][1] + (to[i][1] - from[i][1]) * e; });
@@ -1186,7 +1475,7 @@
       let best = Infinity;
       adj.get(n.id).forEach((l) => {
         if (!shown(l) || !((l.source === n && l.target === m) || (l.source === m && l.target === n))) return;
-        best = Math.min(best, PRIORITY.indexOf(l.type) + (faint(l) ? PRIORITY.length : 0));
+        best = Math.min(best, PRIO_RANK[l.type] + (faint(l) ? PRIORITY.length : 0));
       });
       return best;
     }
@@ -1219,7 +1508,7 @@
       const near = ringOf(n).filter((m) => m !== n);
       if (cast()) {
         near.forEach(m => { m.tie = topTie(n, m); });
-        near.sort((a,b) => a.tie - b.tie || (b.score ?? 0) - (a.score ?? 0) || a.e.name.localeCompare(b.e.name));
+        near.sort((a,b) => a.tie - b.tie || (b.score ?? 0) - (a.score ?? 0) || cmpStr(a.e.name, b.e.name));
       } else {
         // Everything keeps the angular order of the resting map, clockwise from north.
         const bearing = m => (Math.atan2(m.bx - n.bx, n.by - m.by) + 2*Math.PI) % (2*Math.PI);
@@ -1241,15 +1530,16 @@
       if (ring2.size && stageSize()[0] < 560) {
         const cap = Math.floor(rim(rx + RIPPLE.gap2, ry + RIPPLE.gap2) / RIPPLE.room);
         if (ring2.size > cap) {
-          const ranked = [...ring2.keys()].map((id) => byId[id]).sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || plain(a).localeCompare(plain(b)) || (a.id < b.id ? -1 : 1));
+          const ranked = [...ring2.keys()].map((id) => byId[id]).sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || cmpStr(plain(a), plain(b)) || (a.id < b.id ? -1 : 1));
           ring2Rest = ranked.slice(cap).map((m) => m.id);
           const keep = new Set(ranked.slice(0, cap).map((m) => m.id));
           ring2 = new Map([...ring2].filter(([id]) => keep.has(id)));
         }
       }
       const target = new Map([[n.id, [n.bx, n.by]]]);
-      nodes.forEach((m) => { m.pref = null; m.half = false; m.rimScale = 1; });
+      clearRingDirty();
       n.pref = "t";
+      ringDirty.push(n);
       // Space neighbours by the length of rim they occupy. Equal angles
       // bunch large spheres at the narrow ends of an ellipse.
       const th = new Map(), arc = [0], da = Math.PI / 96;
@@ -1271,13 +1561,14 @@
         ringOrder.push({ id: m.id, angle: Math.atan2(rx * c, -ry * s) });
         target.set(m.id, [n.bx + c * rx, n.by + s * ry]);
         m.pref = outward(c, s);
+        ringDirty.push(m);
       });
       // one more step: at the circular mean of the people who connect them, nudged apart
       const two = [...ring2].map(([id, via]) => {
         let sx = 0, sy = 0;
         via.forEach((m) => { sx += Math.cos(th.get(m.id)); sy += Math.sin(th.get(m.id)); });
         return { m: byId[id], a: Math.atan2(sy, sx) };
-      }).sort((p, q) => p.a - q.a || p.m.e.name.localeCompare(q.m.e.name));
+      }).sort((p, q) => p.a - q.a || cmpStr(p.m.e.name, q.m.e.name));
       // Reserve distinct positions even when most second-degree ties point
       // in the same direction. Rotate the sequence to preserve the mean bearing.
       if (two.length > 1) {
@@ -1293,19 +1584,22 @@
         target.set(m.id, [n.bx + c * RX2, n.by + s * RY2]);
         m.pref = outward(c, s);
         m.half = true;
+        ringDirty.push(m);
       });
       soft = new Set(ring2.keys());
       // everyone else within 1.5 ring-radii drifts outward, keeping their bearing (past the
       // second ring when it's out)
       const reach = two.length ? Math.max(1.5, (Math.min(rx, ry) + RIPPLE.gap2 + 30) / Math.min(rx, ry)) : 1.5;
-      nodes.forEach((m) => {
-        if (target.has(m.id)) return;
-        const dx = m.bx - n.bx, dy = m.by - n.by;
+      const maxDx = rx * reach, maxDy = ry * reach, nbx = n.bx, nby = n.by;
+      for (let idx = 0; idx < nodes.length; idx++) {
+        const m = nodes[idx];
+        const dx = m.bx - nbx, dy = m.by - nby;
+        if (dx <= -maxDx || dx >= maxDx || dy <= -maxDy || dy >= maxDy || target.has(m.id)) continue;
         const e = Math.hypot(dx / rx, dy / ry);
-        if (e >= reach || e === 0) return;
+        if (e >= reach || e === 0) continue;
         const f = (reach + e * 0.35) / e;
-        target.set(m.id, [n.bx + dx * f, n.by + dy * f]);
-      });
+        target.set(m.id, [nbx + dx * f, nby + dy * f]);
+      }
       // at k = 1 while focused, so names sit at their designed size
       const cam = d3.zoomIdentity.translate(fb.x + fb.w / 2 - n.bx, fb.y + fb.h / 2 - n.by);
       return { target, cam };
@@ -1336,9 +1630,18 @@
       for (const p of pairsOf.get(n.id)) {
         const id = p.a === n.id ? p.b : p.a;
         const tie = (cast() && pairTie(p)) || p.ties.filter(shown)
-          .sort((a, b) => faint(a) - faint(b) || PRIORITY.indexOf(a.type) - PRIORITY.indexOf(b.type))[0];
+          .sort((a, b) => faint(a) - faint(b) || PRIO_RANK[a.type] - PRIO_RANK[b.type])[0];
         if (tie && inView(byId[id])) subs.set(id, tie);
       }
+    }
+    let ringDirty = [];
+    const halfDirty = new Set();
+    function clearRingDirty() {
+      for (let i = 0; i < ringDirty.length; i++) {
+        const m = ringDirty[i];
+        m.pref = null; m.half = false; m.rimScale = 1;
+      }
+      ringDirty.length = 0;
     }
     function enterFocus(n, ms = FOCUS_MS) {
       if (!focus) before = T;   // the view to come back to
@@ -1347,7 +1650,6 @@
       preview = null;
       tieSubs(n);
       ring2 = new Map(); soft = new Set(); ring2Rest = [];
-      nodes.forEach((m) => { m.half = false; m.rimScale = 1; });
       const { target, cam } = rippleLayout(n);
       ringFirst = true;
       traceAfter = cast();
@@ -1364,7 +1666,7 @@
       ringOrder = []; preview = null; guideCamera = null;
       subs.clear();
       ring2 = new Map(); soft = new Set(); ring2Rest = [];
-      nodes.forEach((m) => { m.pref = null; m.half = false; m.rimScale = 1; });
+      clearRingDirty();
       refresh();
       paintHalf();
       if (tree) placeTree(FOCUS_MS, { cam: false });   // back to the family tree, if one is out
@@ -1375,7 +1677,21 @@
     }
     // the second ring's spheres are drawn at half size
     function ringScale(n) { return n.half ? .5 : (n.rimScale || 1); }
-    function paintHalf() { nodes.forEach((n) => n.hs.set(ringScale(n))); }
+    function paintHalf() {
+      const nowT = P.reducedMotion ? 0 : performance.now();
+      let changed = false;
+      halfDirty.forEach((n) => {
+        const v = ringScale(n);
+        if (n.hs.to !== v) { n.hs.setAt(v, nowT); changed = true; }
+        if (v === 1) halfDirty.delete(n);
+      });
+      for (let i = 0; i < ringDirty.length; i++) {
+        const n = ringDirty[i], v = ringScale(n);
+        if (n.hs.to !== v) { n.hs.setAt(v, nowT); changed = true; }
+        if (v !== 1) halfDirty.add(n);
+      }
+      if (changed) invalidate();
+    }
 
     // ------------------------------------------------------------ family trees (Family trees, F.2)
     // A family Kin & crews lights, arranged as a small tree when the reader asks (setTree): its
@@ -1398,7 +1714,7 @@
         const s = sizeFor(k), kk = k;
         res = P.webLayout.tree(ids, rows, {
           first: (id) => byId[id].h, name: (id) => plain(byId[id]), drawn: (id) => drawn.has(id),
-          r: (id) => treeR(byId[id]) * s, w: (id) => (byId[id].tw || plain(byId[id]).length * LABEL_PX * 0.55) / kk,
+          r: (id) => treeR(byId[id]) * s, w: (id) => (twOf(byId[id]) || plain(byId[id]).length * LABEL_PX * 0.55) / kk,
           spacing: { row: TREE.row / kk, nameH: TREE.nameH / kk, bar: TREE.bar / kk },
         });
         if (!res.ok || res.ids.length < 3) return null;
@@ -1456,7 +1772,8 @@
       tree.sig = treeSig(tree);
       tree.at = new Set(tree.a ? tree.a.res.ids : []);
       if (focus) return;   // the ring sits above it
-      nodes.forEach((m) => { m.pref = tree.at.has(m.id) ? "b" : null; });
+      clearRingDirty();
+      tree.at.forEach((id) => { const m = byId[id]; if (m) { m.pref = "b"; ringDirty.push(m); } });
       moveTo(tree.a ? tree.a.target : new Map(), ms);
       if (tree.a && zoom && o.cam !== false && !(o.auto && userMoved)) { userMoved = false; setT(tree.a.cam, ms); }
       treeOp.jump(0);
@@ -1489,7 +1806,7 @@
       let last = `${box0.width}x${box0.height}`;
       new ResizeObserver(() => {
         const b = canvas.getBoundingClientRect(), key = `${Math.round(b.width)}x${Math.round(b.height)}`;
-        if (key === last || !b.width) return;
+        if (key === last || b.width < 50 || b.height < 50) return;   // a stage that has briefly collapsed is no size to fit to
         last = key;
         Object.assign(pad, margins());
         fitCanvas();
@@ -1515,28 +1832,62 @@
     // whoever joins n's ring: in The Cast only people and groups (the card lists the rest)
     const ringOf = (n) => [...neighbours(n)].map((id) => byId[id]).filter((m) => !cast() || ALWAYS.has(m.layer));
     // How everything is lit: a ring around n (picked, or hovered), else a lens or a path, else all.
+    const activeFlows = new Set();
     function focusOn(n) {
       const near = n ? new Set(ringOf(n).map((m) => m.id)) : null;
       const tl = treeLaid() ? tree.at : null;   // a family tree's members (F.2)
       pinned = near || (state.path ? new Set(state.path.ids) : tl && !n ? new Set(tl) : new Set());
       layoutLabels();
       const lit = n ? null : lightSet();
-      const ripples = n && n === focus && cast();
+      const isCast = cast();
+      const ripples = !!n && n === focus && isCast;
       const rest = ripples ? RIPPLE.rest : 0.14;
-      const two = (d) => ripples && ring2.has(d.id);
+      const hasRing2 = ripples && ring2.size > 0;
       // This chapter at a swept chapter: the ring stays put, but only the people n interacts
       // with there stay at full strength; the rest of the ring fades, one tap away
       // an opened pair that includes n works the same way, with only the other name kept
       const po = n && pairOther(n);
       const met = po ? new Set([po]) : meets(n) || sinceWith(n);
-      const quiet = (id) => !!met && id !== n.id && !met.has(id);
-      nodes.forEach((d) => {
-        d.alpha = near ? (near.has(d.id) ? (quiet(d.id) ? FADE.node : 1) : two(d) ? RIPPLE.node2 : rest) : lit && !lit.has(d.id) ? FADE.node : 1;
-        d.lg = near ? (near.has(d.id) ? (quiet(d.id) ? RIPPLE.name2 : 1) : two(d) ? RIPPLE.name2 : rest) : 1;
-      });
-      const own = n ? new Set(cast() ? pairsOf.get(n.id) : adj.get(n.id)) : null;   // n's own lines, in the view shown
-      const touches = (l) => !!own && own.has(l);
-      const other = (l) => (l.source.id === n.id ? l.target.id : l.source.id);
+      const belongs = !n && state.lens && state.lens.ring;
+      const nId = n ? n.id : null;
+      nodeGen += 1;
+      for (let i = 0; i < belongNodes.length; i++) belongNodes[i].belongs = false;
+      belongNodes.length = 0;
+      if (near) {
+        bgAlpha = rest;
+        bgLg = rest;
+        near.forEach((did) => {
+          const d = byId[did];
+          if (!d) return;
+          const q = !!met && did !== nId && !met.has(did);
+          d.hiGen = nodeGen;
+          d.alpha = q ? FADE.node : 1;
+          d.lg = q ? RIPPLE.name2 : 1;
+        });
+        if (hasRing2) {
+          ring2.forEach((_, did) => {
+            const d = byId[did];
+            if (!d || near.has(did)) return;
+            d.hiGen = nodeGen;
+            d.alpha = RIPPLE.node2;
+            d.lg = RIPPLE.name2;
+          });
+        }
+      } else if (!lit) {
+        bgAlpha = 1;
+        bgLg = 1;
+      } else {
+        bgAlpha = FADE.node;
+        bgLg = 1;
+        lit.forEach((did) => {
+          const d = byId[did];
+          if (!d) return;
+          d.hiGen = nodeGen;
+          d.alpha = 1;
+          d.lg = 1;
+          if (belongs && belongs.has(did)) { d.belongs = true; belongNodes.push(d); }
+        });
+      }
       // nobody picked: a line between two lit names is at full strength only if they interact
       const pairs = !n && state.lens && state.lens.pairs;
       // Who says: the ties on someone's word at full strength (The Cast draws their pair's line dashed)
@@ -1545,34 +1896,108 @@
       const since = !n && lit && state.lens && state.lens.since !== null;
       // a second-ring name's ties to the first-ring people who connect them
       const chords = n && n === focus ? chordsOf(n) : null;
-      const reach2 = (l) => ripples && ((ring2.has(l.source.id) && ring2.get(l.source.id).has(l.target)) || (ring2.has(l.target.id) && ring2.get(l.target.id).has(l.source)));
-      const onPath = (l) => !!state.path && state.path.keys.has(l.key);
-      link.forEach((l) => {
-        let o;
-        l.chord = !!chords && !touches(l) && chords.has(l.key) ? n : null;
-        // a family tree: its connectors stand for the family's own lines; a member's lines to anyone else are at FADE.none
-        if (tl && tl.has(l.source.id) && tl.has(l.target.id)) o = 0;
-        else if (tl && !n && (tl.has(l.source.id) || tl.has(l.target.id))) o = FADE.none;
-        else if (n) o = touches(l) ? (quiet(other(l)) ? FADE.out : 1) : l.chord ? RIPPLE.chord : reach2(l) ? RIPPLE.tie2 : 0.05;
-        else if (onPath(l)) o = 0;   // drawn by the path's own lines
-        else if (!lit) o = 1;
-        else { const ends = lit.has(l.source.id) + lit.has(l.target.id); o = ends === 2 ? ((word ? wordLine(l) : since ? sinceLine(l) : !pairs || pairs.has(l.key)) ? 1 : FADE.out) : ends === 1 ? FADE.out : FADE.none; }
-        l.wd = !!word && cast() && o === 1;
-        l.op.set(o);
-        l.hot = touches(l) && !quiet(other(l));
-        l.fl.set(l.hot ? 1 : 0);
-      });
-      const terrLit = (t) => lit.has(t.g.id) || terrMembers(t).filter((m) => drawn.has(m.id)).every((m) => lit.has(m.id));
-      terrs.forEach((t) => t.op.set(tl ? 0 : n ? (near.has(t.g.id) ? 1 : 0.15) : lit && !terrLit(t) ? FADE.terr : 1));   // no territories while a tree is out
-      // a people has no territory: a lens on it gives its lit members a thin gold ring
-      const belongs = !n && state.lens && state.lens.ring;
-      nodes.forEach((d) => { d.belongs = !!belongs && belongs.has(d.id) && lit.has(d.id); });
+      const hasChords = !!chords && chords.size > 0;
+      const pathKeys = state.path ? state.path.keys : null;
+      const nowT = P.reducedMotion ? 0 : performance.now();
+      const bg = isCast ? castBg : everyBg;
+      if (n && !tl && !hasChords && !hasRing2 && !met) {
+        const prevBg = bg.op.now();
+        bg.op.setAt(0.05, nowT);
+        const touchList = (isCast ? pairsOf.get(nId) : adj.get(nId)) || [];
+        const touched = new Set(touchList);
+        bg.custom.forEach((l) => {
+          if (touched.has(l)) return;
+          l.chord = null; l.wd = false; l.hot = false;
+          if (l.op.to !== 0.05) l.op.setAt(0.05, nowT);
+          if (!l.op.ms && !bg.op.ms && l.op.to === 0.05) { l.op = null; bg.custom.delete(l); }
+          if (l.fl && l.fl.to !== 0) l.fl.setAt(0, nowT);
+          if (l.fl && l.fl.ms) activeFlows.add(l);
+        });
+        activeFlows.forEach((l) => {
+          if (l.hot && !touched.has(l)) { l.hot = false; if (l.fl && l.fl.to !== 0) l.fl.setAt(0, nowT); }
+        });
+        for (let i = 0; i < touchList.length; i++) {
+          const l = touchList[i];
+          l.chord = null; l.wd = false; l.hot = true;
+          if (!l.op) { l.op = new Ramp(prevBg, 300); bg.custom.add(l); }
+          if (l.op.to !== 1) l.op.setAt(1, nowT);
+          if (!l.fl) l.fl = new Ramp(0, 300);
+          if (l.fl.to !== 1) l.fl.setAt(1, nowT);
+          activeFlows.add(l);
+        }
+      } else if (!n && !tl && !pathKeys && !lit) {
+        bg.op.setAt(1, nowT);
+        bg.custom.forEach((l) => {
+          l.chord = null; l.wd = false; l.hot = false;
+          if (l.op.to !== 1) l.op.setAt(1, nowT);
+          if (!l.op.ms && !bg.op.ms && l.op.to === 1) { l.op = null; bg.custom.delete(l); }
+          if (l.fl && l.fl.to !== 0) l.fl.setAt(0, nowT);
+          if (l.fl && l.fl.ms) activeFlows.add(l);
+        });
+        activeFlows.forEach((l) => {
+          if (l.hot) { l.hot = false; if (l.fl && l.fl.to !== 0) l.fl.setAt(0, nowT); }
+        });
+      } else {
+        const bgTarget = n ? 0.05 : lit ? FADE.none : 1;
+        const prevBg = bg.op.now();
+        bg.op.setAt(bgTarget, nowT);
+        for (let i = 0; i < link.length; i++) {
+          const l = link[i], ls = l.source, lt = l.target, lsid = ls.id, ltid = lt.id;
+          const tch = n ? (ls === n || lt === n) : false;
+          l.chord = hasChords && !tch && chords.has(l.key) ? n : null;
+          let o;
+          // a family tree: its connectors stand for the family's own lines; a member's lines to anyone else are at FADE.none
+          if (tl && tl.has(lsid) && tl.has(ltid)) o = 0;
+          else if (tl && !n && (tl.has(lsid) || tl.has(ltid))) o = FADE.none;
+          else if (n) {
+            if (tch) {
+              const oid = lsid === nId ? ltid : lsid;
+              o = (met && oid !== nId && !met.has(oid)) ? FADE.out : 1;
+            } else if (l.chord) o = RIPPLE.chord;
+            else if (hasRing2 && ((ring2.has(lsid) && ring2.get(lsid).has(lt)) || (ring2.has(ltid) && ring2.get(ltid).has(ls)))) o = RIPPLE.tie2;
+            else o = 0.05;
+          } else if (pathKeys && pathKeys.has(l.key)) o = 0;   // drawn by the path's own lines
+          else if (!lit) o = 1;
+          else {
+            const ends = (lit.has(lsid) ? 1 : 0) + (lit.has(ltid) ? 1 : 0);
+            o = ends === 2 ? ((word ? wordLine(l) : since ? sinceLine(l) : !pairs || pairs.has(l.key)) ? 1 : FADE.out) : ends === 1 ? FADE.out : FADE.none;
+          }
+          l.wd = !!word && isCast && o === 1;
+          if (l.op) {
+            if (l.op.to !== o) l.op.setAt(o, nowT);
+            if (!l.op.ms && !bg.op.ms && o === bgTarget) { l.op = null; bg.custom.delete(l); }
+          } else if (o !== bgTarget) {
+            l.op = new Ramp(prevBg, 300);
+            l.op.setAt(o, nowT);
+            bg.custom.add(l);
+          }
+          const isHot = tch && (!met || (lsid === nId ? (ltid === nId || met.has(ltid)) : (lsid === nId || met.has(lsid))));
+          l.hot = isHot;
+          const flTo = isHot ? 1 : 0;
+          if (l.fl) {
+            if (l.fl.to !== flTo) l.fl.setAt(flTo, nowT);
+            if (isHot || l.fl.ms) activeFlows.add(l);
+          } else if (flTo) {
+            l.fl = new Ramp(0, 300);
+            l.fl.setAt(1, nowT);
+            activeFlows.add(l);
+          }
+        }
+      }
+      const terrLit = (t) => lit.has(t.g.id) || terrMembers(t).filter((m) => m.drawn).every((m) => lit.has(m.id));
+      for (let i = 0; i < terrs.length; i++) {
+        const t = terrs[i];
+        const to = tl ? 0 : n ? (near.has(t.g.id) ? 1 : 0.15) : lit && !terrLit(t) ? FADE.terr : 1;
+        if (t.op.to !== to) t.op.setAt(to, nowT);
+      }
       // Wade's diamonds: with someone picked, those that include them stay and the rest fade with
       // the map; otherwise each is as strong as the faintest of its names
-      marks.forEach((m) => {
-        const least = Math.min(...m.ns.map((d) => d.alpha));
-        m.a = n ? (m.names.includes(n.id) ? 1 : Math.min(FADE.node, least)) : least;
-      });
+      for (let i = 0; i < marks.length; i++) {
+        const m = marks[i];
+        let least = Infinity;
+        for (let j = 0; j < m.ns.length; j++) { const a = nAlpha(m.ns[j]); if (a < least) least = a; }
+        m.a = n ? (m.names.includes(nId) ? 1 : Math.min(FADE.node, least)) : least;
+      }
       invalidate();
     }
     function showTip(evt, html) {
@@ -1615,8 +2040,9 @@
       const lx = T.invertX(x), ly = T.invertY(y);
       const reach = o.tap ? Math.max(7 * S, (o.touch ? TOUCH_REACH : 7) / T.k) : 7 * S;   // hover: half the old 14 px hit line
       let best = null, bestD = reach;
+      const bg = cast() ? castBg : everyBg;
       (o.tap ? pathTies.concat(link) : link).forEach((l) => {
-        if (!l.vis || l.op.to < (o.tap ? (l.chord ? RIPPLE.chord : 1) : 0.5)) return;   // a chord answers a tap too
+        if (!l.vis || (l.op ? l.op.to : bg.op.to) < (o.tap ? (l.chord ? RIPPLE.chord : 1) : 0.5)) return;   // a chord answers a tap too
         const [sx, sy, cx, cy, tx, ty] = geom(l);
         if (lx < Math.min(sx, tx, cx ?? sx) - reach || lx > Math.max(sx, tx, cx ?? sx) + reach || ly < Math.min(sy, ty, cy ?? sy) - reach || ly > Math.max(sy, ty, cy ?? sy) + reach) return;
         let d;
@@ -1781,7 +2207,7 @@
       const mk = opts.onMind ? markAt(x, y, touch) : null;
       if (page && !mk) {
         for (const n of nodes) {
-          if (!n.lab || n.lg < .25 || !drawn.has(n.id) || n.h > state.h) continue;
+          if (!n.lab || nLg(n) < .25 || !drawn.has(n.id) || n.h > state.h) continue;
           const [dx,dy,w,h] = n.lab.box;
           const ax = x - T.applyX(n.x) - dx, ay = y - T.applyY(n.y) - dy;
           if (ax >= 0 && ax <= w && ay >= 0 && ay <= h) return { n };
@@ -1887,18 +2313,22 @@
       list.className = "visually-hidden web-names";
       list.setAttribute("role", "group");
       list.setAttribute("aria-label", "Names on the map, A to Z");
-      nodes.slice().sort((a, b) => plain(a).localeCompare(plain(b))).forEach((n) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.textContent = n.e.name;
-        b.dataset.id = n.id;
-        b.addEventListener("click", () => api.select(n.id));
-        b.addEventListener("focus", () => { kb = n; invalidate(); });
-        b.addEventListener("blur", () => { if (kb === n) { kb = null; invalidate(); } });
-        buttons.set(n.id, b);
-        list.append(b);
-      });
-      canvas.after(list);
+      const sortedNodes = nodes.slice().sort((a, b) => cmpStr(plain(a), plain(b)));
+      const parts = new Array(sortedNodes.length);
+      for (let i = 0; i < sortedNodes.length; i++) {
+        const n = sortedNodes[i];
+        parts[i] = `<button type="button" data-id="${n.id}" aria-pressed="false">${P.esc(n.e.name)}</button>`;
+      }
+      list.innerHTML = parts.join("");
+      const ch = list.children;
+      for (let i = 0; i < sortedNodes.length; i++) {
+        const b = ch[i];
+        b.pressed = false;
+        buttons.set(sortedNodes[i].id, b);
+      }
+      list.addEventListener("click", (ev) => { const b = ev.target.closest("button[data-id]"); if (b) api.select(b.dataset.id); });
+      list.addEventListener("focusin", (ev) => { const b = ev.target.closest("button[data-id]"); if (b && byId[b.dataset.id]) { kb = byId[b.dataset.id]; invalidate(); } });
+      list.addEventListener("focusout", (ev) => { const b = ev.target.closest("button[data-id]"); if (b && kb === byId[b.dataset.id]) { kb = null; invalidate(); } });
       if (!canvas.getAttribute("role")) canvas.setAttribute("role", "img");
     }
 
@@ -1925,7 +2355,7 @@
     function rankAll() {
       const list = nodes.filter((n) => n.h <= state.h && inView(n));
       list.forEach((n) => { n.score = state.rankBy === "ties" ? tieScore(n) : P.mentionsAt(n.e, state.h); });
-      list.sort((a, b) => b.score - a.score || a.h - b.h || a.e.name.localeCompare(b.e.name));
+      list.sort((a, b) => b.score - a.score || a.h - b.h || cmpStr(a.e.name, b.e.name));
       nodes.forEach((n) => { n.srank = undefined; });
       list.forEach((n, i) => { n.srank = i; });
       if (state.tier === "all") { tierSet = null; return; }
@@ -1939,26 +2369,61 @@
     // ------------------------------------------------------------ what's drawn
     // On the map: met by the chapter shown, in the view, in the tier on Show. Whoever is picked
     // and everyone tied to them are always drawn, whatever the tier.
+    let lastCast = null, lastBtnH = null, lastBtnSel = null, buttonsInit = false;
     function refresh() {
       calls.refresh += 1;
       const sel = state.selected;
-      const ring = new Set(sel ? ringOf(sel).map((m) => m.id) : state.path ? state.path.ids : []);
-      drawn = new Set(nodes.filter((n) => atRest(n) || (ring.has(n.id) && n.h <= state.h)).map((n) => n.id));
-      const both = (l) => drawn.has(l.source.id) && drawn.has(l.target.id);
+      const ring = sel ? new Set(ringOf(sel).map((m) => m.id)) : state.path ? state.path.ids : null;
+      let drawnChanged = !buttonsInit;
+      drawn = new Set();
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        const isD = atRest(n) || (!!ring && ring.has(n.id) && n.h <= state.h);
+        if (n.drawn !== isD) { n.drawn = isD; drawnChanged = true; }
+        if (isD) drawn.add(n.id);
+      }
+      const isCast = cast();
       terrOf.clear();
-      if (page && cast()) {
-        terrs.forEach((t) => { if (t.g.h <= state.h && drawn.has(t.g.id) && terrMembers(t).length >= 2) terrOf.add(t.g.id); });
+      if (page && isCast) {
+        for (let i = 0; i < terrs.length; i++) {
+          const t = terrs[i];
+          if (t.g.h <= state.h && t.g.drawn && terrMembers(t).length >= 2) terrOf.add(t.g.id);
+        }
       }
       if (page) {
-        restyleCast();
-        castPairs.forEach((p) => { p.vis = cast() && !!p.tie && both(p); });
-        links.forEach((l) => { l.vis = !cast() && shown(l) && both(l); });
-      } else links.forEach((l) => { l.vis = shown(l); });
-      buttons.forEach((b, id) => {   // touched only where they change, so the page isn't restyled for nothing
-        const hide = !drawn.has(id) || byId[id].h > state.h, on = state.selected === byId[id];
-        if (b.hidden !== hide) b.hidden = hide;
-        if (b.pressed !== on) { b.pressed = on; b.setAttribute("aria-pressed", String(on)); }
-      });
+        if (isCast) {
+          restyleCast();
+          for (let i = 0; i < castPairs.length; i++) { const p = castPairs[i]; p.vis = !!p.tie && p.source.drawn && p.target.drawn; }
+          if (lastCast !== true) for (let i = 0; i < links.length; i++) links[i].vis = false;
+        } else {
+          for (let i = 0; i < links.length; i++) { const l = links[i]; l.vis = shown(l) && l.source.drawn && l.target.drawn; }
+          if (lastCast !== false) for (let i = 0; i < castPairs.length; i++) castPairs[i].vis = false;
+        }
+        lastCast = isCast;
+      } else {
+        for (let i = 0; i < links.length; i++) links[i].vis = shown(links[i]);
+      }
+      if (buttons.size) {
+        if (!buttonsInit || drawnChanged || lastBtnH !== state.h) {
+          buttonsInit = true;
+          lastBtnH = state.h;
+          buttons.forEach((b, id) => {   // touched only where they change, so the page isn't restyled for nothing
+            const n = byId[id], hide = !n.drawn || n.h > state.h, on = sel === n;
+            if (b.hidden !== hide) b.hidden = hide;
+            if (b.pressed !== on) { b.pressed = on; b.setAttribute("aria-pressed", String(on)); }
+          });
+        } else if (lastBtnSel !== sel) {
+          if (lastBtnSel) {
+            const ob = buttons.get(lastBtnSel.id);
+            if (ob && ob.pressed) { ob.pressed = false; ob.setAttribute("aria-pressed", "false"); }
+          }
+          if (sel) {
+            const nb = buttons.get(sel.id);
+            if (nb && !nb.pressed) { nb.pressed = true; nb.setAttribute("aria-pressed", "true"); }
+          }
+        }
+        lastBtnSel = sel;
+      }
       remark();
       render();
     }
@@ -1985,7 +2450,7 @@
     // first; implied family ties only when nothing stated joins the two. Breadth-first, visiting
     // neighbours in alphabetical order, so path 1 is always the same one.
     const plainName = (id) => plain(byId[id]);
-    const byName = (a, b) => plainName(a).localeCompare(plainName(b)) || (a < b ? -1 : 1);
+    const byName = (a, b) => cmpStr(plainName(a), plainName(b)) || (a < b ? -1 : 1);
     function tracePaths(a, b, max = 20) {
       const run = (withImplied) => {
         const adjT = new Map();
@@ -2022,7 +2487,7 @@
         };
         walk(a, [a]);
         // each step's tie: stated before implied, then the merge priority
-        const tieOf = (x, y) => adjT.get(x).get(y).slice().sort((p, q) => (faint(p) - faint(q)) || PRIORITY.indexOf(p.type) - PRIORITY.indexOf(q.type))[0];
+        const tieOf = (x, y) => adjT.get(x).get(y).slice().sort((p, q) => (faint(p) - faint(q)) || PRIO_RANK[p.type] - PRIO_RANK[q.type])[0];
         return { count: cnt.get(b), implied: withImplied, paths: paths.map((ids) => ({ ids, ties: ids.slice(1).map((y, i) => tieOf(ids[i], y)) })) };
       };
       if (!byId[a] || !byId[b] || a === b) return null;
@@ -2050,7 +2515,7 @@
       const key = [a, b].sort().join("|");
       const on = links.filter((l) => l.key === key && shown(l));
       if (!cast()) return on;
-      const top = on.slice().sort((x, y) => (faint(x) - faint(y)) || PRIORITY.indexOf(x.type) - PRIORITY.indexOf(y.type))[0];
+      const top = on.slice().sort((x, y) => (faint(x) - faint(y)) || PRIO_RANK[x.type] - PRIO_RANK[y.type])[0];
       return top ? [top] : [];
     }
     // off the stage: outside the room the page leaves the map (beside or above the card)
@@ -2158,14 +2623,24 @@
       const batches = new Map();
       const [cw, ch] = stageSize(), mg = 40 / T.k;
       const vx0 = T.invertX(0) - mg, vx1 = T.invertX(cw) + mg, vy0 = T.invertY(0) - mg, vy1 = T.invertY(ch) + mg;
-      for (const l of list) {
+      const isCast = cast();
+      const bg = list === castPairs ? castBg : list === links ? everyBg : null;
+      const bgNow = bg ? bg.op.now() : 1;
+      for (let i = 0; i < list.length; i++) {
+        const l = list[i];
         if (!l.vis) continue;
+        if (!l.chord) {
+          const s = l.source, t = l.target;
+          const pad = ((l.maxOff || 55) + (s.r > t.r ? s.r : t.r) + 8) * S + 4;
+          const sx = s.x, tx = t.x, sy = s.y, ty = t.y;
+          if ((sx > tx ? sx : tx) + pad < vx0 || (sx < tx ? sx : tx) - pad > vx1 || (sy > ty ? sy : ty) + pad < vy0 || (sy < ty ? sy : ty) - pad > vy1) continue;
+        }
         const G = geom(l), xa = G[2] === null ? G[0] : G[2], ya = G[3] === null ? G[1] : G[3];
         if (Math.max(G[0], G[4], xa) < vx0 || Math.min(G[0], G[4], xa) > vx1 || Math.max(G[1], G[5], ya) < vy0 || Math.min(G[1], G[5], ya) > vy1) continue;
         const dim = preview && l.source.id !== preview && l.target.id !== preview;
-        const a = Math.round(l.op.now() * drawIn(l) * (dim ? 10 : 50)) / 50;
+        const a = Math.round((l.op ? l.op.now() : bgNow) * drawIn(l) * (dim ? 10 : 50)) / 50;
         if (a <= 0) continue;
-        const bow = l.chord && cast() ? 1 : 0;   // a Cast chord: no end marker
+        const bow = l.chord && isCast ? 1 : 0;   // a Cast chord: no end marker
         const key = `${l.type}|${basisOf(l)}|${a}|${l.hot ? 1 : 0}|${bow}`;
         let b = batches.get(key);
         if (!b) batches.set(key, b = { l, a, items: [], geoms: [] });
@@ -2200,6 +2675,7 @@
     }
     // the light that runs along the picked name's ties (and a traced path's)
     function drawFlows(c) {
+      if (!activeFlows.size && !pathTies.length) return;
       const off = P.reducedMotion ? 0 : -40 * ((clock / 1400) % 1);
       inLayout(c);
       c.save();
@@ -2207,18 +2683,22 @@
       c.lineCap = "round";
       c.setLineDash([1, 22]);
       c.lineDashOffset = off;
-      for (const l of link.concat(pathTies)) {
-        if (!l.vis) continue;
-        if (preview && l.source.id !== preview && l.target.id !== preview) continue;
-        const a = l.fl.now() * l.op.now();
-        if (a <= 0.01) continue;
+      const bg = cast() ? castBg : everyBg, bgNow = bg.op.now();
+      const drawOne = (l, fromActive) => {
+        if (fromActive && (!l.fl || (l.fl.to === 0 && !l.fl.ms))) { activeFlows.delete(l); return; }
+        if (!l.vis) return;
+        if (preview && l.source.id !== preview && l.target.id !== preview) return;
+        const a = (l.fl ? l.fl.now() : 0) * (l.op ? l.op.now() : bgNow);
+        if (a <= 0.01) return;
         if (!P.reducedMotion) pulsing = true;
         c.globalAlpha = a * (page ? .3 : .55);
         c.lineWidth = flowWidth(l) * S;
         c.beginPath();
         trace2(c, l, geom(l));
         c.stroke();
-      }
+      };
+      activeFlows.forEach((l) => drawOne(l, true));
+      for (let i = 0; i < pathTies.length; i++) drawOne(pathTies[i], false);
       c.restore();
     }
     function drawA(c) {
@@ -2269,11 +2749,14 @@
     function drawGlows(c) {
       pulsing = false;
       onScreenPx(c);
-      const u = S * T.k, sec = clock / 1000;
+      const u = S * T.k, sec = clock / 1000, tk = T.k, tx = T.x, ty = T.y;
       const [cw, ch] = stageSize();
-      for (const n of nodes) {
-        if (!drawn.has(n.id) || n.h > state.h || n.alpha <= 0) continue;
-        const sx = T.applyX(n.x), sy = T.applyY(n.y), far = n.r * 2.6 * BOOST_MAX * u;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        const alpha = nAlpha(n);
+        if (!n.drawn || n.h > state.h || alpha <= 0) continue;
+        if (!n.lit && n !== state.selected && !n.belongs) continue;
+        const sx = n.x * tk + tx, sy = n.y * tk + ty, far = n.r * 2.6 * BOOST_MAX * u;
         if (sx < -far || sx > cw + far || sy < -far || sy > ch + far) continue;
         if (n.lit && !n.half) {
           let o = 1, sc = 1;
@@ -2284,13 +2767,13 @@
             o = 0.35 + 0.4 * e; sc = 0.85 + 0.27 * e;
           }
           const R = n.r * (page ? 3.9 : 2.6) * u * sc * ringScale(n);
-          c.globalAlpha = n.alpha * o;
+          c.globalAlpha = alpha * o;
           c.drawImage(HALO, sx - R, sy - R, R * 2, R * 2);
         }
         const sel = n === state.selected;
         if (sel || n.belongs) {
           c.save();
-          c.globalAlpha = n.alpha * (sel ? 1 : 0.9);
+          c.globalAlpha = alpha * (sel ? 1 : 0.9);
           c.strokeStyle = sel ? "#fff" : INK.terr;
           c.lineWidth = (sel ? 1.2 : 1) * u;
           c.setLineDash(sel ? [3 * u, 4 * u] : []);
@@ -2308,10 +2791,14 @@
     function drawB(c) {
       onScreenPx(c);
       const u = S * T.k, uq = Math.max(0.1, Math.round(u * 10) / 10), [cw, ch] = stageSize();
-      for (const n of nodes) {
-        if (!drawn.has(n.id) || n.h > state.h || n.alpha <= 0) continue;
+      const tk = T.k, tx = T.x, ty = T.y, canQuiet = page && !focus && !state.path && !state.lens && !treeLaid();
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        const alpha = nAlpha(n);
+        if (!n.drawn || n.h > state.h || alpha <= 0) continue;
+        const sx = n.x * tk + tx, sy = n.y * tk + ty;
         const far = (n.r + 16) * u * 1.5;
-        if (T.applyX(n.x) < -far || T.applyX(n.x) > cw + far || T.applyY(n.y) < -far || T.applyY(n.y) > ch + far) continue;
+        if (sx < -far || sx > cw + far || sy < -far || sy > ch + far) continue;
         let sc = n.hs.now(), flash = 0;
         if (n.inf !== undefined) {   // infusing: grows past its size in a flash of light, then settles
           const t = (clock - n.inf) / 1300;
@@ -2323,11 +2810,10 @@
             else { const e = EASE_SPRING((t - 0.4) / 0.6); sc *= 1.45 - 0.45 * e; flash = 1 - e; }
           }
         }
-        const quiet = page && !n.lit && !n.lab && !focus && !state.path && !state.lens && !treeLaid() && n !== kb;
+        const quiet = canQuiet && !n.lit && !n.lab && n !== kb;
         const rs = n.r * u * sc * (quiet ? .74 : 1);
         if (rs <= 0.05) continue;
-        const sx = T.applyX(n.x), sy = T.applyY(n.y);
-        c.globalAlpha = n.alpha * (quiet ? .67 : 1);
+        c.globalAlpha = alpha * (quiet ? .67 : 1);
         if (preview === n.id) {
           c.save();
           c.globalAlpha = 1;
@@ -2340,9 +2826,9 @@
         }
         if (flash > 0) {
           const R = rs + 16 * u;
-          c.globalAlpha = n.alpha * flash;
+          c.globalAlpha = alpha * flash;
           c.drawImage(FLASH, sx - R, sy - R, R * 2, R * 2);
-          c.globalAlpha = n.alpha;
+          c.globalAlpha = alpha;
         }
         const sel = n === state.selected || n === kb || n.id === preview;
         const rb = Math.max(1, Math.round(rs));
@@ -2355,16 +2841,18 @@
       if (named && namesReady) drawNames(c);
     }
     function drawNames(c) {
-      const [cw, ch] = stageSize();
+      const [cw, ch] = stageSize(), tk = T.k, tx = T.x, ty = T.y;
       c.lineJoin = "round";
       c.strokeStyle = INK.halo;
-      for (const n of nodes) {
-        if (!drawn.has(n.id) || n.h > state.h) continue;
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (!n.drawn || n.h > state.h) continue;
         // Never fade a previous ring's lettering across a new set of spheres.
         const lab = n.lab || (focus || n.shownLab?.leader ? null : n.shownLab);
-        const a = guideCamera ? 1 : n.la.now() * n.lg;
-        if (!lab || a <= 0.004) continue;
-        const x = T.applyX(n.x) + lab.dx, y = T.applyY(n.y) + lab.dy;
+        if (!lab) continue;
+        const a = guideCamera ? 1 : n.la.now() * nLg(n);
+        if (a <= 0.004) continue;
+        const x = n.x * tk + tx + lab.dx, y = n.y * tk + ty + lab.dy;
         if (x < -300 || x > cw + 300 || y < -30 || y > ch + 30) continue;
         c.globalAlpha = a;
         if (lab.leader) {
@@ -2412,6 +2900,7 @@
 
     const api = {
       nodes, links,
+      adjOf: (id) => adj.get(id),
       setHorizon(h, o = {}) {
         const prev = state.h;
         state.h = h;
@@ -2463,7 +2952,7 @@
           const was = !!tree.a;
           tree = null;
           treeOp.set(0, 150);
-          nodes.forEach((m) => { if (!focus) m.pref = null; });
+          if (!focus) clearRingDirty();
           if (!focus) {
             moveTo(new Map(), TREE.ms);
             // (a traced path frames itself)
@@ -2638,17 +3127,19 @@
       atRest: (id) => !!byId[id] && atRest(byId[id]),
       // for the checks in playbooks/unfolding.md: who is drawn where, and each territory's region
       // (a Path2D in layout units, filled even-odd) with the names marked as its members
-      debug: () => ({
+      debug: () => {
+        const bg = cast() ? castBg : everyBg;
+        return {
         T, S, calls: { ...calls }, ahead: !!ahead && Object.keys(layouts).every((k) => ahead[k] && nodes.every((n) => ahead[k][n.id])),
         nodes: nodes.filter((n) => drawn.has(n.id) && n.h <= state.h).map((n) => ({ id: n.id, x: n.x, y: n.y, bx: n.bx, by: n.by, r: n.r, label: !!n.lab,
-          alpha: n.alpha, name: n.lg, sub: (meets(focus) || subs).get(n.id)?.label ?? null,
+          alpha: nAlpha(n), name: nLg(n), sub: (meets(focus) || subs).get(n.id)?.label ?? null,
           caption: n.lab?.st?.lines.join(" ") ?? null, score: n.score,
           // on screen: the sphere's centre and radius, and the name's box [x, y, w, h] when it has one
           sx: T.applyX(n.x), sy: T.applyY(n.y), sr: n.r * S * T.k * ringScale(n),
           leader: n.lab?.leader ? leaderPoints(n, n.lab) : null, square: n.square,
           box: n.lab && n.lab.box ? [T.applyX(n.x) + n.lab.box[0], T.applyY(n.y) + n.lab.box[1], n.lab.box[2], n.lab.box[3]] : null })),
         // each line of the view shown, with the opacity it's heading for
-        lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null, basis: basisOf(l), said_by: l.said_by || null })),
+        lines: link.filter((l) => l.on <= state.h).map((l) => ({ key: l.key, op: l.op ? l.op.to : bg.op.to, chord: !!l.chord, vis: !!l.vis, g: l.chord ? geom(l) : null, basis: basisOf(l), said_by: l.said_by || null })),
         pair: state.pair ? { ...state.pair } : null,
         // the family tree (F.2): its members' spots, its centre and size (map px), zoom and connectors
         tree: tree && tree.a ? { ids: [...tree.at], laid: !focus, k: tree.a.k, cx: tree.a.cx, cy: tree.a.cy, w: tree.a.res.w, h: tree.a.res.h, gen: Object.fromEntries(tree.a.res.gen),
@@ -2668,18 +3159,20 @@
           return t ? { terr: t.g.id } : null;
         },
         terrs: terrs.filter((t) => t.path && t.op.to > 0).map((t) => ({ id: t.g.id, path: t.path, members: [t.g.id, ...t.rows.filter((l) => l.on <= state.h).map((l) => l.source.id)] })),
-      }),
+        };
+      },
     };
     canvas.web = api;   // so the checks in playbooks/unfolding.md can reach it from the page
     fitCanvas();
     if (page) nodes.forEach((n) => { n.r = cast() ? castR(n, lim) : n.rE; });
     apply();
+    if (list) canvas.after(list);
     if (nodes.length) setT(startTransform());
     if (document.fonts) {
       Promise.all([document.fonts.load(font(LABEL_PX)), document.fonts.load(font(SUB_PX, 700)), ...(page ? [document.fonts.load(displayFont)] : [])]).catch(() => {}).then(() => {
         namesReady = true;
         measure();
-        terrs.forEach((t) => { t.caps = null; smallCaps(t); });
+        terrs.forEach((t) => { t.caps = null; });
         if (tree && !focus) placeTree(GROW_MS, { auto: true });   // a family tree's units are as wide as their names, measured now
         layoutLabels();
       });

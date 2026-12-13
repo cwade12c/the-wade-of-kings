@@ -496,6 +496,7 @@ P.askFirst(function atlas() {
     $("next").disabled = h >= lim;
     $("play").disabled = lim === 0;
     playbackLabel();
+    P.carry(u.h);
     document.querySelectorAll('a[href^="unfolding.html"]').forEach((a) => (a.href = "unfolding.html?at=" + u.id));
     if (layers.single) params.set("scope", "chapter");
     else params.delete("scope");

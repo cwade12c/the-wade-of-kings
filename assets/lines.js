@@ -98,7 +98,7 @@
     let byH = new Map(M.stations.map((s) => [s.h, s]));
     const tip = opts.tip;
     const narrow = opts.narrow || (() => matchMedia("(max-width: 760px)").matches);
-    let cur = lim, hi = null, stops = null, reserve = { right: 0 }, G = null, glowT = null;
+    let cur = opts.h ?? lim, hi = null, stops = null, reserve = { right: 0 }, G = null, glowT = null;
 
     host.classList.add("ln");
     host.innerHTML = `<div class="ln-names"><div class="ln-names-in"></div></div>
@@ -113,9 +113,13 @@
     const head = host.querySelector(".ln-head"), body = host.querySelector(".ln-body");
     const svg = host.querySelector(".ln-svg"), band = host.querySelector(".ln-band"), sts = host.querySelector(".ln-sts");
     // the names stay put while the strip scrolls sideways, and follow it up and down
-    let arrowT = 0;
+    let arrowT = 0, lastScrollTop = -1;
     scroller.addEventListener("scroll", () => {
-      namesIn.style.transform = arrowsIn.style.transform = `translateY(${-scroller.scrollTop}px)`;
+      const st = scroller.scrollTop;
+      if (st !== lastScrollTop) {
+        lastScrollTop = st;
+        namesIn.style.transform = arrowsIn.style.transform = `translateY(${-st}px)`;
+      }
       hideTip();
       if (!arrowT) arrowT = requestAnimationFrame(() => { arrowT = 0; arrows(); });
     }, { passive: true });
@@ -155,7 +159,35 @@
     }
 
     // ------------------------------------------------------------ drawing
-    let stEls = new Map(), colEls = [], nameEls = [], clipLit = null, clipDim = null;
+    let stEls = new Map(), stItems = [], colEls = [], nameEls = [], nameItems = [], labelItems = [], arrowEls = [], arrowItems = [];
+    let colByH = new Map(), headBand = null, clipLit = null, clipDim = null;
+    let prevC = null, prevCur = null, prevStops = undefined, prevRovingH = null, prevHi = null;
+    namesIn.addEventListener("click", (ev) => {
+      const b = ev.target.closest(".ln-name");
+      if (b) { ev.stopPropagation(); if (opts.onLane) opts.onLane(M.lanes[Number(b.dataset.lane)].id); }
+    });
+    arrowsIn.addEventListener("click", (ev) => {
+      const b = ev.target.closest(".ln-arrow");
+      if (!b) return;
+      ev.stopPropagation();
+      const l = M.lanes[Number(b.dataset.lane)], { left, vw } = view();
+      const s = b.dataset.side === "l" ? l.stations.filter((t) => sx(t) + 11 <= left).pop() : l.stations.find((t) => sx(t) - 11 >= left + vw);
+      if (s) scrollTo(s.h, { smooth: true, center: true });
+    });
+    sts.addEventListener("click", (ev) => {
+      const b = ev.target.closest(".ln-st");
+      if (b) { ev.stopPropagation(); hideTip(); if (opts.onPick) opts.onPick(Number(b.dataset.h)); }
+    });
+    sts.addEventListener("pointerover", (ev) => {
+      if (ev.pointerType !== "mouse") return;
+      const b = ev.target.closest(".ln-st");
+      if (b && (!ev.relatedTarget || !b.contains(ev.relatedTarget))) showTip(b, Number(b.dataset.h));
+    });
+    sts.addEventListener("pointerout", (ev) => {
+      const b = ev.target.closest(".ln-st");
+      if (b && (!ev.relatedTarget || !b.contains(ev.relatedTarget))) hideTip();
+    });
+    sts.addEventListener("focusout", (ev) => { if (ev.target.closest(".ln-st")) hideTip(); });
     function draw() {
       G = geometry();
       const { colW, headH, bodyH, pitch, wide } = G;
@@ -169,9 +201,11 @@
       body.style.height = `${bodyH}px`;
       namesBox.style.top = `${headH}px`;
 
+      colByH = new Map();
+      for (let i = 0; i < M.units.length; i++) colByH.set(M.units[i].h, i);
       // the header: part bands (and a book band once there are two books), the bookmark, numerals and titles
       // the bands are P.partsAt's parts, so the dock's sheet and the header can't disagree
-      const col = (u) => M.units.findIndex((x) => x.h === u.h);
+      const col = (u) => colByH.get(u.h) ?? -1;
       const groups = P.partsAt(lim).map((p) => ({ u: p.first, from: col(p.first), to: col(p.last) }));
       const books = P.data.books.length > 1;
       const bandName = (g) => (g.u.part ? g.u.part.replace(/:\s*/, " · ") : `Before Part One`);
@@ -186,6 +220,7 @@
       h += `<div class="ln-band head" aria-hidden="true"></div>`;
       head.innerHTML = h;
       colEls = [...head.querySelectorAll(".ln-col")];
+      headBand = head.querySelector(".ln-band.head");
 
       // the lanes, drawn twice: lit up to the chapter shown, dim after it
       svg.setAttribute("width", G.innerW + reserve.right);
@@ -235,30 +270,45 @@
       stEls = new Map([...sts.querySelectorAll(".ln-st")].map((b) => [Number(b.dataset.h), b]));
       // under the Interludes lane, whose eyes each station uses
       const IL = M.lanes.find((l) => l.il);
-      let notes = IL ? IL.stations.map((s) => `<span class="ln-label ln-who" data-h="${s.h}" style="left:${G.x(s.c) - (colW - 6) / 2}px;top:${G.laneY(IL.i) + 11}px;width:${colW - 6}px">${P.esc(names(s.ids))}</span>`).join("") : "";
-      sts.insertAdjacentHTML("beforeend", notes);
+      const notes = IL ? IL.stations.map((s) => `<span class="ln-label ln-who" data-h="${s.h}" style="left:${G.x(s.c) - (colW - 6) / 2}px;top:${G.laneY(IL.i) + 11}px;width:${colW - 6}px">${P.esc(names(s.ids))}</span>`).join("") : "";
+      if (notes) sts.insertAdjacentHTML("beforeend", notes);
       // a flashback's time beside it, on a wide stage, if it fits clear of every station and label
-      if (wide) M.stations.filter((s) => s.flash && s.u.when).forEach((s) => {
-        const el = document.createElement("span");
-        el.className = "ln-label ln-when";
-        el.dataset.h = s.h;
-        el.textContent = s.u.when;
-        el.style.visibility = "hidden";
-        sts.append(el);
-        const w = el.offsetWidth, hh = el.offsetHeight, x = G.x(s.c), y = pt(s, M.lanes[s.lanes[0]])[1] + (s.lanes.length > 1 ? G.laneY(s.lanes[s.lanes.length - 1]) - G.laneY(s.lanes[0]) : 0);
-        const tries = [[x + 15, y - hh / 2], [x - w / 2, y + 13], [x - w - 15, y - hh / 2]];
-        const boxes = [...sts.querySelectorAll(".ln-st, .ln-label:not(.ln-when)")].map((b) => [b.offsetLeft, b.offsetTop, b.offsetLeft + b.offsetWidth, b.offsetTop + b.offsetHeight]);
-        const free = tries.find(([l, t]) => l >= 2 && t >= 0 && t + hh <= bodyH && !boxes.some((b) => l - 4 < b[2] && b[0] < l + w + 4 && t - 3 < b[3] && b[1] < t + hh + 3));
-        if (!free) { el.remove(); return; }
-        el.style.left = `${free[0]}px`;
-        el.style.top = `${free[1]}px`;
-        el.style.visibility = "";
-      });
+      if (wide) {
+        const flashes = M.stations.filter((s) => s.flash && s.u.when);
+        if (flashes.length) {
+          const boxes = [...sts.querySelectorAll(".ln-st, .ln-label:not(.ln-when)")].map((b) => [b.offsetLeft, b.offsetTop, b.offsetLeft + b.offsetWidth, b.offsetTop + b.offsetHeight]);
+          const candEls = flashes.map((s) => {
+            const el = document.createElement("span");
+            el.className = "ln-label ln-when";
+            el.dataset.h = s.h;
+            el.textContent = s.u.when;
+            el.style.visibility = "hidden";
+            sts.append(el);
+            return { s, el };
+          });
+          const sizes = candEls.map(({ el }) => [el.offsetWidth, el.offsetHeight]);
+          for (let i = 0; i < candEls.length; i++) {
+            const { s, el } = candEls[i], [w, hh] = sizes[i];
+            const x = G.x(s.c), y = pt(s, M.lanes[s.lanes[0]])[1] + (s.lanes.length > 1 ? G.laneY(s.lanes[s.lanes.length - 1]) - G.laneY(s.lanes[0]) : 0);
+            const tries = [[x + 15, y - hh / 2], [x - w / 2, y + 13], [x - w - 15, y - hh / 2]];
+            const free = tries.find(([l, t]) => l >= 2 && t >= 0 && t + hh <= bodyH && !boxes.some((b) => l - 4 < b[2] && b[0] < l + w + 4 && t - 3 < b[3] && b[1] < t + hh + 3));
+            if (!free) { el.remove(); continue; }
+            el.style.left = `${free[0]}px`;
+            el.style.top = `${free[1]}px`;
+            el.style.visibility = "";
+          }
+        }
+      }
+      stItems = M.stations.map((s) => ({ h: s.h, b: stEls.get(s.h) })).filter((x) => x.b);
+      labelItems = [...sts.querySelectorAll(".ln-label")].map((el) => ({ el, h: Number(el.dataset.h) }));
 
       // lane names: a column that stays put, each name in its lane's colour
       namesIn.innerHTML = M.lanes.map((l) => `<button type="button" class="ln-label ln-name${l.il ? " il" : ""}${l.place ? " place" : ""}${l.dot ? " dot" : ""}" data-lane="${l.i}" style="top:${G.laneY(l.i)}px;--c:${l.color};--p:${pitch}px" aria-pressed="false">${P.esc(l.name)}</button>`).join("");
       nameEls = [...namesIn.querySelectorAll(".ln-name")];
-      nameEls.forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); if (opts.onLane) opts.onLane(M.lanes[Number(b.dataset.lane)].id); }));
+      nameItems = nameEls.map((b) => {
+        const l = M.lanes[Number(b.dataset.lane)];
+        return { b, firstH: l.stations.length ? l.stations[0].h : Infinity };
+      });
       // lanes that point off the screen (Parts on the dock, D.4): an arrow at each edge of the strip,
       // in the lane's colour, shown by arrows() when the lane has a station off that side and none in view
       arrowsBox.style.top = `${headH}px`;
@@ -267,15 +317,14 @@
       arrowsIn.innerHTML = M.lanes.filter((l) => l.stations.length).map((l) => [["l", "earlier", "M14.5 6l-6 6 6 6"], ["r", "later", "M9.5 6l6 6-6 6"]].map(([side, word, d]) =>
         `<button type="button" class="ln-arrow ${side}" data-lane="${l.i}" data-lane-id="${P.esc(l.id)}" data-side="${side}" style="top:${G.laneY(l.i)}px;height:${tall}px;--c:${l.color}" aria-label="${P.esc(`${l.name}: ${word} chapters`)}" hidden><i>${chev(d)}</i></button>`).join("")).join("");
       arrowEls = [...arrowsIn.querySelectorAll(".ln-arrow")];
-      arrowEls.forEach((b) => b.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        const l = M.lanes[Number(b.dataset.lane)], { left, vw } = view();
-        const s = b.dataset.side === "l" ? l.stations.filter((t) => sx(t) + 11 <= left).pop() : l.stations.find((t) => sx(t) - 11 >= left + vw);
-        if (s) scrollTo(s.h, { smooth: true, center: true });
-      }));
-      wire();
+      arrowItems = [];
+      for (let i = 0; i < arrowEls.length; i += 2) {
+        const bl = arrowEls[i], br = arrowEls[i + 1];
+        arrowItems.push({ bl, br, ss: M.lanes[Number(bl.dataset.lane)].stations });
+      }
+      prevC = null; prevCur = null; prevStops = undefined; prevRovingH = null; prevHi = null;
       paint({});
-      highlight(hi);
+      if (hi !== null) highlight(hi);
       arrows();
     }
     // the strip in view, sideways (left of the station card on a desktop), and a station's x in it
@@ -283,35 +332,96 @@
     const sx = (s) => G.x(s.c) + LEFT;
     // each lane's arrows: a side's shows when the lane has a station off that side and none in view;
     // built from the lane's own stations, all at or before the reader's limit, and never counted
-    let arrowEls = [];
     function arrows() {
       if (!G) return;
-      const { left, vw } = view();
-      arrowEls.forEach((b) => {
-        const ss = M.lanes[Number(b.dataset.lane)].stations;
-        const seen = ss.some((s) => sx(s) + 11 > left && sx(s) - 11 < left + vw);
-        const show = !seen && (b.dataset.side === "l" ? sx(ss[0]) + 11 <= left : sx(ss[ss.length - 1]) - 11 >= left + vw);
-        if (b.hidden === show) b.hidden = !show;
-      });
+      const { left, vw } = view(), right = left + vw;
+      for (let i = 0; i < arrowItems.length; i++) {
+        const { bl, br, ss } = arrowItems[i], n = ss.length;
+        // binary search for first station with sx(s) + 11 > left
+        let lo = 0, hi2 = n;
+        while (lo < hi2) {
+          const mid = (lo + hi2) >> 1;
+          if (sx(ss[mid]) + 11 > left) hi2 = mid; else lo = mid + 1;
+        }
+        const seen = lo < n && sx(ss[lo]) - 11 < right;
+        const hideL = !(!seen && sx(ss[0]) + 11 <= left);
+        const hideR = !(!seen && sx(ss[n - 1]) - 11 >= right);
+        if (bl.hidden !== hideL) bl.hidden = hideL;
+        if (br.hidden !== hideR) br.hidden = hideR;
+      }
     }
 
     // ------------------------------------------------------------ the chapter shown
     function paint(o) {
-      const c = M.units.findIndex((u) => u.h === cur);   // -1 before the Prelude
+      const c = colByH.get(cur) ?? -1;   // -1 before the Prelude
       const split = c < 0 ? 0 : G.x(c) + G.colW / 2;
       if (clipLit) { clipLit.setAttribute("width", split); clipDim.setAttribute("x", split); clipDim.setAttribute("width", Math.max(0, G.innerW + reserve.right - split)); }
-      [band, head.querySelector(".ln-band.head")].forEach((b) => { b.hidden = c < 0; if (c >= 0) b.style.left = `${c * G.colW}px`; });
-      colEls.forEach((el, i) => { el.classList.toggle("dim", i > c); el.classList.toggle("on", i === c); });
+      const bandLeft = c >= 0 ? `${c * G.colW}px` : "";
+      if (band.hidden !== (c < 0)) band.hidden = c < 0;
+      if (c >= 0 && band.style.left !== bandLeft) band.style.left = bandLeft;
+      if (headBand) {
+        if (headBand.hidden !== (c < 0)) headBand.hidden = c < 0;
+        if (c >= 0 && headBand.style.left !== bandLeft) headBand.style.left = bandLeft;
+      }
       const focusHere = document.activeElement && document.activeElement.classList.contains("ln-st") && host.contains(document.activeElement);
-      const roving = byH.get(cur) || (c < 0 ? M.stations[0] : M.stations.filter((s) => s.h < cur).pop()) || M.stations[0];
-      stEls.forEach((b, h) => {
-        b.classList.toggle("dim", h > cur);
-        b.classList.toggle("on", h === cur);
-        b.classList.toggle("nostop", !!stops && !stops.has(h));
-        b.tabIndex = roving && roving.h === h ? 0 : -1;
-      });
-      sts.querySelectorAll(".ln-label").forEach((el) => el.classList.toggle("dim", Number(el.dataset.h) > cur));
-      nameEls.forEach((b) => { const l = M.lanes[Number(b.dataset.lane)]; b.classList.toggle("dim", !l.stations.length || l.stations[0].h > cur); });
+      let roving = byH.get(cur);
+      if (!roving) {
+        if (c < 0) roving = M.stations[0];
+        else {
+          for (let i = M.stations.length - 1; i >= 0; i--) if (M.stations[i].h < cur) { roving = M.stations[i]; break; }
+          if (!roving) roving = M.stations[0];
+        }
+      }
+      const rovingH = roving ? roving.h : null;
+      const incremental = prevC !== null && stops === prevStops;
+      if (incremental) {
+        const cLo = Math.max(0, Math.min(prevC, c)), cHi = Math.min(colEls.length - 1, Math.max(prevC, c));
+        for (let i = cLo; i <= cHi; i++) {
+          colEls[i].classList.toggle("dim", i > c);
+          colEls[i].classList.toggle("on", i === c);
+        }
+        const hLo = Math.min(prevCur, cur), hHi = Math.max(prevCur, cur);
+        for (let i = 0; i < stItems.length; i++) {
+          const { h, b } = stItems[i];
+          if (h < hLo) continue;
+          if (h > hHi) break;
+          b.classList.toggle("dim", h > cur);
+          b.classList.toggle("on", h === cur);
+        }
+        if (prevRovingH !== rovingH) {
+          if (prevRovingH !== null && stEls.get(prevRovingH)) stEls.get(prevRovingH).tabIndex = -1;
+          if (rovingH !== null && stEls.get(rovingH)) stEls.get(rovingH).tabIndex = 0;
+        }
+        for (let i = 0; i < labelItems.length; i++) {
+          const { el, h } = labelItems[i];
+          if (h >= hLo && h <= hHi) el.classList.toggle("dim", h > cur);
+        }
+        for (let i = 0; i < nameItems.length; i++) {
+          const { b, firstH } = nameItems[i];
+          if (firstH > hLo && firstH <= hHi) b.classList.toggle("dim", firstH > cur);
+        }
+      } else if (prevC === null && cur >= lim && !stops) {
+        if (c >= 0 && colEls[c]) colEls[c].classList.add("on");
+        const curSt = stEls.get(cur);
+        if (curSt) curSt.classList.add("on");
+        if (rovingH !== null && stEls.get(rovingH)) stEls.get(rovingH).tabIndex = 0;
+        for (let i = 0; i < nameItems.length; i++) if (nameItems[i].firstH > cur) nameItems[i].b.classList.add("dim");
+      } else {
+        for (let i = 0; i < colEls.length; i++) {
+          colEls[i].classList.toggle("dim", i > c);
+          colEls[i].classList.toggle("on", i === c);
+        }
+        for (let i = 0; i < stItems.length; i++) {
+          const { h, b } = stItems[i];
+          b.classList.toggle("dim", h > cur);
+          b.classList.toggle("on", h === cur);
+          b.classList.toggle("nostop", !!stops && !stops.has(h));
+          b.tabIndex = rovingH === h ? 0 : -1;
+        }
+        for (let i = 0; i < labelItems.length; i++) labelItems[i].el.classList.toggle("dim", labelItems[i].h > cur);
+        for (let i = 0; i < nameItems.length; i++) nameItems[i].b.classList.toggle("dim", nameItems[i].firstH > cur);
+      }
+      prevC = c; prevCur = cur; prevStops = stops; prevRovingH = rovingH;
       if (focusHere && roving && stEls.get(roving.h)) stEls.get(roving.h).focus({ preventScroll: true });
       const st = stEls.get(cur);
       if (o.glow && st && !P.reducedMotion) {
@@ -323,6 +433,8 @@
     // one lane at full strength and the others at 0.35, or all alike
     function highlight(id) {
       hi = id;
+      if (id === prevHi) return;
+      prevHi = id;
       const i = id === null ? -1 : M.lanes.findIndex((l) => l.id === id);
       host.classList.toggle("lane-on", i >= 0);
       svg.querySelectorAll(".ln-lane").forEach((g) => g.classList.toggle("off", i >= 0 && Number(g.dataset.lane) !== i));
@@ -331,15 +443,7 @@
       sts.querySelectorAll(".ln-label").forEach((el) => el.classList.toggle("off", i >= 0 && !(M.lanes[i] && M.lanes[i].il && el.classList.contains("ln-who"))));
     }
 
-    // ------------------------------------------------------------ stations: choosing, the tip
-    function wire() {
-      stEls.forEach((b, h) => {
-        b.addEventListener("click", (ev) => { ev.stopPropagation(); hideTip(); if (opts.onPick) opts.onPick(h); });
-        b.addEventListener("pointerenter", (ev) => { if (ev.pointerType === "mouse") showTip(b, h); });
-        b.addEventListener("pointerleave", hideTip);
-        b.addEventListener("blur", hideTip);
-      });
-    }
+    // ------------------------------------------------------------ stations: the tip
     function showTip(b, h) {
       if (!tip) return;
       const u = P.units[h], s = byH.get(h);
@@ -356,7 +460,7 @@
     // Bring a chapter's column into view: at once, or smoothly; { center: true } centres it, and
     // otherwise it moves only when the column is out of view (left of the card on a desktop).
     function scrollTo(h, o = {}) {
-      const c = M.units.findIndex((u) => u.h === h);
+      const c = colByH.get(h) ?? -1;
       if (c < 0 || !G) return;
       const vw = scroller.clientWidth - reserve.right, x = G.x(c) + LEFT, left = scroller.scrollLeft;
       if (!o.center && x - G.colW / 2 >= left && x + G.colW / 2 <= left + vw) return;

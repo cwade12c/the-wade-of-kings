@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <title>The Unfolding · The Wade of Kings</title>
-<link rel="stylesheet" href="assets/palanaeum.css?v=faces-codex">
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-1">
 <link rel="stylesheet" href="assets/unfolding.css?v=2">
 <link rel="preload" href="assets/unfolding-sky.webp" as="image">
 </head>
@@ -171,12 +171,12 @@
 </main>
 <script src="data/palanaeum.js"></script>
 <script src="data/layout.js"></script>
-<script src="assets/palanaeum.js?v=faces-codex"></script>
+<script src="assets/palanaeum.js?v=edition-1"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
 <script src="assets/web-tree.js"></script>
-<script src="assets/web.js?v=sky2"></script>
-<script src="assets/lines.js?v=parts"></script>
+<script src="assets/web.js?v=edition-1"></script>
+<script src="assets/lines.js?v=edition-1"></script>
 <script>
 // Your chapter (playbooks/unfolding/your-chapter.md): a browser that hasn't said how far it's read
 // is asked first, and the page draws once it's answered. A friend's map was drawn ahead too, one
@@ -236,8 +236,10 @@ function drawUnfolding() {
       `<i style="left:${(r() * 100).toFixed(1)}%;top:${(10 + r() * 90).toFixed(1)}%;--s:${(1 + r() * 2.2).toFixed(1)}px;--t:${(9 + r() * 12).toFixed(1)}s;--d:${(-r() * 20).toFixed(1)}s;--o:${(0.25 + r() * 0.5).toFixed(2)};--dx:${((r() - 0.5) * 60).toFixed(0)}px"></i>`).join("");
   }
 
-  const shortScreen = () => matchMedia("(min-width: 761px) and (max-height: 570px)").matches;
-  const narrow = () => matchMedia("(max-width: 760px)").matches;
+  const mqShort = matchMedia("(min-width: 761px) and (max-height: 570px)");
+  const mqNarrow = matchMedia("(max-width: 760px)");
+  const shortScreen = () => mqShort.matches;
+  const narrow = () => mqNarrow.matches;
   const stage = $("stage");
   // a friend's banner takes room too: the map and dock still fit the screen
   // (Keep mine can take a row away from it)
@@ -312,11 +314,18 @@ function drawUnfolding() {
     return { x: 30, y: 96, w: sw - right - 30, h: sh - 164 - pill };
   }
   let web = null;
-  function makeWeb() {
+  const avoidAlways = [$("readout"), $("counts"), ...stage.querySelectorAll(".uf-tools"), $("view"), stage.querySelector(".lens-toggle"), $("map-help")].filter(Boolean);
+  const avoidOpt = [$("guide-btn"), $("step"), $("tree"), card, $("guide"), $("since-pill"), $("lcard")].filter(Boolean);
+  function makeWeb(skipReadout = false) {
 
     web = P.web($("web"), {
       view: VIEW0, spacing: query.get("spacing"), labels: "all", interactive: true, zoom: true, focusMode: true, implied: true, tip: $("tip"),
-      avoid: () => [...stage.querySelectorAll(".uf-tools, .uf-readout, .uf-counts, .lens-toggle, #view, #map-help, .uf-step:not([hidden]), .uf-pill:not([hidden]), .uf-card:not([hidden])")].map((el) => el.getBoundingClientRect()),
+      avoid: () => {
+        const out = [];
+        for (let i = 0; i < avoidAlways.length; i++) out.push(avoidAlways[i].getBoundingClientRect());
+        for (let i = 0; i < avoidOpt.length; i++) if (!avoidOpt[i].hidden) out.push(avoidOpt[i].getBoundingClientRect());
+        return out;
+      },
       // Keep phone labels below the tabs and above the card.
       avoidRing: () => {
         if (!narrow()) return [];
@@ -347,7 +356,7 @@ function drawUnfolding() {
       onMind: (m) => openMark(m),
     });
     setSpacingSw(web.spacing());
-    mapTo(current, false);
+    mapTo(current, false, skipReadout);
     if (pendingPick) { openHash(pendingPick); pendingPick = null; }
     // Follow from the address, or begun on POV Lines before the map was made: the name is picked
     const fid = follow ? follow.id : FOLLOW0;
@@ -374,6 +383,7 @@ function drawUnfolding() {
     if (follow) q.set("follow", follow.id); else if (web || !FOLLOW0) q.delete("follow");
     if (!P.facesVisit()) q.delete("portraits");
     const s = q.toString().replace(/%3A/gi, ":");
+    P.carry(current);
     // Carry the page we are looking at across the two maps, including on mobile.
     for (const link of document.querySelectorAll('a[href^="atlas.html"]')) {
       link.href = "atlas.html?at=" + P.units[current].id;
@@ -423,6 +433,27 @@ function drawUnfolding() {
     const one = (id, f) => `<span title="${P.esc(P.entName(id))}: ${faceLine(f)}">${P.portrait(P.entityById[id], { size: 48, h: current })}</span>`;
     return `<figure class="c-face c-pface"><span class="c-psig">${one(x, fx)}${one(y, fy)}</span><figcaption>from the pages</figcaption></figure>`;
   }
+  // Delegated click handler on #card avoids attaching hundreds of per-row listeners on every pick.
+  card.addEventListener("click", (ev) => {
+    const t = ev.target;
+    const says = t.closest("button[data-says]");
+    if (says) {
+      ev.stopPropagation();
+      if (!(lens && lens.kind === "word" && lens.id === says.dataset.says)) setLens({ kind: "word", id: says.dataset.says });
+      return;
+    }
+    const idBtn = t.closest("li button[data-id], .c-chip[data-id]");
+    if (idBtn) { ev.stopPropagation(); web.select(idBtn.dataset.id); return; }
+    const pairB = t.closest("button[data-pair]");
+    if (pairB) {
+      ev.stopPropagation();
+      const [a, c] = pairB.dataset.pair.split("+");
+      openPair(a, c);
+      return;
+    }
+    const hereB = t.closest(".c-here [data-h]");
+    if (hereB) { ev.stopPropagation(); stop(); goTo(Number(hereB.dataset.h), true); }
+  });
   function renderCard(n) {
     if (!n) { cardState = "peek"; tieView.id = null; renderIdle(); return; }
     const e = n.e;
@@ -431,20 +462,25 @@ function drawUnfolding() {
     const first = P.unitById[e.first_seen.split("@")[0]];
     // people and groups first; then everything else, "also tied to"
     const otherOf = (r) => (r.from === e.id ? r.to : r.from);
-    const castSide = (r) => ["cast", "groups"].includes(P.layerOf(P.entityById[otherOf(r)]));
+    const castSide = (r) => { const ly = P.layerOf(P.entityById[otherOf(r)]); return ly === "cast" || ly === "groups"; };
     // on a group's card, the member marks sit under Members, one line per wording (R.2)
     const isMark = (r) => r.member && r.to === e.id;
     const marks = ties.filter(isMark), listed = ties.filter((r) => !isMark(r));
     const near = listed.filter(castSide), also = listed.filter((r) => !castSide(r));
     if (tieView.id !== e.id) tieView = { id: e.id, kind: "all", all: false, mAll: false };
-    const kinds = Object.keys(P.TYPES).map((k) => [k, listed.filter((r) => r.type === k).length]).filter(([, c]) => c);
+    const kindCounts = {};
+    for (let i = 0; i < listed.length; i++) { const k = listed[i].type; kindCounts[k] = (kindCounts[k] || 0) + 1; }
+    const kinds = Object.keys(P.TYPES).map((k) => [k, kindCounts[k] || 0]).filter(([, c]) => c);
     if (tieView.kind !== "all" && !kinds.some(([k]) => k === tieView.kind)) tieView.kind = "all";
     const chipRow = kinds.length > 1 && listed.length > TIE_CLAMP;
-    const tieRows = (list) => list.map((r) => {
+    const preClamp = tieView.kind === "all" && !tieView.all;
+    const tieRows = (list, startIdx = -1) => list.map((r, i) => {
       const other = otherOf(r);
       const said = r.basis === "said" && r.said_by;
-      return `<li class="c-row" data-k="${r.type}"${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>${pairBtn(e.id, other, `: ${P.esc(r.label)}${said ? "" : howOf(r)}`)}${said ? howOf(r) : ""}</span></li>`;
+      const hide = startIdx >= 0 && preClamp && (startIdx + i) >= TIE_CLAMP ? " hidden" : "";
+      return `<li class="c-row" data-k="${r.type}"${r.basis === "follows" ? ` title="${P.basisNote(r, { long: true })}"` : ""}${hide}><span class="tie-swatch ${r.basis}" style="--c:${P.TYPES[r.type].hex}"></span><span><button type="button" data-id="${other}">${P.esc(P.entName(other))}</button>${pairBtn(e.id, other, `: ${P.esc(r.label)}${said ? "" : howOf(r)}`)}${said ? howOf(r) : ""}</span></li>`;
     }).join("");
+    const farHidden = preClamp && near.length >= TIE_CLAMP;
     // a chip for each group or people the page shows them belonging to
     const groups = [...new Set(ties.filter((r) => r.member && r.from === e.id).map((r) => r.to))];
     // Family trees (F.3): anyone in a family that can be a tree at the chapter shown gets a chip after them
@@ -493,23 +529,23 @@ function drawUnfolding() {
     // is two tabs, Ties (all of the above) and Story, under the head and summary
     if (storyView.id !== e.id) card.scrollTop = 0;
     if (storyView.id !== e.id) storyView = { id: e.id, tab: "ties", open: new Set(), all: new Set(), lines: false };
-    const story = P.storyOf(e.id, current);
-    const hasStory = story.length >= 2;
+    const story = storyView.tab === "story" ? P.storyOf(e.id, current) : null;
+    const hasStory = story ? story.length >= 2 : P.hasStoryAt(e.id, current);
     const traceButton = `<button type="button" class="cta ghost" id="trace" aria-label="Trace a path to another name">${PATH_ICON}Trace a path</button>`;
     const summary = P.summaryOf(e, current);
     const sum = summary ? `<p class="c-sum">${summary}</p>` : "";
     card.style.setProperty("--pc", P.entColor(e, current));
     card.hidden = false;
-    card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="false"></button>
+    card.innerHTML = `<button type="button" class="c-grab" aria-label="Show details" aria-expanded="${cardState === "open"}"></button>
       <div class="c-top${back ? " has-back" : ""}">${back ? `<button type="button" class="c-back" aria-label="Back to ${P.esc(P.entName(back))}">${BACK_ICON}<span aria-hidden="true">Back to ${P.esc(P.entName(back))}</span></button>` : ""}${faceHead(e)}
         <div class="c-id"><p>${P.esc(P.FOLDERS[e.folder] || "")}${P.isPov(e.id, current) ? " · viewpoint" : ""}</p><h2>${P.esc(e.name)}</h2>
           ${groups.length || fam ? `<p class="c-chips">${groups.map((g) => `<button type="button" class="c-chip" data-id="${g}">${P.esc(P.entName(g).replace(/^The /, ""))}</button>`).join("")}${fam ? treeChip(fam) : ""}</p>` : ""}
           <p class="c-line"><span><b>${drawn}</b> tie${drawn === 1 ? "" : "s"}</span>${more ? ` · <span><b>${more}</b> implied</span>` : ""} · <span><b>${onstage}</b> chapter${onstage === 1 ? "" : "s"}</span> · <span>first met ${P.esc(first ? first.short : "")}</span></p></div>
-        <div class="c-btns">${steps ? `<button type="button" class="icon-btn c-step" aria-label="One more step" title="One more step" aria-pressed="${web.step()}">${RING_ICON}</button>` : ""}<button type="button" class="icon-btn c-more-btn" aria-label="Show details" aria-expanded="false">${CHEVRON}</button>
+        <div class="c-btns">${steps ? `<button type="button" class="icon-btn c-step" aria-label="One more step" title="One more step" aria-pressed="${web.step()}">${RING_ICON}</button>` : ""}<button type="button" class="icon-btn c-more-btn" aria-label="${cardState === "open" ? "Hide details" : "Show details"}" aria-expanded="${cardState === "open"}">${CHEVRON}</button>
           <button type="button" class="icon-btn c-x" aria-label="Let go of ${P.esc(e.name)}">${P.icon("close")}</button></div></div>
       <div class="c-more">
         ${hasStory ? `${sum}<div class="c-tabbar"><div class="c-tabs" role="tablist" aria-label="${P.esc(e.name)}: ties, or their story so far">${["ties", "story"].map((t) =>
-          `<button type="button" role="tab" id="c-tab-${t}" data-ct="${t}" aria-controls="c-pane-${t}" aria-selected="${storyView.tab === t}"${storyView.tab === t ? "" : ' tabindex="-1"'}>${t === "ties" ? "Ties" : "Story"}</button>`).join("")}</div>${traceButton}${followBtn(e.id)}</div>
+          `<button type="button" role="tab" id="c-tab-${t}" data-ct="${t}" aria-controls="c-pane-${t}" aria-selected="${storyView.tab === t}"${storyView.tab === t ? "" : ' tabindex="-1"'}>${t === "ties" ? "Ties" : "Story"}</button>`).join("")}</div>${traceButton}${followBtn(e.id, current === LIM ? story : null)}</div>
         <div class="c-pane" id="c-pane-ties" role="tabpanel" aria-labelledby="c-tab-ties"${storyView.tab === "ties" ? "" : " hidden"}>` : ""}
         ${mind.length ? `<p class="c-also">On Wade’s mind</p>${mindRows(mind)}` : ""}
         ${word && word.length ? `<p class="c-also">On their word</p><ul class="c-meets c-word">${wordRows}</ul>${!wordView.all && word.length > WORD_CLAMP ? `<button type="button" class="c-pmore c-wall">All ${word.length}</button>` : ""}` : ""}
@@ -521,16 +557,17 @@ function drawUnfolding() {
         ${hasStory ? "" : sum}
         ${marks.length ? memberLines(e.id, marks) : ""}
         ${meets && listed.length ? `<p class="c-also">All ties</p>` : ""}
-        ${listed.length ? `<div class="c-ties">${chipRow ? `<p class="c-kinds" role="group" aria-label="Ties by kind">${[["all", listed.length], ...kinds].map(([k, c]) => `<button type="button" class="c-kind" data-k="${k}" aria-pressed="false"${k === "all" ? "" : ` style="--c:${P.TYPES[k].hex}"`}>${k === "all" ? "All" : P.TYPES[k].label} <b>${c}</b></button>`).join("")}</p>` : ""}
+        ${listed.length ? `<div class="c-ties">${chipRow ? `<p class="c-kinds" role="group" aria-label="Ties by kind">${[["all", listed.length], ...kinds].map(([k, c]) => `<button type="button" class="c-kind" data-k="${k}" aria-pressed="${k === tieView.kind}"${k === "all" ? "" : ` style="--c:${P.TYPES[k].hex}"`}>${k === "all" ? "All" : P.TYPES[k].label} <b>${c}</b></button>`).join("")}</p>` : ""}
           ${listed.length > TIE_CLAMP ? `<input class="tie-search" aria-label="Filter ties by name or description" type="search" autocomplete="off" placeholder="Search these ties"><p class="tie-result" role="status"></p>` : ""}
-          ${near.length ? `<ul class="c-near">${tieRows(near)}</ul>` : ""}
-          ${also.length ? `<p class="c-also">Also tied to</p><ul class="c-far">${tieRows(also)}</ul>` : ""}
-          <button type="button" class="c-pmore c-all" hidden></button></div>` : ""}
-        ${hasStory ? `</div><div class="c-pane c-story" id="c-pane-story" role="tabpanel" aria-labelledby="c-tab-story"${storyView.tab === "story" ? "" : " hidden"}>${storyView.tab === "story" ? storyHTML(e, current === LIM ? story : P.storyOf(e.id, LIM), tieRows) : ""}</div>` : ""}
+          ${near.length ? `<ul class="c-near">${tieRows(near, 0)}</ul>` : ""}
+          ${also.length ? `<p class="c-also"${farHidden ? " hidden" : ""}>Also tied to</p><ul class="c-far"${farHidden ? " hidden" : ""}>${tieRows(also, near.length)}</ul>` : ""}
+          <button type="button" class="c-pmore c-all"${tieView.all || listed.length <= TIE_CLAMP ? " hidden" : ""}>All ${listed.length}</button></div>` : ""}
+        ${hasStory ? `</div><div class="c-pane c-story" id="c-pane-story" role="tabpanel" aria-labelledby="c-tab-story"${storyView.tab === "story" ? "" : " hidden"}>${storyView.tab === "story" ? storyHTML(e, current === LIM ? story : P.storyOf(e.id, LIM), (ls) => tieRows(ls)) : ""}</div>` : ""}
         <div class="c-acts"><button type="button" class="cta" id="expand">${P.icon("expand")}Full profile</button>
           ${hasStory ? "" : traceButton}
           <a class="cta ghost" href="codex.html#${e.id}">Codex entry</a></div></div>`;
-    setCardState(cardState);
+    card.dataset.state = cardState;
+    if (cardState === "open") clampRest();
     const toggle = () => setCardState(cardState === "open" ? "peek" : "open");
     card.querySelector(".c-x").addEventListener("click", () => web.select(null));
     const bk = card.querySelector(".c-back");
@@ -538,12 +575,8 @@ function drawUnfolding() {
     card.querySelector(".c-more-btn").addEventListener("click", toggle);
     card.querySelector(".c-grab").addEventListener("click", toggle);
     card.querySelector(".c-id").addEventListener("click", () => { if (narrow()) toggle(); });
-    card.querySelectorAll("li button[data-id], .c-chip[data-id]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); web.select(b.dataset.id); }));
-    wirePairs(card);
-    wireSays(card);
-    wireMind(card);
-    wireTies(card);
-    card.querySelectorAll(".c-here [data-h]").forEach((b) => b.addEventListener("click", (ev) => { ev.stopPropagation(); stop(); goTo(Number(b.dataset.h), true); }));
+    if (mind.length) wireMind(card);
+    wireTies(card, tieView.kind === "all");
     const hall = card.querySelector(".c-hall");
     if (hall) hall.addEventListener("click", (ev) => { ev.stopPropagation(); hereView.all = true; card.querySelectorAll(".c-here [hidden]").forEach((x) => { x.hidden = false; }); hall.remove(); });
     const light = card.querySelector(".c-light");
@@ -577,9 +610,10 @@ function drawUnfolding() {
       if (!lines.get(r.label).includes(r.from)) lines.get(r.label).push(r.from);
     });
     const chip = (m) => `<button type="button" class="c-chip" data-id="${m}">${P.esc(P.entName(m).replace(/^The /, ""))}</button>`;
-    return `<div class="c-members"><p class="c-also">Members (${marks.length})</p><ul>${[...lines].map(([w, ms]) =>
-      `<li class="c-mline">${ms.length === 1 ? pairBtn(id, ms[0], P.esc(w)) : `<span class="c-mw">${P.esc(w)}</span>`} ${ms.map(chip).join("")}</li>`).join("")}</ul>
-      <button type="button" class="c-pmore c-mall" hidden></button></div>`;
+    const entries = [...lines];
+    return `<div class="c-members"><p class="c-also">Members (${marks.length})</p><ul>${entries.map(([w, ms], i) =>
+      `<li class="c-mline"${!tieView.mAll && i >= TIE_CLAMP ? " hidden" : ""}>${ms.length === 1 ? pairBtn(id, ms[0], P.esc(w)) : `<span class="c-mw">${P.esc(w)}</span>`} ${ms.map(chip).join("")}</li>`).join("")}</ul>
+      <button type="button" class="c-pmore c-mall"${tieView.mAll || entries.length <= TIE_CLAMP ? " hidden" : ""}>All ${entries.length}</button></div>`;
   }
   function clampTies(box) {
     const t = box.querySelector(".c-ties");
@@ -589,28 +623,45 @@ function drawUnfolding() {
       const rows = [...t.querySelectorAll("li.c-row")];
       const match = rows.filter(li => (k === "all" || li.dataset.k === k) && (!q || fold(li.textContent).includes(q)));
       const result = t.querySelector(".tie-result");
-      if (result) result.textContent = q ? (match.length ? `${match.length} matching ${match.length === 1 ? "tie" : "ties"}` : "No ties match this search.") : "";
-      rows.forEach((li) => { li.hidden = true; });
-      match.forEach((li, i) => { li.hidden = !tieView.all && i >= TIE_CLAMP; });
-      t.querySelectorAll("ul").forEach((ul) => { ul.hidden = ![...ul.children].some((li) => !li.hidden); });
+      if (result) {
+        const msg = q ? (match.length ? `${match.length} matching ${match.length === 1 ? "tie" : "ties"}` : "No ties match this search.") : "";
+        if (result.textContent !== msg) result.textContent = msg;
+      }
+      const visSet = new Set(tieView.all ? match : match.slice(0, TIE_CLAMP));
+      for (let i = 0; i < rows.length; i++) {
+        const li = rows[i], hide = !visSet.has(li);
+        if (li.hidden !== hide) li.hidden = hide;
+      }
+      t.querySelectorAll("ul").forEach((ul) => {
+        const uHide = ![...ul.children].some((li) => !li.hidden);
+        if (ul.hidden !== uHide) ul.hidden = uHide;
+      });
       const far = t.querySelector(".c-far");
-      if (far) far.previousElementSibling.hidden = far.hidden;
+      if (far && far.previousElementSibling.hidden !== far.hidden) far.previousElementSibling.hidden = far.hidden;
       const more = t.querySelector(".c-all");
-      more.hidden = tieView.all || match.length <= TIE_CLAMP;
-      more.textContent = `All ${match.length}`;
-      t.querySelectorAll(".c-kind").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === k)));
+      const mHide = tieView.all || match.length <= TIE_CLAMP, mTxt = `All ${match.length}`;
+      if (more.hidden !== mHide) more.hidden = mHide;
+      if (more.textContent !== mTxt) more.textContent = mTxt;
+      t.querySelectorAll(".c-kind").forEach((b) => {
+        const p = String(b.dataset.k === k);
+        if (b.getAttribute("aria-pressed") !== p) b.setAttribute("aria-pressed", p);
+      });
     }
     const m = box.querySelector(".c-members");
     if (m) {
       const lines = [...m.querySelectorAll("li.c-mline")];
-      lines.forEach((li, i) => { li.hidden = !tieView.mAll && i >= TIE_CLAMP; });
+      for (let i = 0; i < lines.length; i++) {
+        const hide = !tieView.mAll && i >= TIE_CLAMP;
+        if (lines[i].hidden !== hide) lines[i].hidden = hide;
+      }
       const more = m.querySelector(".c-mall");
-      more.hidden = tieView.mAll || lines.length <= TIE_CLAMP;
-      more.textContent = `All ${lines.length}`;
+      const mHide = tieView.mAll || lines.length <= TIE_CLAMP, mTxt = `All ${lines.length}`;
+      if (more.hidden !== mHide) more.hidden = mHide;
+      if (more.textContent !== mTxt) more.textContent = mTxt;
     }
   }
-  function wireTies(box) {
-    clampTies(box);
+  function wireTies(box, preClamped = false) {
+    if (!preClamped) clampTies(box);
     const input = box.querySelector(".tie-search");
     if (input) input.addEventListener("input", () => { tieView.all = false; clampTies(box); });
     box.querySelectorAll(".c-kind").forEach((b) => b.addEventListener("click", (ev) => {
@@ -700,8 +751,10 @@ function drawUnfolding() {
       }).join("")}`;
   }
   // Follow sits beside the tabs, shown with Story, for a name with two or more stops
-  function followBtn(id) {
-    if (followStops(id).length < 2) return "";
+  function followBtn(id, storyAtLim) {
+    const hasTwo = followStopsCache.has(id) ? followStopsCache.get(id).length >= 2
+      : storyAtLim ? followStops(id, storyAtLim).length >= 2 : P.hasTwoStopsAt(id, LIM);
+    if (!hasTwo) return "";
     const on = !!follow && follow.id === id;
     return `<button type="button" class="c-follow" aria-pressed="${on}"${storyView.tab === "story" ? "" : " hidden"}>${FOLLOW_ICON}${on ? "Stop following" : "Follow"}</button>`;
   }
@@ -797,7 +850,15 @@ function drawUnfolding() {
   // and the card on Story; This chapter turns on if no lens was, and off again at the end
   // unless the reader changed lens meanwhile. The address carries follow=<id>.
   let follow = null;   // { id, stops: [h], lens: the lens Follow turned on, or null }
-  const followStops = (id) => P.storyOf(id, LIM).filter((r) => r.stop).map((r) => r.unit.h);
+  const followStopsCache = new Map();
+  function followStops(id, storyAtLim) {
+    let s = followStopsCache.get(id);
+    if (!s) {
+      s = (storyAtLim || P.storyOf(id, LIM)).filter((r) => r.stop).map((r) => r.unit.h);
+      followStopsCache.set(id, s);
+    }
+    return s;
+  }
   function startFollow(id) {
     const stops = followStops(id);
     if (stops.length < 2) return;
@@ -1381,36 +1442,82 @@ function drawUnfolding() {
   const mindAt = (h) => P.mindAt(h);   // each entry carries its pin (Wade's thinking on the map, M.1)
   // one entry on his mind at h, or null when it isn't (not asked yet, or settled by then)
   const mindEntry = (id, h) => (id ? mindAt(h).find((x) => x.id === id) || null : null);
+  const cmpStr = new Intl.Collator().compare;
   const plainName = (id) => P.entName(id).replace(/^The /, "");
   // Kin & crews at h: families (joined by family ties), then houses, crews and orders, then
   // peoples, each list alphabetical. A family whose house's marked members all belong to it,
   // and make up at least half of it, goes by the house's name.
-  function kinAt(h) {
-    const on = web.links.filter((l) => l.on <= h);
+  const kinCache = new Map();
+  let kinCacheWeb = null;
+  function kinEntry(h) {
+    if (kinCacheWeb !== web) { kinCache.clear(); kinCacheWeb = web; }
+    let cached = kinCache.get(h);
+    if (cached) return cached;
+    const links = web.links;
     const marked = new Map();
-    on.forEach((l) => { if (l.member) { if (!marked.has(l.target.id)) marked.set(l.target.id, new Set()); marked.get(l.target.id).add(l.source.id); } });
-    const groups = [...marked].sort((a, b) => plainName(a[0]).localeCompare(plainName(b[0])));
     const up = new Map();
-    const root = (x) => { while (up.get(x) !== x) x = up.get(x); return x; };
-    on.forEach((l) => {
-      if (l.type !== "family" || l.member || l.source.square || l.target.square) return;
-      [l.source.id, l.target.id].forEach((id) => { if (!up.has(id)) up.set(id, id); });
-      up.set(root(l.source.id), root(l.target.id));
-    });
+    const root = (x) => { let r = x; while (up.get(r) !== r) r = up.get(r); while (up.get(x) !== r) { const nx = up.get(x); up.set(x, r); x = nx; } return r; };
+    const kinRows = [];
+    for (let i = 0; i < links.length; i++) {
+      const l = links[i];
+      if (l.on > h) continue;
+      if (l.member) {
+        let s = marked.get(l.target.id);
+        if (!s) marked.set(l.target.id, s = new Set());
+        s.add(l.source.id);
+        continue;
+      }
+      if (l.type === "family") {
+        if (l.kin) kinRows.push(l);
+        if (!l.source.square && !l.target.square) {
+          const a = l.source.id, b = l.target.id;
+          if (!up.has(a)) up.set(a, a);
+          if (!up.has(b)) up.set(b, b);
+          up.set(root(a), root(b));
+        }
+      }
+    }
+    const groups = [...marked].sort((a, b) => cmpStr(plainName(a[0]), plainName(b[0])));
     const comps = new Map();
-    [...up.keys()].forEach((id) => { const r = root(id); if (!comps.has(r)) comps.set(r, new Set()); comps.get(r).add(id); });
+    up.forEach((_, id) => { const r = root(id); let c = comps.get(r); if (!c) comps.set(r, c = new Set()); c.add(id); });
     const named = new Set();
-    const families = [...comps.values()].filter((c) => c.size >= 2).map((c) => {
-      const g = groups.find(([gid, ms]) => P.entityById[gid].kind === "group" && !named.has(gid) && [...ms].every((id) => c.has(id)) && ms.size >= c.size / 2);
-      if (g) { named.add(g[0]); return { key: g[0], name: P.entName(g[0]), ids: [...c, ...g[1], g[0]], has: c, family: true }; }
-      const top = [...c].sort((a, b) => P.mentionsAt(P.entityById[b], h) - P.mentionsAt(P.entityById[a], h) || P.entName(a).localeCompare(P.entName(b)))[0];
-      return { key: `family:${top}`, name: `${P.entName(top)}’s family`, ids: [...c], has: c, family: true };
+    const families = [];
+    comps.forEach((c) => {
+      if (c.size < 2) return;
+      let g = null;
+      for (let i = 0; i < groups.length; i++) {
+        const entry = groups[i], gid = entry[0], ms = entry[1];
+        if (ms.size < c.size / 2 || named.has(gid) || P.entityById[gid].kind !== "group") continue;
+        let allIn = true;
+        for (const id of ms) { if (!c.has(id)) { allIn = false; break; } }
+        if (allIn) { g = entry; break; }
+      }
+      if (g) { named.add(g[0]); families.push({ key: g[0], name: P.entName(g[0]), ids: [...c, ...g[1], g[0]], has: c, family: true }); return; }
+      const top = [...c].sort((a, b) => P.mentionsAt(P.entityById[b], h) - P.mentionsAt(P.entityById[a], h) || cmpStr(P.entName(a), P.entName(b)))[0];
+      families.push({ key: `family:${top}`, name: `${P.entName(top)}’s family`, ids: [...c], has: c, family: true });
     });
     const byKind = (kind) => groups.filter(([gid]) => P.entityById[gid].kind === kind && !named.has(gid))
       .map(([gid, ms]) => ({ key: gid, name: P.entName(gid), ids: [...ms, gid], ring: kind === "people" ? [...ms] : null, has: ms }));
-    const sort = (xs) => xs.sort((a, b) => a.name.replace(/^The /, "").localeCompare(b.name.replace(/^The /, "")));
-    return [["Families", sort(families)], ["Houses, crews and orders", sort(byKind("group"))], ["Peoples", sort(byKind("people"))]];
+    const sort = (xs) => xs.sort((a, b) => cmpStr(a.name.replace(/^The /, ""), b.name.replace(/^The /, "")));
+    const sortedFamilies = sort(families);
+    const sections = [["Families", sortedFamilies], ["Houses, crews and orders", sort(byKind("group"))], ["Peoples", sort(byKind("people"))]];
+    const familyByMember = new Map();
+    const famRowsByKey = new Map();
+    for (let i = 0; i < sortedFamilies.length; i++) {
+      const f = sortedFamilies[i];
+      famRowsByKey.set(f.key, []);
+      f.has.forEach((id) => { if (!familyByMember.has(id)) familyByMember.set(id, f); });
+    }
+    for (let i = 0; i < kinRows.length; i++) {
+      const l = kinRows[i];
+      const f = familyByMember.get(l.source.id);
+      if (f && f.has.has(l.target.id)) famRowsByKey.get(f.key).push(l);
+    }
+    cached = { sections, familyByMember, famRowsByKey };
+    kinCache.set(h, cached);
+    return cached;
   }
+  const kinAt = (h) => kinEntry(h).sections;
   // the Kin & crews pick at h: by its key, or (for a family) by the member it was named for
   function kinPick(id, h) {
     const all = kinAt(h).flatMap(([, xs]) => xs);
@@ -1766,13 +1873,91 @@ function drawUnfolding() {
     if (!k || !k.family || !web) return null;
     const ids = [...k.has];
     if (ids.filter((id) => web.atRest(id) && P.entityById[id].h <= h).length < 3) return null;
-    const rows = web.links.filter((l) => l.type === "family" && l.kin && !l.member && l.on <= h && k.has.has(l.source.id) && k.has.has(l.target.id));
+    const rows = kinEntry(h).famRowsByKey.get(k.key) || [];
     const g = P.webLayout.gens(ids, rows, { first: (id) => P.entityById[id].h, name: plainName });
     return g.ok ? { key: k.key, name: k.name, ids, rows } : null;
   }
   // the family the lens lights, as a tree; and the family a name belongs to, as a tree
   const familyAt = (h) => (lens && lens.kind === "kin" && lens.id ? treeOf(kinPick(lens.id, h), h) : null);
-  const familyOf = (id, h) => (web ? treeOf((kinAt(h)[0][1] || []).find((k) => k.has.has(id)), h) : null);
+  const famCompCache = new Map();
+  let famCompWeb = null, famCompH = null;
+  function familyCompOf(id, h) {
+    if (!web) return null;
+    if (kinCacheWeb === web && kinCache.has(h)) {
+      const ke = kinCache.get(h), f = ke.familyByMember.get(id);
+      return f ? { f, rows: ke.famRowsByKey.get(f.key) || [] } : null;
+    }
+    if (famCompWeb !== web || famCompH !== h) { famCompCache.clear(); famCompWeb = web; famCompH = h; }
+    if (famCompCache.has(id)) return famCompCache.get(id);
+    const adj0 = web.adjOf(id);
+    if (!adj0 || !adj0.length) { famCompCache.set(id, null); return null; }
+    const comp = new Set([id]), q = [id];
+    for (let qi = 0; qi < q.length; qi++) {
+      const u = q[qi], ls = web.adjOf(u);
+      if (!ls) continue;
+      for (let i = 0; i < ls.length; i++) {
+        const l = ls[i];
+        if (l.on > h || l.member || l.type !== "family" || l.source.square || l.target.square) continue;
+        const v = l.source.id === u ? l.target.id : l.source.id;
+        if (!comp.has(v)) { comp.add(v); q.push(v); }
+      }
+    }
+    if (comp.size < 2) { famCompCache.set(id, null); return null; }
+    const seenRow = new Set(), rows = [], grpCounts = new Map();
+    for (let qi = 0; qi < q.length; qi++) {
+      const u = q[qi], ls = web.adjOf(u);
+      if (!ls) continue;
+      for (let i = 0; i < ls.length; i++) {
+        const l = ls[i];
+        if (l.on > h) continue;
+        if (l.member) {
+          if (l.source.id === u) {
+            const gid = l.target.id;
+            if (P.entityById[gid] && P.entityById[gid].kind === "group") {
+              let ms = grpCounts.get(gid);
+              if (!ms) grpCounts.set(gid, ms = new Set());
+              ms.add(u);
+            }
+          }
+        } else if (l.type === "family" && l.kin && !seenRow.has(l) && comp.has(l.source.id) && comp.has(l.target.id)) {
+          seenRow.add(l);
+          rows.push(l);
+        }
+      }
+    }
+    rows.sort((a, b) => a.li - b.li);
+    let bestGid = null;
+    grpCounts.forEach((ms, gid) => {
+      if (ms.size < comp.size / 2) return;
+      const gls = web.adjOf(gid);
+      if (gls) {
+        for (let i = 0; i < gls.length; i++) {
+          const l = gls[i];
+          if (l.on <= h && l.member && l.target.id === gid && !comp.has(l.source.id)) return;
+        }
+      }
+      if (!bestGid || cmpStr(plainName(gid), plainName(bestGid)) < 0) bestGid = gid;
+    });
+    let key, name;
+    if (bestGid) { key = bestGid; name = P.entName(bestGid); }
+    else {
+      const top = q.slice().sort((a, b) => P.mentionsAt(P.entityById[b], h) - P.mentionsAt(P.entityById[a], h) || cmpStr(P.entName(a), P.entName(b)))[0];
+      key = `family:${top}`;
+      name = `${P.entName(top)}’s family`;
+    }
+    const res = { f: { key, name, has: comp, family: true }, rows };
+    for (let qi = 0; qi < q.length; qi++) famCompCache.set(q[qi], res);
+    return res;
+  }
+  function familyOf(id, h) {
+    const entry = familyCompOf(id, h);
+    if (!entry) return null;
+    const { f, rows } = entry;
+    const ids = [...f.has];
+    if (ids.filter((x) => web.atRest(x) && P.entityById[x].h <= h).length < 3) return null;
+    const g = P.webLayout.gens(ids, rows, { first: (x) => P.entityById[x].h, name: plainName });
+    return g.ok ? { key: f.key, name: f.name, ids, rows } : null;
+  }
   const treeChip = (f) => `<button type="button" class="c-chip c-tree" data-tree="${P.esc(f.key)}" aria-label="${P.esc(`Family tree: ${f.name.replace(/^The /, "")}`)}">${TREE_ICON}Family tree</button>`;
   // Pill and renderer follow the page's state: the tree is out while the choice is on and the
   // pill could show (a pick sits above it in the renderer, and leaves it out)
@@ -1890,24 +2075,38 @@ function drawUnfolding() {
     if (row) previewRow(row);
   });
   const RING_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8.4" stroke-dasharray="2.6 2.4"/></svg>';
+  let stepSmall = null, guideSmall = guideBtn.querySelector("small");
   function updateStep() {
     closeGuide();
     syncTree();
     const r = web.ring();
     if (sel && web.focused() === sel) renderRest(r.rest);
-    stepBtn.hidden = !(r.ripples && r.second > 0) || !!tracing || !!pair;
+    const hideStep = !(r.ripples && r.second > 0) || !!tracing || !!pair;
+    if (stepBtn.hidden !== hideStep) stepBtn.hidden = hideStep;
     const count = r.first;
-    guideBtn.hidden = !count || !!tracing || !!pair;
-    guideBtn.querySelector("small").textContent = count;
-    ringActions.hidden = stepBtn.hidden && guideBtn.hidden;
-    stepBtn.setAttribute("aria-pressed", String(r.on));
-    stepBtn.innerHTML = `${RING_ICON}<span>One more step</span><small>${r.second}</small>`;
-    stepBtn.setAttribute("aria-label", `One more step: ${r.second} more name${r.second === 1 ? "" : "s"}`);
+    const hideGuide = !count || !!tracing || !!pair;
+    if (guideBtn.hidden !== hideGuide) guideBtn.hidden = hideGuide;
+    const countStr = String(count);
+    if (guideSmall && guideSmall.textContent !== countStr) guideSmall.textContent = countStr;
+    const hideActions = hideStep && hideGuide;
+    if (ringActions.hidden !== hideActions) ringActions.hidden = hideActions;
+    const pressed = String(r.on);
+    if (stepBtn.getAttribute("aria-pressed") !== pressed) stepBtn.setAttribute("aria-pressed", pressed);
+    if (!stepSmall) {
+      stepBtn.innerHTML = `${RING_ICON}<span>One more step</span><small>${r.second}</small>`;
+      stepSmall = stepBtn.querySelector("small");
+    } else {
+      const secStr = String(r.second);
+      if (stepSmall.textContent !== secStr) stepSmall.textContent = secStr;
+    }
+    const stepLbl = `One more step: ${r.second} more name${r.second === 1 ? "" : "s"}`;
+    if (stepBtn.getAttribute("aria-label") !== stepLbl) stepBtn.setAttribute("aria-label", stepLbl);
     const fb = focusBox({ full: true });
-    ringActions.style.left = `${fb.x + fb.w / 2}px`;
-    ringActions.style.top = `${fb.y + fb.h - 4}px`;
+    const leftPx = `${fb.x + fb.w / 2}px`, topPx = `${fb.y + fb.h - 4}px`;
+    if (ringActions.style.left !== leftPx) ringActions.style.left = leftPx;
+    if (ringActions.style.top !== topPx) ringActions.style.top = topPx;
     const cs = card.querySelector(".c-step");
-    if (cs) cs.setAttribute("aria-pressed", String(r.on));
+    if (cs && cs.getAttribute("aria-pressed") !== pressed) cs.setAttribute("aria-pressed", pressed);
   }
   stepBtn.addEventListener("click", (ev) => { ev.stopPropagation(); web.setStep(!web.step()); });
   // On a phone, one more step's names that its ring had no room for (Room on a phone, R.4): in the
@@ -2022,9 +2221,39 @@ function drawUnfolding() {
   const orbs = $("orbs");
   // a thin rule and a small gap before the first tick of each part after the first (Parts on the dock, D.2)
   const partStarts = new Set(P.partsAt(LIM).slice(1).map((p) => p.first.h));
-  orbs.innerHTML = shownUnits.map((u) => `<button type="button" class="uf-tick${partStarts.has(u.h) ? " part" : ""}" data-h="${u.h}" aria-label="${P.esc(P.unitLabel(u))}" aria-pressed="false">
-    <span class="orb${u.kind === "interlude" ? " il" : ""}" style="--c:${P.unitColor(u)}"></span><small>${P.esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3))}</small></button>`).join("");
-  orbs.querySelectorAll(".uf-tick").forEach((b) => b.addEventListener("click", () => { stop(); goTo(Number(b.dataset.h), true); }));
+  const initPins = new Set(P.mindPins(START));
+  orbs.innerHTML = shownUnits.map((u) => {
+    const isDim = u.h > START, isOn = u.h === START, has = initPins.has(u.h), lbl = P.unitLabel(u);
+    return `<button type="button" class="uf-tick${partStarts.has(u.h) ? " part" : ""}" data-h="${u.h}" aria-label="${P.esc(has ? `${lbl}, Wade has thoughts here` : lbl)}" aria-pressed="${isOn}" tabindex="${isOn ? 0 : -1}">${has ? '<span class="notch" aria-hidden="true"></span>' : ""}
+    <span class="orb${u.kind === "interlude" ? " il" : ""}${isDim ? " dim" : ""}" style="--c:${P.unitColor(u)}"></span><small>${P.esc(u.kind === "chapter" ? u.n : u.kind === "interlude" ? u.short : u.label.slice(0, 3))}</small></button>`;
+  }).join("");
+  const tickItems = [...orbs.querySelectorAll(".uf-tick")].map((b) => {
+    const bh = Number(b.dataset.h), isDim = bh > START, isOn = bh === START, has = initPins.has(bh);
+    return { b, bh, orb: b.querySelector(".orb"), notch: has ? b.firstElementChild : null, dim: isDim, pressed: isOn, hasPin: has, tabIdx: isOn ? 0 : -1, baseLabel: P.unitLabel(P.units[bh]) };
+  });
+  orbs.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".uf-tick");
+    if (b) { stop(); goTo(Number(b.dataset.h), true); }
+  });
+  let eyesPrefix = null;
+  const placesCountCache = new Map();
+  function linesCountsAt(h) {
+    if (lanesBy === "place") {
+      let n = placesCountCache.get(h);
+      if (n === undefined) { n = P.placesAt(h).length; placesCountCache.set(h, n); }
+      return n;
+    }
+    if (!eyesPrefix) {
+      eyesPrefix = new Int32Array(P.units.length);
+      const seen = new Set();
+      for (let i = 0; i < P.units.length; i++) {
+        const pv = P.units[i].pov || [];
+        for (let j = 0; j < pv.length; j++) seen.add(pv[j]);
+        eyesPrefix[i] = seen.size;
+      }
+    }
+    return h >= 0 && h < eyesPrefix.length ? eyesPrefix[h] : 0;
+  }
 
   function describe(u) {
     return `<span class="visually-hidden">${P.esc(P.unitLabel(u))}</span>${partBtn(u)}`;
@@ -2045,9 +2274,9 @@ function drawUnfolding() {
     at.innerHTML = `<span class="numeral${word ? " word" : ""}">${P.esc(num)}</span><span class="t"><b>${P.esc(P.unitTitle(u))}</b><span>${P.esc(word ? "" : u.label)}${u.pov.length ? `${word ? "" : " · "}${P.esc(u.pov.map(P.entName).join(" & "))}` : ""}</span></span>`;
     if (tab !== "web" || !web) {
       // POV Lines: whose eyes, and how many units, up to the chapter shown
-      const read = P.units.filter((x) => x.h <= current), eyes = new Set(read.flatMap((x) => x.pov)).size, places = P.placesAt(current).length;
-      $("counts").innerHTML = lanesBy === "place" ? `<b>${places}</b> place${places === 1 ? "" : "s"} · <b>${read.length}</b> chapter${read.length === 1 ? "" : "s"}`
-        : `<b>${eyes}</b> viewpoint${eyes === 1 ? "" : "s"} · <b>${read.length}</b> chapter${read.length === 1 ? "" : "s"}`;
+      const count = linesCountsAt(current), readLen = current + 1;
+      $("counts").innerHTML = lanesBy === "place" ? `<b>${count}</b> place${count === 1 ? "" : "s"} · <b>${readLen}</b> chapter${readLen === 1 ? "" : "s"}`
+        : `<b>${count}</b> viewpoint${count === 1 ? "" : "s"} · <b>${readLen}</b> chapter${readLen === 1 ? "" : "s"}`;
       $("caption").innerHTML = followChip() + describe(u);
       return;
     }
@@ -2097,15 +2326,23 @@ function drawUnfolding() {
     // Wade's thinking on the map (M.4): a notch on each unit with an entry pinned to it at the
     // chapter shown, the same whatever the count, whatever lens is on; its tick's label says so
     const pins = new Set(P.mindPins(h));
-    orbs.querySelectorAll(".uf-tick").forEach((b) => {
-      const bh = Number(b.dataset.h), has = pins.has(bh), nt = b.querySelector(".notch");
-      b.querySelector(".orb").classList.toggle("dim", bh > h);
-      b.setAttribute("aria-pressed", String(bh === h));
-      b.tabIndex = bh === h ? 0 : -1;
-      if (has && !nt) b.insertAdjacentHTML("afterbegin", '<span class="notch" aria-hidden="true"></span>');
-      else if (!has && nt) nt.remove();
-      b.setAttribute("aria-label", `${P.unitLabel(P.units[bh])}${has ? ", Wade has thoughts here" : ""}`);
-    });
+    for (let i = 0; i < tickItems.length; i++) {
+      const it = tickItems[i], bh = it.bh, isDim = bh > h, isOn = bh === h, has = pins.has(bh), ti = isOn ? 0 : -1;
+      if (it.dim !== isDim) { it.dim = isDim; it.orb.classList.toggle("dim", isDim); }
+      if (it.pressed !== isOn) { it.pressed = isOn; it.b.setAttribute("aria-pressed", String(isOn)); }
+      if (it.tabIdx !== ti) { it.tabIdx = ti; it.b.tabIndex = ti; }
+      if (it.hasPin !== has) {
+        it.hasPin = has;
+        if (has) {
+          it.b.insertAdjacentHTML("afterbegin", '<span class="notch" aria-hidden="true"></span>');
+          it.notch = it.b.firstElementChild;
+        } else if (it.notch) {
+          it.notch.remove();
+          it.notch = null;
+        }
+        it.b.setAttribute("aria-label", `${it.baseLabel}${has ? ", Wade has thoughts here" : ""}`);
+      }
+    }
     if (tab === "web") centreOrb(!P.reducedMotion);
     $("preview").hidden = true;
     dockState();
@@ -2117,14 +2354,14 @@ function drawUnfolding() {
     if (b) orbs.scrollTo({ left: b.offsetLeft - orbs.clientWidth / 2 + b.offsetWidth / 2, behavior: smooth ? "smooth" : "auto" });
   }
   // the map's half of a chapter change
-  function mapTo(h, withSweep) {
+  function mapTo(h, withSweep, skipReadout = false) {
     const firstMap = mapH === null;
     mapH = h;
     trail = trail.filter((id) => P.entityById[id] && P.entityById[id].h <= h);   // names this chapter hasn't met yet go
     // the lens goes first, so a ring that follows the chapter lights the new chapter's
     // interactions on its first frame
     if (lens && !tracing && sel) web.setLens(forWeb(lensAt(h)), { auto: true });
-    web.setHorizon(h, { jump: !firstMap, sweepMs: withSweep && !P.reducedMotion ? sweepMs : 0 });
+    if (!firstMap || h !== LIM) web.setHorizon(h, { jump: !firstMap, sweepMs: withSweep && !P.reducedMotion ? sweepMs : 0 });
     // an open pair closes if either name isn't met yet, or nothing joins them yet
     if (pair && !P.joined(P.pairOf(pair.a, pair.b, h))) closePair(false);
     // a lens re-lights for the chapter (and re-fits unless the reader has moved the map since)
@@ -2136,7 +2373,7 @@ function drawUnfolding() {
       web.showPath(tracing.res ? tracing.res.paths[0] : { ids: [tracing.a, tracing.b], ties: [] });   // no chain: both ends lit
     }
     if (pair) { if (!lens) renderPairCard(); web.showPair(pair.a, pair.b); }
-    readout();
+    if (!skipReadout) readout();
     if (sel && sel.h <= h && !pair && !lens) renderCard(sel);
     // Follow from before the name is met (a link at the Prelude): picked at their first stop
     else if (follow && !sel && !pair && !tracing && P.entityById[follow.id].h <= h && web.has(follow.id)) web.select(follow.id);
@@ -2176,17 +2413,17 @@ function drawUnfolding() {
     } else {
       panelLines.hidden = true;
       panelWeb.hidden = false;
-      if (!web) makeWeb();
+      if (!web) makeWeb(true);
       else {
-        if (mapH !== current) mapTo(current, false);   // the map catches up, as the dock would bring it
+        if (mapH !== current) mapTo(current, false, true);   // the map catches up, as the dock would bring it
         if (pendingPick) openHash(pendingPick);
         pendingPick = null;
         stage.classList.toggle("focusing", !!sel && !tracing);
         stage.classList.toggle("lensing", !!lens);
       }
-      centreOrb(false);
     }
-    readout();
+    if (!(first && t === "lines")) readout();
+    if (t === "web") centreOrb(false);
     if (!first) setURL();
   }
   tabBtns.forEach((b, i) => {
@@ -2216,11 +2453,10 @@ function drawUnfolding() {
   }
   function makeLines() {
     lines = P.lines(linesHost, {
-      tip: $("ltip"), narrow, by: lanesBy,
+      tip: $("ltip"), narrow, by: lanesBy, h: current,
       onPick: (h) => { stop(); goTo(h, true); openLCard({ h }); },
       onLane: (id) => { if (lcardFor && lcardFor.lane === id) closeLCard(); else { openLCard({ lane: id }); lines.revealLane(id); } },
     });
-    lines.setHorizon(current);
     if (follow) lines.setStops(new Set(follow.stops));   // Follow began before the strip was made
     lines.scrollTo(current, { center: true });
     linesH = current;
@@ -2510,13 +2746,14 @@ function drawUnfolding() {
   });
 
   // The chapter title opens a searchable index limited to this reader's bookmark.
-  const index = shownUnits.map((u) => {
-    const label = P.unitLabel(u), pov = u.pov.map(P.entName).join(" & ");
-    return { u, label, pov, terms: fold(`${label} ${u.short} ${pov}`) };
-  });
+  let jumpIndex = null;
   function results() {
+    if (!jumpIndex) jumpIndex = shownUnits.map((u) => {
+      const label = P.unitLabel(u), pov = u.pov.map(P.entName).join(" & ");
+      return { u, label, pov, terms: fold(`${label} ${u.short} ${pov}`) };
+    });
     const q = fold(jq.value.trim());
-    const hits = index.filter(({u, terms}) => /^\d+$/.test(q) ? u.kind === "chapter" && Number(u.n) === Number(q) : terms.includes(q));
+    const hits = jumpIndex.filter(({u, terms}) => /^\d+$/.test(q) ? u.kind === "chapter" && Number(u.n) === Number(q) : terms.includes(q));
     $("jump-results").innerHTML = hits.map(({u, label, pov}) =>
       `<button type="button" data-h="${u.h}" aria-current="${u.h === current}"><span>${P.esc(label)}</span><small>${P.esc(pov)}</small></button>`
     ).join("") || "<p>No matching chapters at this bookmark.</p>";
