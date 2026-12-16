@@ -599,6 +599,8 @@ window.createWorldChart = function (visit, cross) {
     plate.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale * cam.k + ")";
     plate.style.width = "1100px";
     plate.style.height = "600px";
+    // The lit land (atlas-lit.js), when it's running, draws in step with this frame.
+    window.atlasLit?.view?.();
     c.clearRect(0, 0, w, h);
     c.lineCap = "round";
     c.lineJoin = "round";
@@ -900,6 +902,14 @@ window.createWorldChart = function (visit, cross) {
   $("fit").onclick = fit;
   new ResizeObserver(resize).observe(host);
   resize();
+  // What the lit land (atlas-lit.js) reads: this view, this scene, and whether a draw is due.
+  const lit = (window.atlasLit ||= {});
+  lit.chart = {
+    view: () => ({ x: cam.x, y: cam.y, k: cam.k, scale, w, h }),
+    scene: () => scene,
+    pending: () => !!scheduled,
+  };
+  lit.onchart?.();
   return {
     fit,
     find,
@@ -908,6 +918,7 @@ window.createWorldChart = function (visit, cross) {
     set(data) {
       pending = highlighted = locked = null;
       scene = data;
+      window.atlasLit?.scene?.();
       tip.hidden = true;
       tip.textContent = "";
       redraw();

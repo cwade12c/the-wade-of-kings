@@ -27,10 +27,10 @@
   </section>
   <div id="hm-rest"></div>
 </main>
-<script src="data/palanaeum.js"></script>
+<script src="data/palanaeum.js?v=edition-3"></script>
 <script src="data/layout.js"></script>
 <script src="data/atlas.js"></script>
-<script src="assets/palanaeum.js?v=edition-1"></script>
+<script src="assets/palanaeum.js?v=edition-3"></script>
 <script src="assets/vendor/d3.v7.min.js"></script>
 <script src="assets/web-layout.js"></script>
 <script src="assets/web-tree.js"></script>
@@ -104,7 +104,7 @@ P.askFirst(function home() {
     <div class="hm-tiles" id="tiles"></div>
   </section>
   <section class="wrap hm-sec hm-maps" aria-labelledby="maps-h">
-    <div class="sec-head"><div><p class="sec-kick">The two maps</p><h2 id="maps-h">Who's tied to whom, and where it all happens</h2></div></div>
+    <div class="sec-head"><div><p class="sec-kick">The maps</p><h2 id="maps-h">Who's tied to whom, and where it all happens</h2></div></div>
     <div class="hm-maps-grid">
       <a class="hm-map hm-map-web" href="unfolding.html" aria-label="Open The Unfolding" style="position:relative;display:block;overflow:hidden">
         <span class="hm-map-stage" style="position:absolute;inset:0;display:block;overflow:hidden"><canvas id="teaser" style="position:absolute;inset:0;width:100%;height:100%;display:block" role="img" aria-label="The Cast as The Unfolding draws it: the people met so far and the ties between them"></canvas></span>
@@ -115,6 +115,10 @@ P.askFirst(function home() {
         <span class="hm-map-over"><span><span class="ed-kick">The Atlas</span><b>Every journey across Roshar</b><span class="hm-map-m" id="atlas-count"></span></span><span class="cta">Explore</span></span>
       </a>
     </div>
+    <a class="hm-map hm-map-ideas" href="ideas.html" aria-label="Open Ideas" style="position:relative;display:block;overflow:hidden;margin-top:1rem">
+      <span class="hm-map-stage" style="position:absolute;inset:0;display:block;overflow:hidden"><canvas id="ideas-mini" style="position:absolute;inset:0;width:100%;height:100%;display:block" role="img" aria-label="Ideas: what Wade thinks about, as the map draws it"></canvas></span>
+      <span class="hm-map-over"><span><span class="ed-kick">Ideas</span><b>And what Wade makes of it</b><span class="hm-map-m" id="ideas-count"></span></span><span class="cta">Explore</span></span>
+    </a>
     <div class="hm-maps-foot"><div class="chips" id="web-chips"></div>
       <div class="hm-web-ctas"><a class="cta" href="unfolding.html?play=1"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>Watch it unfold from the Prelude</a></div></div>
   </section>
@@ -338,5 +342,56 @@ P.askFirst(function home() {
   P.markNew();
 }, { inline: document.getElementById("hm-ask") });
 </script>
+<script src="assets/ideas-model.js?v=edition-3"></script>
+<script>
+// Ideas on Home (playbooks/ideas.md): the map in miniature, drawn still, at the reader's chapter
+(function ideasMini() {
+  "use strict";
+  const run = () => {
+    const M = window.IdeasModel, cv = document.getElementById("ideas-mini");
+    if (!M || !cv || !P.data || !P.data.ideas) return;
+    const h = P.limit(), X = M.index(P.data), S = M.at(X, h);
+    document.getElementById("ideas-count").textContent = S.nodes.length
+      ? `${S.nodes.length} ideas from ${S.paraCount} of his paragraphs · through ${P.units[h].short}` : `Begins with Wade's first notes`;
+    const draw = () => {
+      const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+      if (!r.width) return;
+      cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+      const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const pos = M.posAt(M.layout(X, h, r.height > r.width * 1.15), h), ids = S.nodes.map((n) => n.id).filter((id) => pos.has(id));
+      if (!ids.length) return;
+      const xs = ids.map((id) => pos.get(id).x), ys = ids.map((id) => pos.get(id).y);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const k = Math.min((r.width - 60) / Math.max(1, x1 - x0), (r.height - 70) / Math.max(1, y1 - y0), 1.2);
+      const at = (id) => [(pos.get(id).x - (x0 + x1) / 2) * k + r.width / 2, (pos.get(id).y - (y0 + y1) / 2) * k + r.height / 2 - 18];
+      g.lineCap = "round";
+      for (const t of S.ties) {
+        if (!pos.has(t.a) || !pos.has(t.b)) continue;
+        const [ax, ay] = at(t.a), [bx, by] = at(t.b);
+        g.globalAlpha = t.close ? 0.4 : 0.09; g.strokeStyle = t.close ? "#f7d89c" : "#e9bd6a"; g.lineWidth = t.close ? 1.2 : 0.8;
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+      }
+      for (const n of S.nodes.slice().reverse()) {
+        if (!pos.has(n.id)) continue;
+        const [x, y] = at(n.id), s = Math.max(n.kind === "thinker" ? 2 : 3, M.radius(n.kind, n.n) * Math.pow(k, 0.72) * 0.8);
+        g.globalAlpha = 1;
+        if (n.kind === "wade") {
+          const gr = g.createRadialGradient(x - s * 0.34, y - s * 0.4, s * 0.05, x, y, s * 1.05);
+          gr.addColorStop(0, "#fffaf0"); gr.addColorStop(0.5, "#f0c36a"); gr.addColorStop(1, "#4a3010");
+          g.shadowColor = "#f0c36a"; g.shadowBlur = s * 1.6; g.fillStyle = gr; g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+        } else if (n.kind === "page") {
+          const d = s * 1.15; g.shadowColor = "#9fd0ff"; g.shadowBlur = s * 1.4; g.fillStyle = "#cfe8ff";
+          g.beginPath(); g.moveTo(x, y - d); g.lineTo(x + d, y); g.lineTo(x, y + d); g.lineTo(x - d, y); g.closePath(); g.fill(); g.shadowBlur = 0;
+        } else { g.strokeStyle = "#f0c36a"; g.lineWidth = 1.1; g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.stroke(); }
+      }
+    };
+    if (window.requestIdleCallback) requestIdleCallback(draw, { timeout: 500 }); else setTimeout(draw, 60);
+    let t; addEventListener("resize", () => { clearTimeout(t); t = setTimeout(draw, 200); });
+  };
+  if (!document.body.classList.contains("asking")) run();
+  else new MutationObserver((m, o) => { if (!document.body.classList.contains("asking")) { o.disconnect(); run(); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+})();
+</script>
+<style>.hm-map-ideas { aspect-ratio: 32 / 9; } @media (max-width: 760px) { .hm-map-ideas { aspect-ratio: 16 / 11; } }</style>
 </body>
 </html>

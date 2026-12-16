@@ -13,6 +13,7 @@
     home: '<circle cx="12" cy="12" r="5.2"/><circle cx="10.2" cy="10.2" r="1.3" fill="currentColor" stroke="none"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2"/>',
     unfolding: '<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="17" r="2.6"/><path d="M8 8.2l2.6 6.6M16.4 7.6l-2.9 7.3M8.2 6.8l7.6-.6"/>',
     atlas: '<circle cx="12" cy="12" r="9"/><path d="M16.5 7.5l-3 6-6 3 3-6zM12 1v3m0 16v3"/>',
+    ideas: '<circle cx="10" cy="13" r="4.2"/><circle cx="18.5" cy="6.5" r="2"/><circle cx="18" cy="18" r="1.6"/><circle cx="4.2" cy="5" r="1.4"/><path d="M13.4 10.4l3.6-2.6M13.9 15l2.7 1.9M7.2 9.8L5.3 6.4"/>',
     dispatches: '<path d="M4 5.5l5-2 6 2 5-2v15l-5 2-6-2-5 2z"/><path d="M9 3.5v15M15 5.5v15"/>',
     codex: '<path d="M5 4.5h10.5a3 3 0 013 3V20H8a3 3 0 01-3-3z"/><path d="M5 17a3 3 0 013-3h10.5"/><path d="M9 8h6"/>',
     journal: '<path d="M19.5 4.5c-6 .5-10.5 5-12 12l-1.5 3"/><path d="M7.5 16.5c3-.5 6.5-2.5 8.5-6"/><path d="M4 20.5h9"/>',
@@ -30,6 +31,7 @@
     ["index.html", "Home", "home", "The bookmark, and what's new"],
     ["unfolding.html", "The Unfolding", "unfolding", "Who's tied to whom, and whose eyes tell each chapter"],
     ["atlas.html", "Atlas", "atlas", "Follow journeys across the map, one chapter at a time"],
+    ["ideas.html", "Ideas", "ideas", "What Wade thinks about, beside the ideas the page names"],
     ["dispatches.html", "Dispatches", "dispatches", "Maps, posters and illustrated guides"],
     ["codex.html", "Codex", "codex", "Everyone and everything met so far"],
     ["journal.html", "Journal", "journal", "Every chapter, and what Wade made of it"],
@@ -138,7 +140,7 @@
   // moves. A chapter past the bookmark is never shown: the page stays at the bookmark.
   const ceiling = () => friendH() ?? H;
   const page = document.body.dataset.page;
-  const isMap = page === "atlas" || page === "unfolding";
+  const isMap = page === "atlas" || page === "unfolding" || page === "ideas";
   const atParam = (() => {
     const q = new URLSearchParams(location.search);
     const id = (page === "dispatch" ? q.get("chapter") : q.get("at")) || "";
@@ -150,7 +152,7 @@
   // P.carry(h): the chapter on screen rides along on links to the other pages, so the next page
   // opens at it. Nothing rides when it's the bookmark itself, or on a link marked data-free.
   let carried = viewing();
-  const CARRIES = /^(?:\.\.\/\.\.\/)?(?:(?:index|atlas|unfolding|codex|journal|ledger|chronicle|dispatches)\.html|dispatches\/[^?#]+\.html)(?:[?#]|$)/;
+  const CARRIES = /^(?:\.\.\/\.\.\/)?(?:(?:index|atlas|unfolding|ideas|codex|journal|ledger|chronicle|dispatches)\.html|dispatches\/[^?#]+\.html)(?:[?#]|$)/;
   function carryLink(a) {
     if (carried === null || a.hasAttribute("data-free")) return;
     const raw = a.getAttribute("href");
@@ -1297,6 +1299,7 @@
     ledger: "M-65 0 Q0 -76 65 0 Q0 76 -65 0Z M-23 0A23 23 0 1 0 23 0 A23 23 0 1 0 -23 0 M0 -23 L5 -5 L19 0 L5 5 L0 23 L-5 5 L-19 0 L-5 -5Z M0 -68 V-46 M-35 -58L-22 -41 M35 -58L22 -41 M0 68 V46 M-35 58L-22 41 M35 58L22 41",
     chronicle: "M-43 -53H43 M-43 53H43 M-34 -48 C-34 14 34 -14 34 48H-34 C-34 -14 34 14 34 -48Z M-26 -29H26 M-26 42 Q0 16 26 42Z M0 7V25",
     dispatches: "M0 -62 L48 -12 L34 35 L0 62 L-34 35 L-48 -12Z M0 -62 L24 -11L0 62 L-24 -11Z M-48 -12 L0 -5 L48 -12 M-34 35 L0 -5 L34 35 M0 -62 V-5",
+    ideas: "M-14 6A20 20 0 1 0 26 6A20 20 0 1 0 -14 6Z M-3 -2Q2 -10 11 -9 M-46 -40A9 9 0 1 0 -28 -40A9 9 0 1 0 -46 -40Z M38 -46A7 7 0 1 0 52 -46A7 7 0 1 0 38 -46Z M-50 44A6 6 0 1 0 -38 44A6 6 0 1 0 -50 44Z M34 48A10 10 0 1 0 54 48A10 10 0 1 0 34 48Z M-12 -6L-30 -33 M20 -10L39 -40 M-11 19L-38 40 M23 20L36 39 M-28 -42Q4 -58 38 -47 M-45 -2L-45 -18 M-53 -10L-37 -10",
     home: "M0 -38 A38 38 0 1 0 0.01 -38 Z M-20 -16 A24 24 0 0 1 2 -28 M0 -62 V-50 M0 50 V62 M-62 0 H-50 M50 0 H62 M-44 -44 L-36 -36 M44 44 L36 36 M44 -44 L36 -36 M-44 44 L-36 36",
   };
   function seal(kind, centre = "") {

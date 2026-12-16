@@ -360,3 +360,11 @@ body[data-page=atlas] {
  #atlas #legend {left:5px}
  #zoom button {width:34px}
 }
+
+/* The Atlas, alive (atlas-lit.js): the lit land fades in over the plate, which then rests beneath
+   it as the fallback. While Play tilts the camera, the overlay waits, since it's drawn top-down. */
+#lit {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .9s ease}
+#chart.lit-ready #lit {opacity:1}
+#chart.lit-on.lit-ready #land {visibility:hidden;transition:visibility 0s .9s}
+#survey,#beacon {transition:opacity .35s ease}
+#chart.lit-tilt #survey,#chart.lit-tilt #beacon {opacity:0}

@@ -514,6 +514,7 @@ P.askFirst(function atlas() {
       );
     } catch {}
     drawTime();
+    litSync();
     if (track) focusScene();
     if (!panel.open) {
       stack.length = 0;
@@ -637,6 +638,13 @@ P.askFirst(function atlas() {
     clearTimeout(timer);
     $("play").innerHTML = icon("play");
     playbackLabel();
+    litSync();
+  }
+  // The lit land (atlas-lit.js) follows the chapter on screen and Play.
+  function litSync() {
+    const lit = (window.atlasLit ||= {});
+    lit.state = { h, playing, follow: layers.follow, night: layers.night, speed };
+    lit.sync?.();
   }
   function go(n, fly = false) {
     pause();
@@ -1251,6 +1259,7 @@ P.askFirst(function atlas() {
       ["background", "Places outside these journeys"],
       ["night", "Night chart"],
       ["follow", "Follow scenes during playback"],
+      ...(window.atlasLit?.available ? [["lit", "Light and weather"]] : []),
     ];
     sheet(
       "Map key & layers",
@@ -1271,7 +1280,7 @@ P.askFirst(function atlas() {
               '<input type="checkbox" data-layer="' +
               k +
               '" ' +
-              (layers[k] ? "checked" : "") +
+              ((k === "lit" ? window.atlasLit?.wanted : layers[k]) ? "checked" : "") +
               "></label>"
           )
           .join("") +
@@ -1281,7 +1290,11 @@ P.askFirst(function atlas() {
         '<p class="summary">Drag or pinch the map. Use + and − to zoom and Home to fit. Use the timeline arrow keys to change chapters. Routes and Places also work by keyboard.</p>' +
         '<p class="summary">Coasts, ranges and cities redrawn from the opening map · ' +
         stamp(0) +
-        ". Relief and small coastal details are illustrative.</p>",
+        ". Relief and small coastal details are illustrative." +
+        (window.atlasLit?.available
+          ? " So are the light and the land's height. Weather comes only where a chapter's own scene shows it."
+          : "") +
+        "</p>",
       '<button data-allmap>Fit world</button><button class="primary" data-done>Done</button>'
     );
   }
@@ -1347,7 +1360,8 @@ P.askFirst(function atlas() {
   $("pagebody").addEventListener("click", action);
   panel.onchange = (e) => {
     const k = e.target.dataset.layer;
-    if (k in layers) {
+    if (k === "lit") window.atlasLit?.choose?.(e.target.checked);
+    else if (k in layers) {
       layers[k] = e.target.checked;
       if (k === "routes" && !layers.routes) {
         layers.past = false;

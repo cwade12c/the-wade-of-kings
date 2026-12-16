@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1118">
+<title>Ideas · The Wade of Kings</title>
+<link rel="stylesheet" href="assets/palanaeum.css?v=edition-2">
+<link rel="stylesheet" href="assets/ideas.css?v=edition-3">
+</head>
+<body data-page="ideas" data-ask>
+<main class="id" id="ideas">
+  <div id="mast"></div>
+  <section class="id-stage" id="stage" aria-label="The map of ideas">
+    <div class="id-map" id="map">
+      <div class="id-firmament" aria-hidden="true"></div>
+      <canvas id="sky" role="img" aria-label="A map of the ideas in Wade's notes"></canvas>
+      <div class="id-key" id="key" role="group" aria-label="Show these kinds of idea"></div>
+      <div class="id-zoom" role="group" aria-label="Zoom">
+        <button type="button" id="z-out" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+        <button type="button" id="z-in" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+        <button type="button" id="z-fit" aria-label="Fit the map" title="Fit the map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+      <button type="button" class="id-help" id="help" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true">?</span><b>How to read the map</b></button>
+      <div class="id-howto" id="howto" role="dialog" aria-label="How to read the map" hidden></div>
+      <div class="id-tip" id="tip" role="tooltip" hidden></div>
+      <div class="id-empty" id="empty" hidden></div>
+    </div>
+    <aside class="id-card" id="card" aria-label="Ideas">
+      <button type="button" class="id-peek" id="peek" aria-expanded="false" aria-controls="cardbody"></button>
+      <div class="id-cardbody" id="cardbody"></div>
+    </aside>
+    <div class="id-dock" id="dock">
+      <div class="id-chapter"><div class="id-at" id="at"></div><p class="id-cap" id="cap" aria-live="polite"></p></div>
+      <div class="id-btns">
+        <button type="button" id="prev" aria-label="Previous chapter"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+        <button type="button" class="play" id="play" aria-label="Play the notes in order"></button>
+        <button type="button" id="next" aria-label="Next chapter"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+      </div>
+      <div class="id-orbs" id="orbs" role="group" aria-label="Choose a chapter to see the map as it stood then"></div>
+    </div>
+  </section>
+</main>
+<script src="data/palanaeum.js?v=edition-3"></script>
+<script src="assets/palanaeum.js?v=edition-3"></script>
+<script src="assets/ideas-model.js?v=edition-3"></script>
+<script src="assets/ideas.js?v=edition-3"></script>
+</body>
+</html>
