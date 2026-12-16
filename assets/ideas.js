@@ -34,9 +34,8 @@ P.askFirst(function ideasPage() {
 
   // ------------------------------------------------------------ the head
   const kickAt = (hh) => `As of ${P.unitLabel(units[hh])}`;
-  $("mast").innerHTML = P.mast("ideas", "Ideas",
-    "What Wade thinks about: each idea his own words name, beside the ideas the page names and the thinkers he brings in. Every thread is a paragraph of his.",
-    { kick: kickAt(h) });
+  const LEDE = "What Wade thinks about: each idea his own words name, beside the ideas the page names and the thinkers he brings in. Every thread is a paragraph of his.";
+  $("mast").innerHTML = P.mast("ideas", "Ideas", LEDE, { kick: kickAt(h) });
 
   // ------------------------------------------------------------ the canvas
   const map = $("map"), sky = $("sky"), ctx = sky.getContext("2d");
@@ -113,26 +112,49 @@ P.askFirst(function ideasPage() {
   }
 
   // ------------------------------------------------------------ drawing
-  let raf = 0, timer = 0;
-  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+  // A frame draws the threads and halos (layer A), the breath of what's new here (its glow and
+  // ripple), then the ideas and their names (layer B). When only the breath moves, A and B are
+  // kept as pictures and reused, as on The Unfolding; nothing is drawn while the map is off screen.
+  let raf = 0, timer = 0, dirty = true, layersStale = true, onScreen = true, last = null;
+  let layerA = null, layerB = null;
+  function kick() { dirty = true; schedule(); }
+  function schedule() { if (!raf) raf = requestAnimationFrame(frame); }
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const moving = () => camT < 1 || tweenT < 1 || drawIn < 1;
   function frame(now) {
     raf = 0;
-    let busy = false;
+    if (moving()) dirty = true;
     if (camT < 1) {
       camT = Math.min(1, (now - camStart) / 750); const e = ease(camT);
       cam.x = camFrom.x + (camTo.x - camFrom.x) * e; cam.y = camFrom.y + (camTo.y - camFrom.y) * e;
       cam.k = camFrom.k * Math.pow(camTo.k / camFrom.k, e);
-      busy = busy || camT < 1;
     }
-    if (tweenT < 1) { tweenT = Math.min(1, (now - tweenStart) / 800); busy = busy || tweenT < 1; }
-    if (drawIn < 1) { drawIn = Math.min(1, Math.max(0, (now - drawStart) / 1300)); busy = busy || drawIn < 1; }
-    settle(ease(tweenT));
-    draw(now);
+    if (tweenT < 1) tweenT = Math.min(1, (now - tweenStart) / 800);
+    if (drawIn < 1) drawIn = Math.min(1, Math.max(0, (now - drawStart) / 1300));
     const pulsing = !RM && !document.hidden && S.nodes.some((n) => (n.isNew || n.added) && shown.has(n.kind));
-    if (busy) kick();
-    else if (pulsing) { clearTimeout(timer); timer = setTimeout(kick, 40); }
+    if (dirty || !last) {
+      dirty = false; layersStale = true;
+      settle(ease(tweenT));
+      last = scene();
+      clear(ctx); drawA(ctx, last); breath(ctx, last, now); drawB(ctx, last);
+    } else if (pulsing && onScreen) {
+      if (layersStale) {
+        layerA = layerA || document.createElement("canvas");
+        layerB = layerB || document.createElement("canvas");
+        for (const c of [layerA, layerB]) { c.width = sky.width; c.height = sky.height; }
+        drawA(layerA.getContext("2d"), last); drawB(layerB.getContext("2d"), last);
+        layersStale = false;
+      }
+      clear(ctx);
+      ctx.drawImage(layerA, 0, 0);
+      breath(ctx, last, now);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(layerB, 0, 0);
+    }
+    if (moving()) kick();
+    else if (pulsing && onScreen) { clearTimeout(timer); timer = setTimeout(schedule, 40); }
   }
+  function clear(c) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, sky.width, sky.height); }
   function settle(e) {
     const ids = new Set([...to.keys(), ...from.keys()]);
     for (const id of ids) {
@@ -147,9 +169,8 @@ P.askFirst(function ideasPage() {
   }
 
   let placed = [];        // what the last frame drew, for hit tests: {id, x, y, r}
-  function draw(now) {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+  // what's on screen and where: the ideas, their threads, and what's in focus
+  function scene() {
     const k = cam.k;
     const focus = sel || hover;
     const near = new Set();
@@ -164,9 +185,6 @@ P.askFirst(function ideasPage() {
       const lit = !focus || nd.id === focus || near.has(nd.id);
       vis.push({ nd, g, x, y, r, a: d.a * (lit ? 1 : 0.26) });
     }
-    // the most-even breath for what's new here, every idea alike
-    const phase = RM ? 0 : (now % 2600) / 2600;
-    // threads, faint first and lit last
     const at = new Map(vis.map((v) => [v.nd.id, v]));
     const lines = [];
     for (const t of S.ties) {
@@ -176,7 +194,15 @@ P.askFirst(function ideasPage() {
       lines.push({ t, a, b, lit });
     }
     lines.sort((p, q2) => (p.lit - q2.lit) || (p.t.close - q2.t.close));
-    ctx.lineCap = "round";
+    // ideas: the small under the large; what's in focus on top
+    vis.sort((p, q2) => (p.nd.id === focus) - (q2.nd.id === focus) || p.r - q2.r);
+    placed = vis.map((v) => ({ id: v.nd.id, kind: v.nd.kind, x: v.x, y: v.y, r: v.r, a: v.a }));
+    return { vis, lines, focus, near };
+  }
+  // layer A: threads, faint first and lit last, then each idea's halo
+  function drawA(c, { vis, lines, focus }) {
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.lineCap = "round";
     for (const { t, a, b, lit } of lines) {
       const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
       if (len < 1) continue;
@@ -186,58 +212,63 @@ P.askFirst(function ideasPage() {
       if (focus) alpha = lit ? (t.close ? 0.95 : 0.6) : alpha * 0.16;
       alpha *= Math.min(a.a, b.a) / (focus && !lit ? 0.26 : 1);
       if (alpha <= 0.004) continue;
-      ctx.globalAlpha = Math.min(1, alpha);
-      ctx.strokeStyle = t.close ? "#f7d89c" : "#e9bd6a";
-      ctx.lineWidth = (t.close ? 1.5 : 0.9) + (lit ? 0.5 : 0) + Math.min(1.2, (t.n - 1) * 0.35);
-      if (t.isNew && drawIn < 1) { const L2 = len * 1.08; ctx.setLineDash([L2 * drawIn, L2]); } else ctx.setLineDash([]);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(mx, my, b.x, b.y); ctx.stroke();
+      c.globalAlpha = Math.min(1, alpha);
+      c.strokeStyle = t.close ? "#f7d89c" : "#e9bd6a";
+      c.lineWidth = (t.close ? 1.5 : 0.9) + (lit ? 0.5 : 0) + Math.min(1.2, (t.n - 1) * 0.35);
+      if (t.isNew && drawIn < 1) { const L2 = len * 1.08; c.setLineDash([L2 * drawIn, L2]); } else c.setLineDash([]);
+      c.beginPath(); c.moveTo(a.x, a.y); c.quadraticCurveTo(mx, my, b.x, b.y); c.stroke();
     }
-    ctx.setLineDash([]);
-    // ideas: the small under the large; what's in focus on top
-    vis.sort((p, q2) => (p.nd.id === focus) - (q2.nd.id === focus) || p.r - q2.r);
+    c.setLineDash([]);
+    for (const v of vis) {
+      const g = v.r * (v.nd.kind === "thinker" ? 3 : 3.2);
+      c.globalAlpha = v.a * (v.nd.kind === "thinker" ? 0.45 : 0.85);
+      c.drawImage(GLOW[v.nd.kind], v.x - g, v.y - g, g * 2, g * 2);
+    }
+    c.globalAlpha = 1;
+  }
+  // the most-even breath for what's new here, every idea alike: a cool glow and a ripple
+  function breath(c, { vis }, now) {
+    if (RM) return;                                     // under reduced motion: a steady ring, in layer B
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const phase = (now % 2600) / 2600, breath = 0.55 + 0.45 * Math.sin(phase * TAU);
     for (const v of vis) {
       const { nd, x, y, r } = v;
-      ctx.globalAlpha = v.a;
-      const newHere = nd.isNew || nd.added > 0;
-      // the infusing glow for what's new at the chapter on screen
-      if (newHere) {
-        const breath = RM ? 0.7 : 0.55 + 0.45 * Math.sin(phase * TAU);
-        ctx.globalAlpha = v.a * (nd.isNew ? 0.9 : 0.5) * breath;
-        const g = r * (nd.isNew ? 5.2 : 3.8);
-        ctx.drawImage(GLOW.new, x - g, y - g, g * 2, g * 2);
-        ctx.globalAlpha = v.a;
-      }
-      const g = r * (nd.kind === "thinker" ? 3 : 3.2);
-      ctx.globalAlpha = v.a * (nd.kind === "thinker" ? 0.45 : 0.85);
-      ctx.drawImage(GLOW[nd.kind], x - g, y - g, g * 2, g * 2);
-      ctx.globalAlpha = v.a;
-      if (nd.kind === "wade") sphere(x, y, r);
-      else if (nd.kind === "page") diamond(x, y, r);
-      else ring(x, y, r);
-      if (newHere) {
-        if (RM) { ctx.globalAlpha = v.a * 0.75; ctx.strokeStyle = "#d8ecff"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(x, y, r + 6, 0, TAU); ctx.stroke(); }
-        else if (nd.isNew) {
-          ctx.globalAlpha = v.a * 0.8 * (1 - phase); ctx.strokeStyle = "#e6f3ff"; ctx.lineWidth = 1.3;
-          ctx.beginPath(); ctx.arc(x, y, r + 4 + phase * r * 1.6, 0, TAU); ctx.stroke();
-        }
-        ctx.globalAlpha = v.a;
-      }
-      if (nd.id === sel) {
-        ctx.strokeStyle = "#f5d292"; ctx.lineWidth = 2; ctx.globalAlpha = v.a;
-        ctx.beginPath(); ctx.arc(x, y, r * (nd.kind === "page" ? 1.25 : 1) + 4, 0, TAU); ctx.stroke();
+      if (!(nd.isNew || nd.added > 0)) continue;
+      c.globalAlpha = v.a * (nd.isNew ? 0.9 : 0.5) * breath;
+      const g = r * (nd.isNew ? 5.2 : 3.8);
+      c.drawImage(GLOW.new, x - g, y - g, g * 2, g * 2);
+      if (nd.isNew) {
+        c.globalAlpha = v.a * 0.8 * (1 - phase); c.strokeStyle = "#e6f3ff"; c.lineWidth = 1.3;
+        c.beginPath(); c.arc(x, y, r + 4 + phase * r * 1.6, 0, TAU); c.stroke();
       }
     }
-    ctx.globalAlpha = 1;
-    labels(vis, focus, near);
-    placed = vis.map((v) => ({ id: v.nd.id, kind: v.nd.kind, x: v.x, y: v.y, r: v.r, a: v.a }));
+    c.globalAlpha = 1;
   }
-  function sphere(x, y, r) {
+  // layer B: the ideas themselves, then their names
+  function drawB(c, { vis, focus, near }) {
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const v of vis) {
+      const { nd, x, y, r } = v;
+      c.globalAlpha = v.a;
+      if (nd.kind === "wade") sphere(c, x, y, r);
+      else if (nd.kind === "page") diamond(c, x, y, r);
+      else ring(c, x, y, r);
+      if (RM && (nd.isNew || nd.added > 0)) { c.globalAlpha = v.a * 0.75; c.strokeStyle = "#d8ecff"; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, r + 6, 0, TAU); c.stroke(); }
+      if (nd.id === sel) {
+        c.strokeStyle = "#f5d292"; c.lineWidth = 2; c.globalAlpha = v.a;
+        c.beginPath(); c.arc(x, y, r * (nd.kind === "page" ? 1.25 : 1) + 4, 0, TAU); c.stroke();
+      }
+    }
+    c.globalAlpha = 1;
+    labels(c, vis, focus, near);
+  }
+  function sphere(ctx, x, y, r) {
     const g = ctx.createRadialGradient(x - r * 0.34, y - r * 0.4, r * 0.04, x, y + r * 0.08, r * 1.04);
     g.addColorStop(0, "#fffaf0"); g.addColorStop(0.16, "#ffe9b4"); g.addColorStop(0.48, "#f0c36a"); g.addColorStop(0.84, "#8d5f1d"); g.addColorStop(1, "#33220a");
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
     ctx.strokeStyle = "rgba(255,236,196,0.38)"; ctx.lineWidth = 0.8; ctx.stroke();
   }
-  function diamond(x, y, r) {
+  function diamond(ctx, x, y, r) {
     const s = r * 1.18;
     const g = ctx.createLinearGradient(x - s, y - s, x + s, y + s);
     g.addColorStop(0, "#ffffff"); g.addColorStop(0.26, "#d7ecff"); g.addColorStop(0.58, "#8ec2ef"); g.addColorStop(1, "#244b72");
@@ -250,7 +281,7 @@ P.askFirst(function ideasPage() {
     ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x - f, y - f * 0.1); ctx.lineTo(x, y + s); ctx.moveTo(x - s, y); ctx.lineTo(x + f, y - f * 0.1); ctx.stroke();
     ctx.globalAlpha /= 0.5;
   }
-  function ring(x, y, r) {
+  function ring(ctx, x, y, r) {
     ctx.fillStyle = "rgba(240,195,106,0.16)"; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
     ctx.strokeStyle = "#f0c36a"; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = "#f8dfaa"; ctx.beginPath(); ctx.arc(x, y, Math.max(1, r * 0.24), 0, TAU); ctx.fill();
@@ -264,7 +295,7 @@ P.askFirst(function ideasPage() {
   // tap still name it.
   const widths = new Map();
   let drawn = [];
-  function labels(vis, focus, near) {
+  function labels(ctx, vis, focus, near) {
     const k = cam.k, rects = [];
     const font = (g, fs) => `${g.italic ? "italic " : ""}400 ${fs}px Fell, Georgia, serif`;
     // a name's width, measured once at 100 px and scaled (type scales evenly), so an easing camera
@@ -384,6 +415,9 @@ P.askFirst(function ideasPage() {
       else if (sel) select(null);
     }
   };
+  // Safari's own pinch and scroll stay off the map (touch-action: none in ideas.css does it elsewhere)
+  sky.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  for (const t of ["gesturestart", "gesturechange"]) sky.addEventListener(t, (e) => e.preventDefault());
   sky.addEventListener("pointerup", end);
   sky.addEventListener("pointercancel", end);
   sky.addEventListener("pointerleave", () => { if (hover) { hover = null; kick(); } hideTip(); });
@@ -440,7 +474,7 @@ P.askFirst(function ideasPage() {
   });
 
   // ------------------------------------------------------------ how to read it
-  $("howto").innerHTML = `<h2>How to read the map</h2><ul>
+  $("howto").innerHTML = `<h2>How to read the map</h2><p class="lede">${esc(LEDE)}</p><ul>
     <li><i class="sw wade"></i><span><b>Wade's ideas</b>, in his ink: each one his own words name.</span></li>
     <li><i class="sw page"></i><span><b>The page's ideas</b>: a code, a philosophy or a line the book states, shown once his words point to it.</span></li>
     <li><i class="sw thinker"></i><span><b>Thinkers and terms</b> he brings in from philosophy.</span></li>
@@ -737,6 +771,7 @@ P.askFirst(function ideasPage() {
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) kick(); });
   new ResizeObserver(() => resize()).observe(map);
+  if (window.IntersectionObserver) new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; if (onScreen) schedule(); }).observe(sky);
 
   const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
   const wanted = decodeURIComponent(location.hash.slice(1));
