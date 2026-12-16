@@ -366,15 +366,25 @@ P.askFirst(function ideasPage() {
   const local = (e) => { const r = sky.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const ptrs = new Map();
   let drag = null, pinch = null, moved = false;
+  // Each time a finger lands or lifts, the fingers still down take hold of the map where it is now:
+  // one finger drags, two pinch. (A finger left over from a pinch must not drag from where it first
+  // landed, with the camera it had before the pinch: the map would leap away.)
+  function grip() {
+    const pts = [...ptrs.values()];
+    drag = pinch = null;
+    if (pts.length === 1) drag = { x: pts[0][0], y: pts[0][1], cx: cam.x, cy: cam.y };
+    else if (pts.length >= 2) {
+      const [a, b] = pts;
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: cam.k, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, cx: cam.x, cy: cam.y };
+    }
+  }
   sky.addEventListener("pointerdown", (e) => {
     ptrs.set(e.pointerId, local(e));
     try { sky.setPointerCapture(e.pointerId); } catch (_) { /* a pointer that's gone */ }
-    if (ptrs.size === 1) { const [x, y] = local(e); drag = { x, y, cx: cam.x, cy: cam.y }; moved = false; }
-    if (ptrs.size === 2) {
-      const [a, b] = [...ptrs.values()];
-      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: cam.k, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, cx: cam.x, cy: cam.y };
-      moved = true;
-    }
+    if (camT < 1) { camT = 1; Object.assign(camTo, cam); }     // a hand on the map stops the camera's glide
+    if (ptrs.size === 1) moved = false;
+    if (ptrs.size >= 2) moved = true;
+    grip();
   });
   sky.addEventListener("pointermove", (e) => {
     const [x, y] = local(e);
@@ -406,9 +416,9 @@ P.askFirst(function ideasPage() {
   });
   const end = (e) => {
     const wasTap = ptrs.size === 1 && !moved && e.type === "pointerup";
-    ptrs.delete(e.pointerId);
-    if (ptrs.size < 2) pinch = null;
-    if (!ptrs.size) { drag = null; sky.classList.remove("dragging"); }
+    if (!ptrs.delete(e.pointerId)) return;
+    grip();
+    if (!ptrs.size) sky.classList.remove("dragging");
     if (wasTap) {
       const [x, y] = local(e), p = hitAt(x, y);
       if (p) select(p.id === sel && !phone() ? null : p.id, { from: "map" });
