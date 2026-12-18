@@ -27,17 +27,21 @@
   };
   const icon = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
 
+  // [href, label, icon, line, group]. Pages in a group sit together: between faint rules in the
+  // bar, and as one row of tiles under the group's heading in the phone menu.
   const NAV = [
     ["index.html", "Home", "home", "The bookmark, and what's new"],
-    ["unfolding.html", "The Unfolding", "unfolding", "Who's tied to whom, and whose eyes tell each chapter"],
-    ["atlas.html", "Atlas", "atlas", "Follow journeys across the map, one chapter at a time"],
-    ["ideas.html", "Ideas", "ideas", "What Wade thinks about, beside the ideas the page names"],
+    ["unfolding.html", "The Unfolding", "unfolding", "Who's tied to whom, and whose eyes tell each chapter", "maps"],
+    ["atlas.html", "Atlas", "atlas", "Follow journeys across the map, one chapter at a time", "maps"],
+    ["ideas.html", "Ideas", "ideas", "What Wade thinks about, beside the ideas the page names", "maps"],
     ["dispatches.html", "Dispatches", "dispatches", "Maps, posters and illustrated guides"],
     ["codex.html", "Codex", "codex", "Everyone and everything met so far"],
     ["journal.html", "Journal", "journal", "Every chapter, and what Wade made of it"],
     ["ledger.html", "Theories", "theories", "Predictions, questions and The Deep End"],
     ["chronicle.html", "Chronicle", "chronicle", "The read itself, day by day"],
   ];
+  // a group's heading in the phone menu, and the quiet line beside it
+  const GROUPS = { maps: ["The maps", "One chapter, three ways"] };
   const FOLDERS = {
     people: "People", peoples: "Peoples and groups", places: "Places", things: "Things",
     systems: "Systems and customs", fieldguide: "Field guide", lore: "Lore",
@@ -453,8 +457,10 @@
   function header() {
     const here = document.body.dataset.page === "dispatch" ? "dispatches.html" : (location.pathname.split("/").pop() || "index.html");
     const hereNav = NAV.find(([href]) => href === here);
-    const nav = NAV.map(([href, label, ic]) =>
-      `<a href="${root}${href}"${href === here ? ' aria-current="page"' : ""}>${label}</a>`).join("");
+    const cur = (href) => (href === here ? ' aria-current="page"' : "");
+    const nav = NAV.map(([href, label, , , group], i) =>
+      (i && group !== NAV[i - 1][4] ? '<span class="nav-rule" aria-hidden="true"></span>' : "") +
+      `<a href="${root}${href}"${cur(href)}>${label}</a>`).join("");
     const hz = DATA.meta.horizon, f = friendH();
     const at = f !== null ? units[f] : unitById[hz.id];
     const el = document.createElement("header");
@@ -488,7 +494,26 @@
     document.addEventListener("click", (ev) => { if (!pop.hidden && !pop.contains(ev.target)) closePop(); });
     document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePop(); });
 
-    // The phone menu: every page as a large row with a line of what it holds.
+    // The phone menu: every page as a large row with a line of what it holds, except a group,
+    // which is one row of tiles under its own heading.
+    let rows = "";
+    for (let i = 0; i < NAV.length;) {
+      const [href, label, ic, desc, group] = NAV[i];
+      if (!group) {
+        rows += `<a href="${root}${href}"${cur(href)} style="--i:${i}">
+          <span class="menu-ico">${icon(ic)}</span><span class="menu-txt"><b>${label}</b><span>${desc}</span></span></a>`;
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < NAV.length && NAV[j][4] === group) j++;
+      rows += `<div class="menu-group" role="group" aria-label="${GROUPS[group][0]}">
+        <p class="menu-group-head" aria-hidden="true" style="--i:${i}"><span>${GROUPS[group][0]}</span><span>${GROUPS[group][1]}</span></p>
+        <div class="menu-tiles">${NAV.slice(i, j).map(([h, l, c], k) =>
+          `<a class="menu-tile" href="${root}${h}"${cur(h)} style="--i:${i + k}">
+            <span class="menu-ico">${icon(c)}</span><b>${l}</b></a>`).join("")}</div></div>`;
+      i = j;
+    }
     const menu = document.createElement("div");
     menu.className = "menu-sheet";
     menu.hidden = true;
@@ -498,9 +523,7 @@
     menu.innerHTML = `<div class="menu-inner">
       <div class="menu-top"><span class="masthead"><span class="sigil-mark" aria-hidden="true"></span>${esc(DATA.meta.title)}</span>
         <button type="button" class="icon-btn menu-close" aria-label="Close the menu">${icon("close")}</button></div>
-      <nav class="menu-list" aria-label="Pages">${NAV.map(([href, label, ic, desc], i) =>
-        `<a href="${root}${href}"${href === here ? ' aria-current="page"' : ""} style="--i:${i}">
-          <span class="menu-ico">${icon(ic)}</span><span class="menu-txt"><b>${label}</b><span>${desc}</span></span></a>`).join("")}</nav>
+      <nav class="menu-list" aria-label="Pages">${rows}</nav>
       <div class="menu-bookmark"><p class="bp-line">${bookmarkLine()}</p>
         <label class="bp-label" for="friend-select-m">Reading along? Set your bookmark:</label>${friendSelect("friend-select-m")}${copyBtn()}</div>
     </div>`;
