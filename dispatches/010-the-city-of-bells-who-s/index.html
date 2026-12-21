@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dispatch · The Wade of Kings</title>
-<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-4">
+<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-5">
 <style>
   .dx .living { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--rule); border-radius: 999px; padding: .1rem .65rem; color: var(--sphere); }
   .dx .living i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--sphere); box-shadow: 0 0 10px var(--sphere); }
@@ -191,6 +191,8 @@
       { t: "Lit only by small emerald lamps, hundreds upon hundreds of them: the Kharbranthian royal treasury", c: "wok:33" },
       { t: "Never damp. Long troughs of white powder sit at the end of each room", c: "wok:33" },
       { t: "Its filing system is now standard for many of Roshar's libraries", c: "wok:33" },
+      { t: "Fifty-seven levels, with a large infused diamond marking the lowest point", c: "wok:45" },
+      { t: "The main shaft was already there; the Kharbranthians cut out the rooms for the books", c: "wok:45", b: "said: Kabsal" },
     ] },
   ].filter((p) => seen(p.first));
   const placeById = Object.fromEntries(PLACES.map((p) => [p.id, p]));
@@ -233,6 +235,7 @@
       { t: "Writes that even the Palanaeum doesn't hold the secrets she seeks, though she finds hints", c: "wok:28", b: "said: Jasnah" },
       { t: "Walks Shallan down the murder street at night and Soulcasts the four footpads who come at them; she feels she has taken advantage of the king's hospitality", c: "wok:36" },
       { t: "Accepts Shallan's verdict on the killings without agreeing, and gives her a free day. Her room holds notebooks on Urithiru, on the Shattered Plains and, the largest, on the Voidbringers", c: "wok:42" },
+      { t: "Tells Shallan about Urithiru, but not what she's after; finds her bleeding on the floor and shouts for help", c: "wok:45" },
     ] },
     { id: "shallan", at: "veil", xy: [458, 304], side: "r", tie: null, facts: [
       { t: "Arrives months behind Jasnah, amazed by the crowds", c: "wok:3" },
@@ -243,6 +246,7 @@
       { t: "Tells Jasnah she has no authority to kill, “not in someone else's city”; that night she swaps the Soulcasters in Jasnah's rooms", c: "wok:36" },
       { t: "Sits in her windowless stone chamber in the Conclave drawing the alley deaths; later tries the stolen Soulcaster, unseen, deep in the shalebark maze of the palace gardens", c: "wok:39" },
       { t: "Hears a whisper in her room and blames the maid; searches Jasnah's room, picnics with Kabsal in the gardens, then chooses to spend her free day studying", c: "wok:42" },
+      { t: "Tells Kabsal she's leaving in the morning. Symbol-headed figures in her drawings chase her from the Veil to her room, where she turns a goblet to blood and cuts her arm to hide it", c: "wok:45" },
     ] },
     { id: "varas", at: "palanaeum", xy: [412, 432], side: "r", tie: { t: "Shallan once drew for him", type: "support", c: "wok:29", b: "said: Taravangian" }, facts: [
       { t: "The Palanaeum's assistant chief of collections, and a distant cousin of the king", c: "wok:29", b: "said: Taravangian" },
@@ -254,6 +258,7 @@
       { t: "Jasnah mocks him away, and warns Shallan he will eventually ask her to steal the Soulcaster", c: "wok:33", b: "said: Jasnah" },
       { t: "Leaves her a basket of bread and bluebar jam with the master-servants", c: "wok:39" },
       { t: "Skips cataloging duty to picnic with her over Azish truthberry jam; hints he could leave the ardentia, and ducks when the king passes", c: "wok:42" },
+      { t: "Finds her on a lower level and tells her what the ardents believe about the Voidbringers; offers to go home with her to Jah Keved, and pays for a sketch of them together", c: "wok:45" },
     ] },
     { id: "habsant", at: "palanaeum", xy: [462, 548], side: "r", tie: { t: "A brother ardent who, Kabsal jokes, might actually be stuffed", c: "wok:33", b: "said: Kabsal" }, facts: [] },
     { id: "ixil", at: "palanaeum", xy: [404, 520], side: "l", tie: { t: "With the king, thinks Kabsal is on cataloging duty", c: "wok:42", b: "said: Kabsal" }, facts: [] },

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dispatch · The Wade of Kings</title>
-<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-4">
+<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-5">
 <style>
   .dx .living { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--rule); border-radius: 999px; padding: .1rem .65rem; color: var(--sphere); }
   .dx .living i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--sphere); box-shadow: 0 0 10px var(--sphere); }
@@ -183,7 +183,7 @@
     "deep dark green": { h: 140, s: 30, l: 20 }, "dark green": { h: 145, s: 34, l: 24 }, "green": { h: 120, s: 45, l: 50 },
     "yellow": { h: 50, s: 75, l: 58 }, "light grey": { h: 210, s: 8, l: 68 }, "sapphire": { h: 212, s: 90, l: 62 }, "violet": { h: 272, s: 50, l: 52 },
     "bright blue, almost white": { h: 205, s: 70, l: 84 }, "deep blue": { h: 222, s: 72, l: 38 }, "light tan": { h: 34, s: 42, l: 60 }, "light violet": { h: 272, s: 46, l: 64 }, "light green": { h: 120, s: 40, l: 62 },
-    "pale blue": { h: 206, s: 55, l: 70 },
+    "pale blue": { h: 206, s: 55, l: 70 }, "bright blue": { h: 208, s: 80, l: 60 }, "very dark violet": { h: 272, s: 42, l: 20 },
   };
   const swatchCol = (w) => ART.hsl(T[w].h, T[w].s, Math.max(T[w].l, 45));
 
@@ -229,6 +229,8 @@
     {"n": "Hashal", "w": "pale blue", "g": "light", "c": "wok:43", "note": "Bridge Four's new captain's wife, who speaks for him; her eyes a pale blue."},
     {"n": "Amaram", "w": "light tan", "g": "light", "c": "wok:44", "note": "Highmarshal, Roshone's cousin; a lean man with light tan eyes."},
     {"n": "Lirin", "w": "dark brown", "g": "dark", "c": "wok:44", "note": "Kaladin's father, a surgeon of the second nahn; Amaram calls him \u201cdarkborn.\u201d"},
+    {"n": "a Sadeas officer", "w": "bright blue", "g": "light", "c": "wok:46", "note": "Perhaps seventh dahn; he kicks a courtesan in the street and backs down from Adolin's Blade."},
+    {"n": "Dunny", "w": "very dark violet", "g": "colour", "c": "wok:46", "note": "He says you can see it in bright sunlight, and Sigzil thinks it means Veden blood. Moash says they aren't violet."},
   ].filter((p) => seen(p.c));
 
   // ------------------------------------------------------------ hero
@@ -351,6 +353,12 @@
     {"h": "Rising a nahn", "t": "Amaram tells the recruits that distinguishing themselves and rising to high rank could mean an increase of one nahn for them and their children.", "c": "wok:44", "b": "said: Amaram"},
     {"h": "Marriage", "t": "Lighteyes marry much younger women all the time, Hesina says; their marriages are often about securing house loyalty.", "c": "wok:44", "b": "said: Hesina"},
     {"h": "Mixed blood", "t": "Some would find Laral's dark hair sprinkled with foreigner blond unappealing, for its indication of mixed blood.", "c": "wok:44"},
+    {"h": "Leaving the ardentia", "t": "If Kabsal left the ardentia he'd be demoted to tenth dahn, almost as low as a darkeyes.", "c": "wok:45"},
+    {"h": "The law on Blades", "t": "Moash says any man can win a Shardblade, slave or free, lighteyes or dark: “It's the law.” Kaladin answers, “Assuming they follow the law.”", "c": "wok:46", "b": "said: Moash"},
+    {"h": "Other ways to rule", "t": "In Babatharnam the oldest rule, and the ruling family kills anyone else who gets old enough. To Sigzil, eye color is not so odd a method.", "c": "wok:46", "b": "said: Sigzil"},
+    {"h": "Knots on the shoulder", "t": "White knots mark darkeyed citizen officers, squadleaders and sergeants. Adolin's are golden; Kaladin reads second or third dahn.", "c": "wok:46"},
+    {"h": "As high as he can go", "t": "In Amaram's army a darkeyed man can't rise above squadleader; he has to travel to the Shattered Plains to go any higher.", "c": "wok:47"},
+    {"h": "If the stories are right", "t": "Taking the Shardblade would make Kaladin one of them: his eyes would even change. The handful of darkeyed men who have won one live forever in song and story.", "c": "wok:47"},
   ].filter((f) => seen(f.c));
   document.getElementById("customs").innerHTML = CUSTOMS.map((f) => `<div class="custom"><h4>${f.h}</h4><p>${f.t} ${cite(f.c)}${basis(f.b)}</p></div>`).join("");
 
@@ -373,6 +381,8 @@
     {"t": "Masked in Bornwater, Szeth shows only his eyes and bald head: Shin eyes, too round and slightly too large, which the people there think like a child's, and which unnerve them", "c": "wok:i6"},
     {"t": "Deathspren have deep red eyes that glow, leaving trails of burning light", "c": "wok:38"},
     {"t": "As Kaladin draws in Stormlight from Teft's spheres, his eyes snap open and leak light too, faintly coloured amber", "c": "wok:38"},
+    {"t": "In his dream Kaladin sees a man in white with large Shin eyes, who almost seems to see him", "c": "wok:46"},
+    {"t": "The aged face in the storm has eyes full of stars", "c": "wok:46"},
   ].filter((f) => seen(f.c));
   document.getElementById("devs").innerHTML = devs.join("") + `<ul class="facts">${MORE.map((f) => li(f, "#a9b3c1")).join("")}</ul>`;
   const summon = document.getElementById("summon");
@@ -387,11 +397,12 @@
   // ------------------------------------------------------------ still dark
   const UNK = [
     { t: "Why eye colour decides rank at all, beyond Cenn's belief that the Heralds choose brightlords at birth", c: "wok:1" },
-    { t: "Which way the dahn numbers run, and how many dahns and nahns there are", c: "wok:8" },
+    { t: "Which way the dahn numbers run, and how many dahns and nahns there are", c: "wok:8", until: "wok:45" },
+    { t: "How many dahns and nahns there are (tenth dahn is almost as low as a darkeyes)", c: "wok:45" },
     { t: "What Wit is, if he's neither lighteyed nor darkeyed", c: "wok:12" },
     { t: "What the fourth and fifth nahns allow", c: "wok:16" },
     {"t": "Whether the Lost Radiants were darkeyes (your <a href=\"../../ledger.html\">Q-034</a>)", "c": "wok:15"},
-  ].filter((f) => seen(f.c));
+  ].filter((f) => seen(f.c) && !(f.until && seen(f.until)));
   document.getElementById("unknowns").innerHTML = UNK.map((f) => li(f, "#7d8899")).join("");
 })();
 </script>

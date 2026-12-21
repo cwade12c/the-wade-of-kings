@@ -95,6 +95,8 @@ P.askFirst(function atlas() {
     elhokar: "#e6968b",
     bluth: "#bbdc89",
     tvlakv: "#e8acf4",
+    sigzil: "#69e7d5", // clear of Adolin, who first shares a stop with him at ch 46
+    unmade: "#f9b19f", // clear of the gold pin
   };
   // Everyone else takes a hue from their id alone, spaced evenly to the eye
   // (OKLCH), at one of three lightnesses, and never from the yellow-gold band

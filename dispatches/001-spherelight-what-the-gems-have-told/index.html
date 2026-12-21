@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dispatch · The Wade of Kings</title>
-<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-4">
+<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-5">
 <style>
   .dx { --velvet: #0d1219; }
   .dx .page-head { padding-bottom: 0.5rem; }
@@ -202,6 +202,9 @@
       {"t": "Diamond spheres hang in chandeliers above Dalinar's sitting room", "c": "wok:26"},
       {"t": "Jasnah turns a footpad into quartz; the diamond in her Soulcaster fades, with plenty of Stormlight still left in it", "c": "wok:36"},
       {"t": "Teft has kept three small diamond spheres back from his wages for a long while", "c": "wok:38"},
+      {"t": "A large infused diamond marks the lowest point of the Palanaeum's great shaft", "c": "wok:45"},
+      {"t": "Three diamond marks in a crystal goblet are the only light in Shallan's bedroom", "c": "wok:45"},
+      {"t": "One diamond sphere lights the bridgemen's barrack during the storm. It flickers and goes dun; Moash blames Gaz for paying them in dun spheres", "c": "wok:46"},
     ]},
     { id: "garnet", name: "Garnet", light: "deep violet", facts: [
       { t: "Most of the chandeliers in Kharbranth's Conclave are hung with deep violet garnets", c: "wok:5" },
@@ -210,6 +213,7 @@
       {"t": "Kaladin reckons five diamond marks to a garnet", "c": "wok:17"},
       {"t": "A few garnets mounted on the walls are the only light in the barrack where Dalinar shelters from the storm", "c": "wok:18"},
       {"t": "Teft pulls out a handful of garnet chips he meant to spend that night; they glow in his palm and light the knobweed milking", "c": "wok:23"},
+      {"t": "Kabsal carries a garnet lantern that paints his face blue; he gives Shallan the garnet broam inside it as payment for a sketch", "c": "wok:45"},
     ]},
     { id: "amethyst", name: "Amethyst", light: "a soft violet light", facts: [
       { t: "Amethyst broams light the Palanaeum's lift with “a soft violet light”", c: "wok:7" },
@@ -333,7 +337,7 @@
   // ------------------------------------------------------------ matrix
   const SEEN = {
     "diamond chip": ["wok:3"], "diamond mark": ["wok:11"], "diamond broam": ["wok:8"], "emerald broam": ["wok:6", "wok:8"],
-    "sapphire broam": ["wok:7"], "amethyst broam": ["wok:7"], "sapphire mark": ["wok:17"], "garnet mark": ["wok:17"], "topaz mark": ["wok:30"],
+    "sapphire broam": ["wok:7"], "amethyst broam": ["wok:7"], "sapphire mark": ["wok:17"], "garnet mark": ["wok:17"], "topaz mark": ["wok:30"], "garnet broam": ["wok:45"], "emerald chip": ["wok:46"],
   };
   const sizes = ["chip", "mark", "broam"];
   document.getElementById("matrix").innerHTML = `<tr><th></th>${sizes.map((s) => `<th>${s}</th>`).join("")}</tr>` +
@@ -375,6 +379,7 @@
     {"amt": "2, then 3 clearmarks", "what": "the apothecary's first offers for Kaladin's knobweed sap, while he claims wild knobweed is worthless", "c": "wok:27", "g": "diamond"},
     {"amt": "1 skymark", "what": "what Kaladin gets for the sap: half the apothecary's price to the army, and half a month of Kaladin's pay", "c": "wok:27", "g": "sapphire"},
     {"amt": "5 clearmarks a day", "what": "a common darkeyed soldier's pay, so a skymark is a week's wages to him", "c": "wok:27", "g": "diamond"},
+    {"amt": "1 emerald chip", "what": "Adolin's tip to Kaladin for carrying a message: more than he normally earns in two weeks", "c": "wok:46", "g": "emerald"},
   ].filter((p) => seen(p.c));
   document.getElementById("prices").innerHTML = PRICES.map((p) => `<div class="price" style="--c:${p.g ? ART.GEMS[p.g].glow : "#a9b3c1"}">
     <div class="amt">${p.amt}</div><div class="what">${p.what}</div>${cite(p.c)}</div>`).join("");

@@ -60,11 +60,14 @@
       quotes: [
         { t: "Painspren—like small orange hands with overly long fingers—were crawling around him, reacting to his agony.", c: "wok:1", b: "seen" },
         { t: "tiny orange hands stretching up from the ground.", c: "wok:17", b: "seen" },
+        { t: "like small orange hands or bits of sinew, reaching up from the ground amid the blood of the fallen.", c: "wok:47", b: "seen" },
       ],
       observers: [
         { who: "cenn", note: "watches them crawl around his wounded leg", c: "wok:1" },
         { who: "shallan", note: "they crawl out of the wall near her head", c: "wok:8" },
         { who: "kaladin", note: "sees them around the wounded bridgemen", c: "wok:17" },
+        { who: "kaladin", note: "sees them gather around a beaten courtesan", c: "wok:46" },
+        { who: "kaladin", note: "a year ago, sees them swarm the battlefield", c: "wok:47" },
       ] },
     { id: "windspren", name: "Windspren", first: "wok:2", seenAt: "wok:2", tier: "seen",
       palette: ["#eaf6ff", "#ffffff", "#8cc8ff"], catalyst: { ground: "plateau", tool: "weather" },
@@ -73,10 +76,12 @@
         { t: "nothing more than a ribbon of light without form.", c: "wok:2", b: "seen" },
         { t: "Were windspren attracted to gusts of wind, or were they the gusts of wind?", c: "wok:4", b: "seen" },
         { t: "thousands upon thousands of windspren zipping before it.", c: "wok:34", b: "seen" },
+        { t: "A translucent white form zipped away, spinning with a carefree air.", c: "wok:47", b: "seen" },
       ],
       observers: [
         { who: "kaladin", note: "is followed by one for months", c: "wok:2" },
         { who: "rysn", note: "sees none at all in Shinovar's wind", c: "wok:i4" },
+        { who: "kaladin", note: "a year ago, has his pouch stuck to his belt by one", c: "wok:47" },
       ] },
     { id: "syl", name: "Syl", first: "wok:2", seenAt: "wok:2", tier: "seen",
       palette: ["#f4fbff", "#ffffff", "#a9d4ff"], catalyst: { ground: "plateau", tool: "weather" },

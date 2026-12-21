@@ -326,6 +326,12 @@ blockquote.wade .book-line .bl-src { display: flex; align-items: center; flex-wr
 blockquote.wade .book-line .bl-src .cite { letter-spacing: normal; text-transform: none; font-size: 0.78rem; font-weight: 400; }
 blockquote.wade .wv { display: block; position: relative; }
 blockquote.wade em { font-style: normal; }
+/* A list he wrote inside a paragraph. */
+blockquote.wade :is(ul, ol) { margin: 0.55rem 0 0.2rem; padding-left: 1.25em; }
+blockquote.wade :is(ul, ol) li { margin: 0.32rem 0; padding: 0; }
+blockquote.wade ul { list-style: disc; }
+blockquote.wade ol { list-style: decimal; }
+blockquote.wade :is(ul, ol) li::marker { color: var(--ink); }
 blockquote.wade:has(> .book-line)::before { content: none; }
 blockquote.wade:has(> .book-line) .wv::before { content: "\201C"; position: absolute; left: -2.25rem; top: -0.55rem; font: 400 3.2rem/1 var(--display); font-style: normal; color: var(--ink); text-shadow: 0 0 18px rgba(240, 195, 106, 0.45); }
 @media (max-width: 520px) { blockquote.wade { padding: 0.95rem 1rem 0.85rem 2.3rem; font-size: 1.1em; } blockquote.wade::before { left: 0.45rem; font-size: 2.6rem; } blockquote.wade .book-line { margin-left: -1.3rem; } blockquote.wade:has(> .book-line) .wv::before { left: -1.85rem; font-size: 2.6rem; } }
@@ -2137,7 +2143,8 @@ blockquote.wade.hide { display: none; }
 .jr-toc h3 { font: 400 1.25rem/1.2 var(--display); letter-spacing: 0; text-transform: none; color: var(--gold); margin: 1.4rem 0 .45rem .4rem; }
 .jr-toc a { font-size: .95rem; padding: .32rem .45rem; }
 .jr-toc a b { font-size: .85em; }
-.jr-grid { grid-template-columns: 16rem minmax(0, 1fr); }
+/* Wide screens only: below this the chapter list is a panel, and the notes take the full width. */
+@media (min-width: 981px) { .jr-grid { grid-template-columns: 16rem minmax(0, 1fr); } }
 /* the context row in Read Along's head: whose eyes, when, where */
 .ra-context { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: .9rem 0 0; color: #d0dcea; font-size: .98rem; }
 .ra-pov { display: inline-flex; align-items: center; gap: .4rem; color: #fff; font-weight: 700; text-decoration: none; }
