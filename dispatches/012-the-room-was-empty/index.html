@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dispatch · The Wade of Kings</title>
+<link rel="stylesheet" href="../../assets/palanaeum.css?v=edition-5">
+<style>
+  .rw .page-head h1 { line-height: 1; }
+  .rw .page-head .subtitle { display: block; font-family: var(--display); font-style: italic; font-size: var(--step-2); color: var(--dusk); margin-top: .35rem; }
+  .rw section.block { margin: 3.2rem 0; } .rw section.block > h2 { font-size: var(--step-2); margin-bottom: .35rem; } .rw section.block > .sub { color: var(--dusk); max-width: 62ch; margin-bottom: 1.2rem; }
+  .rw-frame { position: relative; margin: 1.6rem auto 0; max-width: 1280px; border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 40px 90px -40px rgba(0,0,0,.95), 0 0 0 1px rgba(255,255,255,.06); }
+  .rw-stage { position: relative; aspect-ratio: 16 / 9; background: #000; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  @media (max-width: 760px) and (orientation: portrait) { .rw-stage { aspect-ratio: 3 / 4; } }
+  .rw-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .rw-frame.fill { position: fixed; inset: 0; z-index: 2000; margin: 0; max-width: none; border-radius: 0; } .rw-frame.fill .rw-stage, .rw-frame:fullscreen .rw-stage { position: absolute; inset: 0; aspect-ratio: auto; } .rw-frame:fullscreen { border-radius: 0; max-width: none; margin: 0; }
+
+  .rw-cap, .rw-word { position: absolute; margin: 0; opacity: 0; transition: opacity .7s ease; pointer-events: none; text-align: center; font-family: var(--display); font-style: italic; z-index: 2; }
+  .rw-cap { left: 7%; right: 7%; bottom: 7%; color: #f1e8d6; font-size: clamp(1rem, 1.9vw, 1.5rem); line-height: 1.32; text-shadow: 0 1px 2px #000, 0 0 14px #000, 0 0 30px rgba(0,0,0,.9); }
+  .rw-frame.fill .rw-cap, .rw-frame:fullscreen .rw-cap { bottom: max(9%, calc(env(safe-area-inset-bottom) + 4.8rem)); font-size: clamp(1.08rem, 1.9vw, 1.6rem); }
+  .rw-cap::before { content: ''; position: absolute; z-index: -1; inset: -3.2rem -20% -9rem; background: radial-gradient(60% 60% at 50% 52%, rgba(0,0,0,.72), rgba(0,0,0,.42) 48%, transparent 76%); }
+  .rw-cap small { display: block; margin-top: .4rem; font: 400 .66rem var(--text); font-style: normal; letter-spacing: .2em; text-transform: uppercase; color: #b9ae9b; } .rw-cap small a { color: inherit; }
+  .rw-cap.ink { color: #2b2622; text-shadow: none; } .rw-cap.ink::before { display: none; } .rw-cap.ink small { color: #6d6458; }
+  .rw-word { left: 6%; right: 6%; top: 44%; font-size: clamp(1.6rem, 4.4vw, 3rem); color: #cfd8e6; letter-spacing: .05em; text-shadow: 0 0 34px rgba(170,195,235,.5), 0 0 6px rgba(0,0,0,.8); }
+  .rw-word.sh { top: 20%; color: #f1e8d6; letter-spacing: 0; text-shadow: 0 0 10px #000; } .rw-word.s { color: #f1e8d6; letter-spacing: 0; text-shadow: 0 0 10px #000; } .rw-word.m { color: #ffd9a0; letter-spacing: .02em; text-shadow: 0 0 40px rgba(255,150,50,.65), 0 0 6px rgba(0,0,0,.9); }
+  .rw-word.mh { top: 22%; color: #ffe2b4; letter-spacing: .02em; text-shadow: 0 0 36px rgba(255,150,50,.7), 0 0 5px rgba(0,0,0,.95), 0 1px 14px rgba(0,0,0,.8); }
+  @media (min-aspect-ratio: 1/1) { .rw-word.sh { top: 7%; } }
+  .rw-cap.on, .rw-word.on { opacity: 1; } .rw-frame.nocap .rw-cap { display: none; }
+  .rw-end { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: .5rem; text-align: center; color: #f1e8d6; opacity: 0; transition: opacity 1.4s ease; pointer-events: none; } .rw-end.on { opacity: 1; }
+  .rw-end b { font: italic 400 clamp(2.1rem, 6vw, 4rem)/1.05 var(--display); } .rw-end span { font: 400 .72rem var(--text); letter-spacing: .22em; text-transform: uppercase; color: #a79d8b; }
+
+  .rw-start { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: .8rem; border: 0; cursor: pointer; color: #f4ead6; font: inherit; padding: 1rem; background: radial-gradient(70% 60% at 50% 50%, rgba(3,5,9,.10), rgba(0,0,0,.62)); } .rw-start[hidden] { display: none; } .rw-start[disabled] { cursor: progress; }
+  .rw-start b { font: italic 400 clamp(1.5rem, 3.4vw, 2.3rem) var(--display); text-shadow: 0 2px 14px #000; } .rw-start small { font: 400 var(--step--1) var(--text); color: #d5cbb8; min-height: 1.3em; text-shadow: 0 1px 6px #000; }
+  .rw-start i { display: grid; place-items: center; width: 4.8rem; height: 4.8rem; border-radius: 50%; background: rgba(10,14,22,.45); border: 1px solid rgba(215,228,250,.62); box-shadow: 0 0 44px rgba(190,212,250,.35); transition: transform .3s, opacity .4s; } .rw-start[disabled] i { opacity: .35; } .rw-start:not([disabled]):hover i, .rw-start:focus-visible i { transform: scale(1.07); } .rw-start svg { width: 1.6rem; margin-left: .25rem; }
+  .rw-veil { position: absolute; inset: 0; z-index: 9; display: none; place-items: center; text-align: center; padding: 2rem; background: rgba(5,6,10,.97); color: var(--parchment); } .rw-veil.on { display: grid; } .rw-veil strong { display: block; font: 400 var(--step-2) var(--display); margin-bottom: .4rem; }
+
+  .rw-deck { display: grid; grid-template-columns: auto 1fr auto auto auto auto; gap: .6rem; align-items: center; padding: .7rem 1rem; background: #0a0d13; border-top: 1px solid rgba(255,255,255,.06); }
+  .rw-frame.fill .rw-deck, .rw-frame:fullscreen .rw-deck { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; border: 0; background: linear-gradient(0deg, rgba(0,0,0,.85), transparent); padding: 2.6rem 1rem max(.9rem, env(safe-area-inset-bottom)); transition: opacity .45s; } .rw-frame.fill.quiet .rw-deck, .rw-frame:fullscreen.quiet .rw-deck { opacity: 0; pointer-events: none; } .rw-frame:fullscreen.quiet { cursor: none; }
+  .rw-deck button { display: inline-grid; place-items: center; min-width: 2.75rem; height: 2.75rem; border-radius: 999px; border: 1px solid var(--rule); background: rgba(12,16,24,.8); color: var(--parchment); cursor: pointer; padding: 0 .7rem; } .rw-deck button.play { width: 3rem; height: 3rem; background: var(--parchment); color: var(--abyss); border: 0; } .rw-deck button[aria-pressed="true"] { border-color: var(--sphere); color: var(--sphere); } .rw-deck svg { width: 1.05rem; height: 1.05rem; }
+  .rw-line { position: relative; height: 2.75rem; display: grid; align-items: center; } .rw-line .track { position: absolute; left: 0; right: 0; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; } .rw-line .done { height: 100%; width: 0; background: linear-gradient(90deg, #8d9cb4, #f3f6ff); } .rw-line .tk { position: absolute; top: 50%; width: 2px; height: 10px; margin-left: -1px; transform: translateY(-50%); background: rgba(255,255,255,.22); } .rw-line input { position: relative; z-index: 2; width: 100%; margin: 0; opacity: 0; height: 2.75rem; cursor: pointer; }
+  .rw-time { font: 400 var(--step--1) var(--text); font-variant-numeric: tabular-nums; color: var(--mist); min-width: 5.6rem; text-align: right; } @media (max-width: 560px) { .rw-time { display: none; } .rw-deck { grid-template-columns: auto 1fr auto auto auto; gap: .45rem; padding: .6rem .7rem; } }
+  .rw-beats { list-style: none; margin: .95rem auto 0; padding: 0 0 .4rem; max-width: 1280px; display: flex; gap: .45rem; overflow-x: auto; scrollbar-width: thin; } .rw-beats button { white-space: nowrap; padding: .55rem .9rem; border-radius: 999px; border: 1px solid var(--rule); background: var(--deep); color: var(--dusk); font: 400 var(--step--1) var(--text); cursor: pointer; } .rw-beats em { font-style: normal; font-variant-numeric: tabular-nums; color: var(--mist); margin-right: .45rem; } .rw-beats button:hover, .rw-beats button[aria-current="true"] { color: var(--parchment); border-color: var(--sphere); background: var(--slate); }
+  .rw-credits { color: var(--dusk); font-size: var(--step--1); columns: 2 22rem; column-gap: 2rem; padding-left: 1.2rem; } .rw-credits li { margin: .25rem 0; break-inside: avoid; } .rw-credits a { color: var(--sphere); } .rw-made { color: var(--dusk); max-width: 68ch; }
+  .capture .rw-deck, .capture .rw-start { display: none !important; }
+</style>
+</head>
+<body data-page="dispatch" data-root="../../" data-ask data-piece="012">
+<template id="work">
+<main class="wrap dispatch-page rw">
+  <header class="page-head">
+    <p class="eyebrow">Dispatch #012 · safe through <span class="stamp" id="safe"></span></p>
+    <h1>The Room Was Empty<span class="subtitle">Shallan and the sea of beads</span></h1>
+    <p class="lede">The end of Chapter 45, through Shallan’s eyes. She draws her room to calm herself, and the drawing isn’t empty. Two minutes, drawn live. Headphones on, lights off.</p>
+  </header>
+  <section class="rw-frame" id="frame" aria-label="A two-minute film of the end of Chapter 45, through Shallan's eyes">
+    <div class="rw-stage" id="stage">
+      <canvas id="cv" role="img" aria-label="Shallan's bedroom drawn in charcoal, then coming apart into a sea of glass beads"></canvas>
+      <p class="rw-cap" id="cap" aria-live="polite"></p><p class="rw-word" id="word" aria-live="polite"></p>
+      <div class="rw-end" id="end"><b>The Room Was Empty</b><span>The Way of Kings · Chapter 45</span></div>
+      <button type="button" class="rw-start" id="start" disabled><i><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3.8v16.4L20 12z"/></svg></i><b>Pick up the charcoal</b><small id="msg">lighting the spheres</small></button>
+      <div class="rw-veil" id="veil"><div><strong id="veilhead"></strong><p class="muted" id="veilmsg"></p></div></div>
+    </div>
+    <div class="rw-deck">
+      <button type="button" class="play" id="play" aria-label="Play"></button>
+      <div class="rw-line"><div class="track"><div class="done" id="done"></div></div><div id="ticks"></div><input type="range" id="scrub" min="0" max="121" step="0.05" value="0" aria-label="Move through the film"></div>
+      <span class="rw-time" id="time">0:00 / 2:01</span>
+      <button type="button" id="words" aria-label="The book's words" aria-pressed="true" title="The book's words"></button>
+      <button type="button" id="mute" aria-label="Mute" aria-pressed="false"></button>
+      <button type="button" id="fill" aria-label="Fill the screen" aria-pressed="false" title="Fill the screen"></button>
+    </div>
+  </section>
+  <ol class="rw-beats" id="beats" aria-label="Moments in the film"></ol>
+  <section class="block"><h2>How it was made</h2>
+    <p class="rw-made">Almost everything moves live in your browser. The room and the charcoal are paintings laid over one small stone bedroom, and the drawing is made stroke by stroke: the line, her hand and the scratch of the charcoal all follow the same list of marks. The goblet is real glass to the light: each ray bends in, bounces and bends out. Its change is the one shot made beforehand. A million and a half drops of blood were let go and followed until they had run off the table. The sea has no end because no bead in it is stored; each one is worked out where your eye meets it, and light bends through it, which is why every bead holds the sun and the flames upside down. The wave is that same sea, turned about an axis until it breaks.</p>
+    <p class="rw-made">The sound is made for headphones. About a hundred thousand beads were struck one by one and placed around your head, and when the room comes apart, each is heard from where it hung. The music is bowed glass. The cold voice is charcoal, shaped into words, and the warm one is glass.</p></section>
+  <section class="block"><h2>Sound</h2><p class="sub">Charcoal, breath, a heart, ice, wind and stone are openly licensed recordings. The rest was computed for this film.</p><ol class="rw-credits" id="credits"></ol></section>
+</main>
+<script src="credits.js"></script>
+<script type="module" src="page.js"></script>
+</template>
+<script src="../../data/palanaeum.js"></script>
+<script src="../../assets/palanaeum.js?v=edition-4"></script>
+<script src="../../assets/dispatch-gate.js?v=edition-1"></script>
+</body>
+</html>
