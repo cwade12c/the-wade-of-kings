@@ -15,7 +15,7 @@ body[data-page=ideas] { --ink-soft: #f5d79b; --page: #bfe0ff; --page-deep: #5f9f
   border-top: 1px solid #b4c8d71c;
 }
 .id-map {
-  grid-area: map; position: relative; overflow: hidden; isolation: isolate;
+  grid-area: map; position: relative; overflow: hidden; isolation: isolate; contain: layout style;
   background: radial-gradient(ellipse 60% 62% at 50% 48%, #3a2c1240, transparent 70%),
     linear-gradient(#08162480, transparent 22%, transparent 84%, #040d17aa),
     #050c15 url(unfolding-sky.webp) center bottom / cover no-repeat;
@@ -94,7 +94,7 @@ body[data-page=ideas] { --ink-soft: #f5d79b; --page: #bfe0ff; --page-deep: #5f9f
   background: linear-gradient(170deg, #111f2e, #0a1420 70%); border-left: 1px solid #d2b07d33;
 }
 .id-peek { display: none; }
-.id-cardbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 22px 28px; scrollbar-width: thin; scrollbar-color: #2e3b4e transparent; }
+.id-cardbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; contain: layout style; padding: 20px 22px 28px; scrollbar-width: thin; scrollbar-color: #2e3b4e transparent; }
 .id-back {
   all: unset; display: inline-flex; align-items: center; gap: 6px; margin: -4px 0 14px; padding: 6px 12px 6px 9px; border-radius: 999px; cursor: pointer;
   font-size: .82rem; font-weight: 700; color: var(--gold); border: 1px solid #f5d29240; background: #f5d29208;

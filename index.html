@@ -342,7 +342,8 @@ P.askFirst(function home() {
   P.markNew();
 }, { inline: document.getElementById("hm-ask") });
 </script>
-<script src="assets/ideas-model.js?v=edition-3"></script>
+<script src="data/ideas-layout.js?v=edition-1"></script>
+<script src="assets/ideas-model.js?v=edition-4"></script>
 <script>
 // Ideas on Home (playbooks/ideas.md): the map in miniature, drawn still, at the reader's chapter
 (function ideasMini() {
@@ -353,12 +354,14 @@ P.askFirst(function home() {
     const h = P.limit(), X = M.index(P.data), S = M.at(X, h);
     document.getElementById("ideas-count").textContent = S.nodes.length
       ? `${S.nodes.length} ideas from ${S.paraCount} of his paragraphs · through ${P.units[h].short}` : `Begins with Wade's first notes`;
+    const layouts = {};
+    const layoutFor = (t) => layouts[t] || (layouts[t] = M.layoutFromCache(X, h, t));
     const draw = () => {
       const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
       if (!r.width) return;
       cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
       const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const pos = M.posAt(M.layout(X, h, r.height > r.width * 1.15), h), ids = S.nodes.map((n) => n.id).filter((id) => pos.has(id));
+      const pos = M.posAt(layoutFor(r.height > r.width * 1.15), h), ids = S.nodes.map((n) => n.id).filter((id) => pos.has(id));
       if (!ids.length) return;
       const xs = ids.map((id) => pos.get(id).x), ys = ids.map((id) => pos.get(id).y);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
