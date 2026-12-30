@@ -82,6 +82,7 @@
         { who: "kaladin", note: "is followed by one for months", c: "wok:2" },
         { who: "rysn", note: "sees none at all in Shinovar's wind", c: "wok:i4" },
         { who: "kaladin", note: "a year ago, has his pouch stuck to his belt by one", c: "wok:47" },
+        { who: "kaladin", note: "watches one flit between tents outside Amaram's warcenter", c: "wok:51" },
       ] },
     { id: "syl", name: "Syl", first: "wok:2", seenAt: "wok:2", tier: "seen",
       palette: ["#f4fbff", "#ffffff", "#a9d4ff"], catalyst: { ground: "plateau", tool: "weather" },
@@ -93,6 +94,7 @@
       observers: [
         { who: "kaladin", note: "the one person she shows herself to, at first", c: "wok:2" },
         { who: "rock", note: "sees her, to her shock", c: "wok:21" },
+        { who: "lopen", note: "she makes herself visible to him before scouting the chasms", c: "wok:49" },
       ] },
     { id: "hungerspren", name: "Hungerspren", first: "wok:2", seenAt: "wok:2", tier: "seen",
       palette: ["#9a7650", "#d4b48a", "#6b4f33"], catalyst: null,
@@ -271,6 +273,10 @@
       palette: ["#a9b3c1", "#d8dee8", "#6f7b8c"], catalyst: null, scaleMm: null, scaleNote: null, scaleCite: null,
       quotes: [{ t: "whatever force, spren, or god it was that held men to the ground.", c: "wok:prologue", b: "said" }],
       observers: [{ who: "szeth", note: "binds it with a Basic Lashing", c: "wok:prologue" }] },
+    { id: "groundspren", name: "Groundspren", first: "wok:49", seenAt: null, tier: "said", saidBy: "Kaladin",
+      palette: ["#a9b3c1", "#d8dee8", "#6f7b8c"], catalyst: null, scaleMm: null, scaleNote: null, scaleCite: null,
+      quotes: [{ t: "Groundspren didn’t pull her downward as they did everything else.", c: "wok:49", b: "seen" }],
+      observers: [{ who: "kaladin", note: "notes they don't pull Syl downward as they do everything else", c: "wok:49" }] },
   ];
   // a codex id by default: the specimen's own id when the codex has it
   SPREN.forEach((s) => { if (s.codexId === undefined) s.codexId = P.entityById[s.id] ? s.id : null; });

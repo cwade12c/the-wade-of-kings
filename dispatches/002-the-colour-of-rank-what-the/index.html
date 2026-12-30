@@ -359,6 +359,8 @@
     {"h": "Knots on the shoulder", "t": "White knots mark darkeyed citizen officers, squadleaders and sergeants. Adolin's are golden; Kaladin reads second or third dahn.", "c": "wok:46"},
     {"h": "As high as he can go", "t": "In Amaram's army a darkeyed man can't rise above squadleader; he has to travel to the Shattered Plains to go any higher.", "c": "wok:47"},
     {"h": "If the stories are right", "t": "Taking the Shardblade would make Kaladin one of them: his eyes would even change. The handful of darkeyed men who have won one live forever in song and story.", "c": "wok:47"},
+    {"h": "Above brightlords", "t": "As a Shardbearer, Kaladin would have been more important than Roshone—more important than Amaram; he tells himself Coreb would take care of the squad once he was a lighteyes.", "c": "wok:51"},
+    {"h": "A single slave", "t": "Amaram spares Kaladin's life as a branded slave: “Five men telling the same story would have been believed, but a single slave will be ignored.”", "c": "wok:51", "b": "said: Amaram"},
   ].filter((f) => seen(f.c));
   document.getElementById("customs").innerHTML = CUSTOMS.map((f) => `<div class="custom"><h4>${f.h}</h4><p>${f.t} ${cite(f.c)}${basis(f.b)}</p></div>`).join("");
 
@@ -383,6 +385,7 @@
     {"t": "As Kaladin draws in Stormlight from Teft's spheres, his eyes snap open and leak light too, faintly coloured amber", "c": "wok:38"},
     {"t": "In his dream Kaladin sees a man in white with large Shin eyes, who almost seems to see him", "c": "wok:46"},
     {"t": "The aged face in the storm has eyes full of stars", "c": "wok:46"},
+    {"t": "Line 482 of the Iviad describes “Flame and char. Skin so terrible. Eyes like pits of blackness”", "c": "wok:50"},
   ].filter((f) => seen(f.c));
   document.getElementById("devs").innerHTML = devs.join("") + `<ul class="facts">${MORE.map((f) => li(f, "#a9b3c1")).join("")}</ul>`;
   const summon = document.getElementById("summon");
