@@ -231,7 +231,7 @@
       { id: "kelek", aka: "", facts: [
         { t: "A statue in the line in Gavilar's palace", c: "wok:prologue" },
         { t: "A footpad robbing Took swears by him", c: "wok:i3" },
-        { t: "Teft's oath, again and again", c: ["wok:11", "wok:23", "wok:27", "wok:35", "wok:38", "wok:46"] },
+        { t: "Teft's oath, again and again", c: ["wok:11", "wok:23", "wok:27", "wok:35", "wok:38", "wok:46", "wok:53"] },
       ] },
       { id: "talenelat", aka: "Talenelat’Elin", facts: [
         { t: "A statue in the line in Gavilar's palace", c: "wok:prologue" },
@@ -281,6 +281,8 @@
     { t: "The Silver Kingdoms and the Knights Radiant were “formed and led by the Heralds”", c: "wok:45", b: "said: Kabsal" },
     { t: "Lirin always spoke of the Heralds with reverence, perhaps only because of the traditions of healing said to have come from them", c: "wok:46", b: "said: Kaladin" },
     { t: "On a Reshi island two ardents disagree about whether Heralds need food: Geranid says they do, and Ashir has never been convinced", c: "wok:i8", b: "said: Geranid, Ashir" },
+    { t: "Dalinar tells his sons he thinks it’s one of the Heralds who comes to him at the end of each vision, and commands him to unite the highprinces", c: "wok:52", b: "said: Dalinar" },
+    { t: "“I doubt even the Heralds themselves spare a thought for these”, Kaladin says of the fallen bridgemen", c: "wok:53", b: "said: Kaladin" },
   ].filter((f) => seen(f.c));
   const STONE = [
     { t: "A line of statues of the Ten Heralds in Gavilar's palace, one of them missing", c: "wok:prologue" },
@@ -298,6 +300,7 @@
     { t: "“Thank the Heralds”, “Heralds-forsaken chasms”, “Praise the Heralds”", c: ["wok:13", "wok:15", "wok:19"] },
     { t: "“The Heralds watch over him”, Dalinar says of Elhokar", c: "wok:28", b: "said: Dalinar" },
     { t: "“Are you a Voidbringer or a Herald?”, a beggar asks Axies", c: "wok:i5", b: "said: a beggar" },
+    { t: "“Jezerezeh, Kelek, and Ishi, Heralds above”, Adolin prays. “Let me find a way to right this”", c: "wok:52" },
   ].filter((f) => seen(f.c));
   document.getElementById("belief").innerHTML = BELIEF.map((f) => li(f, GOLD)).join("");
   document.getElementById("stone").innerHTML = STONE.map((f) => li(f, INK)).join("");
