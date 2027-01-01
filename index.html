@@ -27,7 +27,7 @@
   </section>
   <div id="hm-rest"></div>
 </main>
-<script src="data/palanaeum.js?v=edition-6"></script>
+<script src="data/palanaeum.js?v=edition-5"></script>
 <script src="data/layout.js"></script>
 <script src="data/atlas.js"></script>
 <script src="assets/palanaeum.js?v=edition-4"></script>
@@ -69,13 +69,11 @@ P.askFirst(function home() {
   medal.innerHTML = P.seal("home", `<span class="hm-numeral${at.kind === "chapter" ? "" : " word"}">${esc(at.kind === "chapter" ? at.n : at.kind === "interlude" ? at.short : at.label)}</span>`) +
     `<span class="hm-medal-t">${esc(P.unitTitle(at))}</span>`;
   if (latest) {
-    const pick = all[latest.h] && all[latest.h].headline;
-    const lead = (pick && pick.para && paras.find((p) => p.id === pick.para)) || latest;
-    const text = plain(lead.html);
-    const sentence = (pick && pick.text) || (text.match(/[^.!?]+[.!?]+/g) || []).map((s) => s.trim()).find((s) => s.length >= 95 && s.length <= 190);
-    const fold = noteAt(lead.u);
-    $("hm-lead").innerHTML = `<a class="hm-invite" href="${paraUrl(lead)}"><blockquote>“${esc(sentence || clip(text, 175))}”</blockquote>
-      <span class="hm-invite-m"><span>Wade on ${esc(lead.u.short)} · after ${esc(all[lead.h].short)}</span><b>Read the ${fold ? "whole " : ""}note →</b></span></a>`;
+    const text = plain(latest.html);
+    const sentence = (text.match(/[^.!?]+[.!?]+/g) || []).map((s) => s.trim()).find((s) => s.length >= 95 && s.length <= 190 && s.split("(").length === s.split(")").length);   // never one cut off inside brackets
+    const fold = noteAt(latest.u);
+    $("hm-lead").innerHTML = `<a class="hm-invite" href="${paraUrl(latest)}"><blockquote>“${esc(sentence || clip(text, 175))}”</blockquote>
+      <span class="hm-invite-m"><span>Wade on ${esc(latest.u.short)} · after ${esc(all[latest.h].short)}</span><b>Read the ${fold ? "whole " : ""}note →</b></span></a>`;
   }
   let place = null;
   try { place = JSON.parse(P.store.get("palanaeum.place")); } catch (e) { place = null; }

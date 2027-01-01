@@ -1,0 +1,54 @@
+// Part Three, in Sand · the page: the words, the sound's clock, full screen, and lowering the resolution when a phone runs hot
+import { boot, size, draw, finish, ready as drawn, angle, layout } from './sand.js';
+import { STOPS, END, DUR, LINES, LAST } from './score.js';
+import { openCard, isOpen, fromHash } from './card.js';
+const P = window.P, $ = (i) => document.getElementById(i), Q = new URLSearchParams(location.search), root = document.documentElement, base = new URL('.', import.meta.url).href;
+const ICON = Object.fromEntries(Object.entries({ play: '<path d="M7 4.5v15L19.5 12z" fill="currentColor"/>', pause: '<path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/>', sound: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/>', muted: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>', fill: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', unfill: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>' }).map(([k, v]) => [k, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${v}</svg>`]));
+const frame = $('frame'), stage = $('stage'), start = $('start'), cap = $('cap'), mmss = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`, phone = matchMedia('(pointer: coarse)').matches;
+const unit = (id) => P.unitById[id], name = (u) => u.kind === 'interlude' || u.id.includes(':i') ? `Interlude ${u.short.replace(/^.*?(I-\d+).*$/, '$1')}` : `Chapter ${u.id.slice(4)}`;
+$('scrub').max = DUR; $('ticks').innerHTML = STOPS.map((s) => `<i class="tk" style="left:${(s.t0 / DUR * 100).toFixed(2)}%;--c:${LINES[s.line][1]}"></i>`).join('');
+$('stops').innerHTML = STOPS.map((s, i) => `<li style="--c:${LINES[s.line][1]};--i:${i}"><button type="button" data-i="${i}" class="${s.line}"><i></i><em>${s.id.includes(':i') ? s.id.slice(4).replace('i', 'I-') : s.id.slice(4)}</em><span>${P.esc(unit(s.id).title)}</span></button></li>`).join('');
+const pills = [...$('stops').querySelectorAll('button')];
+const veil = (h, m) => { $('veilhead').textContent = h; $('veilmsg').textContent = m; $('veil').classList.add('on'); start.hidden = true; };
+const audio = new Audio(); audio.preload = 'auto'; let silent = false; const sound = fetch(base + 'sand.m4a').then((r) => { if (!r.ok) throw r.status; return r.blob(); }).then((b) => { audio.src = URL.createObjectURL(b.type.startsWith('audio') ? b : new Blob([b], { type: 'audio/mp4' })); audio.load(); }).catch(() => { silent = true; });   // the whole of it first, so it never stalls and can start anywhere
+audio.addEventListener('error', () => { silent = true; });
+let ready = false, playing = false, poster = true, dirty = true, t = 0, last = 0, hide = 0, beat = -1, shown = '', jam = 0, ms = [], scale = Q.has('s') ? +Q.get('s') : Math.min(devicePixelRatio || 1, phone ? 2 : 1.5);
+const isFull = () => frame.classList.contains('fill') || document.fullscreenElement === frame;
+const fit = () => { const r = stage.getBoundingClientRect(); if (r.width < 2) return; const l = layout(r.width, r.height), wide = r.width > r.height; frame.classList.toggle('tall', !wide); stage.style.setProperty('--below', `${Math.round(l.y + l.r * 1.14)}px`); stage.style.setProperty('--beside', `${Math.round(l.x - l.r * 1.13)}px`); if (!ready) return; size(Math.round(r.width * scale), Math.round(r.height * scale)); dirty = true; };   // the page's layout at once, the sand's when there is some
+function icons() { $('play').innerHTML = playing ? ICON.pause : ICON.play; $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play'); $('mute').innerHTML = audio.muted ? ICON.muted : ICON.sound; $('mute').setAttribute('aria-pressed', String(audio.muted)); $('fill').innerHTML = isFull() ? ICON.unfill : ICON.fill; $('fill').setAttribute('aria-pressed', String(isFull())); }
+const wake = () => { frame.classList.remove('quiet'); clearTimeout(hide); hide = setTimeout(() => playing && frame.classList.add('quiet'), 2400); };
+async function fill(on) { if (on === isFull()) return; if (!on) { if (document.fullscreenElement) await document.exitFullscreen(); frame.classList.remove('fill'); root.style.overflow = ''; } else if (frame.requestFullscreen && !/iPhone|iPod/.test(navigator.userAgent)) { try { await frame.requestFullscreen(); } catch (e) { frame.classList.add('fill'); root.style.overflow = 'hidden'; } } else { frame.classList.add('fill'); root.style.overflow = 'hidden'; } icons(); fit(); }
+function play() { if (!ready) return; if (t >= DUR - .1) t = 0; poster = false; start.hidden = true; $('cover').classList.add('gone'); playing = true; last = 0; ms = []; if (!silent) { try { audio.currentTime = t; } catch (e) { /* not seekable yet */ } audio.play().catch(() => { silent = true; }); } icons(); wake(); }
+function pause() { playing = false; audio.pause(); dirty = true; frame.classList.remove('quiet'); icons(); }
+function seek(x) { t = Math.min(DUR - .02, Math.max(0, x)); poster = false; start.hidden = true; $('cover').classList.add('gone'); dirty = true; if (!silent) { try { audio.currentTime = t; } catch (e) { /* not seekable yet */ } } }
+function words() {
+  let key = '', html = '', b = -1; if (!poster) { STOPS.forEach((s, i) => { if (t >= s.t0 - .05) b = i; }); const s = STOPS[b];
+    if (t >= END.t0 + .5 && t < END.t1 + .1) { key = 'last'; html = `<small>${P.esc(LAST.from)}</small>${P.esc(LAST.words)}`; } else if (t >= END.over + 1.7) { key = 'end'; html = `<small>The Way of Kings</small>Part Three: Dying`; }
+    else if (s && t < END.t0 && t >= s.t0 + .18 && t < s.t1 - .12) { const u = unit(s.id); key = s.id; html = `<small style="color:${LINES[s.line][1]}">${name(u)} · ${P.esc(u.title)}</small>${P.esc(s.words)}`; } if (t >= END.t0) b = -1; }
+  if (key !== shown) { shown = key; if (key) cap.innerHTML = html; cap.classList.toggle('on', !!key); cap.classList.toggle('mine', key === 'last'); }
+  if (b !== beat) { beat = b; pills.forEach((e, i) => e.setAttribute('aria-current', String(i === b))); }
+}
+function show() { draw(t); words(); $('scrub').value = t; $('done').style.width = `${(t / DUR * 100).toFixed(2)}%`; $('time').textContent = `${mmss(t)} / ${mmss(DUR)}`; }
+function loop(now) {
+  requestAnimationFrame(loop); const d = last ? now - last : 0; last = now; if (!ready) return;
+  if (playing) { if (!drawn(Math.min(DUR, t + .2))) { if (!silent) audio.pause(); return; } if (!silent && audio.paused) audio.play().catch(() => { silent = true; });
+    const dt = Math.min(.1, d / 1000); if (!silent && !audio.paused) { const a = audio.currentTime, g = t + dt; t = Math.abs(a - g) > .12 ? a : g + (a - g) * .08; } else t += dt;   // the picture runs smoothly and leans on the sound's clock
+    if (!Q.has('s') && d > 80 && d < 1000 && t > 1) { if (now - jam < 5000 && scale > .8) { scale = Math.max(.8, scale * .86); ms = []; jam = 0; fit(); } else jam = now; }   // two freezes close together: too many pixels
+    if (d > 0 && d < 200) ms.push(d); if (ms.length >= 45) { const m = ms.sort((x, y) => x - y)[28]; ms = []; if (!Q.has('s') && m > 21 && scale > .8) { scale = Math.max(.8, scale * .86); fit(); } }
+    if (t >= DUR - .05) { t = DUR - .05; show(); pause(); return; } show(); } else if (dirty) { dirty = false; show(); }
+}
+const sphere = (e) => { const r = stage.getBoundingClientRect(), l = layout(r.width, r.height), x = (e.clientX - r.left - l.x) / l.r, y = (e.clientY - r.top - l.y) / l.r, far = Math.hypot(x, y); return ready && e.detail && far > .99 && far < 1.2 ? (Math.round((Math.atan2(y, x) - angle(0)) / (Math.PI * 2) * STOPS.length) + STOPS.length) % STOPS.length : -1; };
+start.onclick = () => { t = 0; if (phone) fill(true); play(); }; $('play').onclick = () => { if (poster) t = 0; playing ? pause() : play(); }; $('mute').onclick = () => { audio.muted = !audio.muted; icons(); wake(); }; $('fill').onclick = () => fill(!isFull());
+$('scrub').oninput = () => { seek(+$('scrub').value); wake(); }; $('stops').onclick = (e) => { const b = e.target.closest('button'); if (b) card(+b.dataset.i); };
+const card = (i) => { pause(); openCard(i, { onPlay: (k) => { seek(STOPS[k].t0); play(); frame.scrollIntoView({ behavior: P.reducedMotion ? 'auto' : 'smooth', block: 'start' }); } }); };   // a plate opens its card; the film waits
+if (fromHash() >= 0) card(fromHash());
+stage.addEventListener('click', (e) => { if (e.target.closest('button')) return; const i = sphere(e); if (i >= 0) { seek(STOPS[i].t0); if (!playing) play(); wake(); return; }
+  if (poster) return; if (isFull() && phone) { frame.classList.contains('quiet') ? wake() : playing ? frame.classList.add('quiet') : wake(); } else playing ? pause() : play(); }); frame.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') wake(); });
+document.addEventListener('fullscreenchange', () => { icons(); fit(); }); document.addEventListener('visibilitychange', () => document.hidden && playing && pause()); new ResizeObserver(fit).observe(stage);
+addEventListener('keydown', (e) => { if (isOpen() || e.metaKey || e.ctrlKey || e.altKey || e.repeat || (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.type !== 'range')) return; if (e.code === 'Space') { e.preventDefault(); $('play').onclick(); } else if (e.key === 'm') $('mute').onclick(); else if (e.key === 'f') $('fill').onclick(); else if (e.key === 'Escape') fill(false); });
+$('cv').addEventListener('webglcontextlost', (e) => { e.preventDefault(); pause(); ready = false; veil('The picture was lost', 'The browser took the graphics away. Reload the page to bring it back.'); }); icons();
+if (Q.has('cap')) { root.classList.add('capture'); frame.classList.add('fill'); root.style.overflow = 'hidden'; }
+Promise.all([document.fonts.load('172px Fell'), document.fonts.load('italic 46px Fell')]).then(() => Promise.all([boot($('cv'), { base, family: Q.has('cap') ? 'all' : '', onStep: (n, all) => { if (!ready) $('ring').style.setProperty('--n', Math.min(99, Math.round(n / Math.min(14, all) * 100))); } }), sound])).then(async ([info]) => {
+  ready = true; fit(); start.disabled = false; $('msg').textContent = `${Math.floor(DUR / 60)}½ minutes · headphones on`; if (Q.has('t')) seek(+Q.get('t') || 0);
+  if (Q.has('cap')) { start.hidden = true; poster = false; window.film = { info, DUR, STOPS, END, seek: (x) => { t = x; show(); finish(); }, time: (x, n = 8) => { draw(x); finish(); const a = performance.now(); for (let k = 0; k < n; k++) { draw(x + k * .016); finish(); } return (performance.now() - a) / n; } }; document.title = 'ready'; } else requestAnimationFrame(loop);
+}).catch((e) => { console.error(e); veil('The film can’t be drawn here', e.message || 'This browser could not start it.'); document.title = 'ERR ' + e.message; });

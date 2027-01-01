@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0c1118">
 <title>Codex · The Wade of Kings</title>
 <link rel="stylesheet" href="assets/palanaeum.css?v=edition-5">
+<link rel="stylesheet" href="assets/rules.css?v=edition-5">
 </head>
 <body data-page="codex" data-ask>
 <main>
@@ -31,8 +32,9 @@
   </div>
 </main>
 <div class="cx2-dock" id="dock" hidden></div>
-<script src="data/palanaeum.js"></script>
+<script src="data/palanaeum.js?v=edition-5"></script>
 <script src="assets/palanaeum.js?v=edition-4"></script>
+<script src="assets/rules.js?v=edition-5"></script>
 <script>
 P.askFirst(function codex() {
   "use strict";
@@ -151,7 +153,7 @@ P.askFirst(function codex() {
     const facts = (e.sections || []).filter((s) => !/wade/i.test(s.title));
     const wade = (e.sections || []).filter((s) => /wade/i.test(s.title));
     const latest = facts.flatMap((s) => s.items).filter((i) => i.kind === "li" && i.h <= h).sort((a, b) => b.h - a.h)[0];
-    const face = P.faceAt(e.id, h);
+    const face = P.faceAt(e.id, h), ruled = RULES.html(e, h);
     const { only: top, total } = egoOnly(e, wide() ? 16 : 10);
     const tieRows = ties.map((r) => {
       const other = r.from === e.id ? r.to : r.from, u = P.unitById[r.cite], who = P.basisNote(r);
@@ -175,9 +177,10 @@ P.askFirst(function codex() {
       <div class="pf-stats">
         <div><b>${esc(P.unitNumeral(first))}</b><span>first met, <a href="${read(first)}">${esc(P.unitTitle(first))}</a></span></div>
         <div><b>${onstage.length}</b><span>chapter${onstage.length === 1 ? "" : "s"} on the page</span></div>
-        <div><b>${drawn}</b><span>tie${drawn === 1 ? "" : "s"} drawn${more ? `, ${more} more implied` : ""}</span></div>
-        <div><b>${povN}</b><span>through their eyes</span></div>
+        ${ruled && !drawn ? "" : `<div><b>${drawn}</b><span>tie${drawn === 1 ? "" : "s"} drawn${more ? `, ${more} more implied` : ""}</span></div>`}
+        ${ruled ? "" : `<div><b>${povN}</b><span>through their eyes</span></div>`}
       </div>
+      ${ruled}
       <section class="pf-sec"><h2>On the page</h2>${P.presence(e, h)}
         <p class="muted small">Lit spheres are chapters whose text names this entry; ringed ones are told through their eyes.</p></section>
       ${ties.length ? `<section class="pf-sec cx2-ties"><div class="cx2-sec-head"><h2>Ties</h2>${P.tiesOf(e.id, h).length ? `<a class="arrow-link" href="unfolding.html#${e.id}">In The Unfolding</a>` : ""}</div>
@@ -206,6 +209,7 @@ P.askFirst(function codex() {
       <span class="cx2-crumb">Codex${where ? ` · ${esc(where)}` : ""} · <b>${esc(e.name)}</b></span></div>${profile(e)}`;
     $("back").addEventListener("click", (ev) => { ev.preventDefault(); closeEntry(); });
     if (wide()) drawRail(id); else dock(id);
+    RULES.bind(entry, h);
     const tf = entry.querySelector(".cx2-tiefind");
     if (tf) tf.addEventListener("input", () => entry.querySelectorAll(".cx2-alltie li").forEach((li) => { li.hidden = !li.dataset.q.includes(fold(tf.value.trim())); }));
     const clamp = entry.querySelector(".cx2-clamp");
