@@ -30,7 +30,7 @@ P.askFirst(async () => {
   const scripts = [...content.querySelectorAll("script")];
   scripts.forEach((s) => s.remove());
   template.replaceWith(content);
-  document.querySelectorAll(".page-head .stamp").forEach((n) => n.textContent = through.id);
+  document.querySelectorAll(".page-head .stamp").forEach((n) => n.textContent = through.short);
   P.carry(h);
   for (const source of scripts) {
     const script = document.createElement("script");
