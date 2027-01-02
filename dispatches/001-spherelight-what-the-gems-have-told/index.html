@@ -230,6 +230,7 @@
       {"t": "The insides of his Shardplate sabatons glow with sapphires set in indented pockets", "c": "wok:26"},
       {"t": "The apothecary pays Kaladin a skymark for his knobweed sap: a sphere that glows deep blue, worth about twenty-five diamond ones", "c": "wok:27"},
       {"t": "Infused sapphires light the cavernous interior of Dalinar's complex", "c": "wok:28"},
+      {"t": "Sadeas finds eight of the ten sapphires that infuse Elhokar's Plate cracked after the chasmfiend hunt", "c": "wok:54", "b": "said: Sadeas"},
       {"t": "Shallan's parshman carries a sphere lantern holding a trio of sapphire marks", "c": "wok:33"},
       {"t": "Teft gives Kaladin a full skymark, dun, to carry into the highstorm; in the storm it bursts to life in his hand with a sapphire glow", "c": ["wok:34", "wok:35"]},
     ]},
@@ -317,6 +318,7 @@
     {"t": "Shallan has to hide the stolen Soulcaster outside in a highstorm to infuse its gems", "c": "wok:42"},
     {"t": "Spheres can't be infused during the Weeping, which has only one highstorm, in its middle. They all run out eventually: the spheres Lirin spends these days are dun", "c": "wok:44"},
     {"t": "Kaladin's spheres go dun after just a few days, every time, and other bridgemen's do too. He wonders if it's a bad batch, or the Shattered Plains", "c": "wok:53", "b": "said: Kaladin"},
+    {"t": "A cracked sapphire won't hold Stormlight any more", "c": "wok:54"},
   ].filter((f) => seen(f.c));
   document.getElementById("anat-facts").innerHTML = ANAT.map((f) => li(f, ART.GEMS.sapphire.glow)).join("");
   document.querySelectorAll(".switch button").forEach((b) => b.addEventListener("click", () => {
@@ -401,6 +403,9 @@
     { h: "Crystal in art", t: "In the Ten Essences, eyes are associated with crystal and glass, “the windows into a person's mind and spirit.”", c: "wok:7" },
     {"h": "Warmth", "t": "Ruby fabrials give off heat without a fire in the pavilion.", "c": "wok:15"},
     {"h": "A hearth without a fire", "t": "An infused ruby in a metal enclosure heats Dalinar's sitting room. It feels wrong to Adolin that no fire crackles there.", "c": "wok:52"},
+    {"h": "A feast without braziers", "t": "New fabrials that give off heat stand around the king's feasting island where the braziers used to be.", "c": "wok:54"},
+    {"h": "Dimmed rings", "t": "Hatham wears a faintly glowing ruby on each finger; a fabrial made for the purpose has drained some of their Stormlight away.", "c": "wok:54"},
+    {"h": "Gems that fail", "t": "A Shardbearer loses a gem or two in every battle. Sadeas suspects someone planted flawed ones in Elhokar's Plate, to crack under strain and lose their Stormlight.", "c": "wok:54", "b": "said: Adolin, Sadeas"},
     {"h": "Food and wood", "t": "The highprinces depend on the king's Soulcasters to feed their armies and provide wood; access fees are his main tax on them.", "c": "wok:15"},
     {"h": "Plate repairs", "t": "With time Shardplate repairs itself, even after complete shattering. The chapter does not explain the mechanism.", "c": "wok:15"},
     {"h": "Healing", "t": "In Dalinar's vision, a Radiant heals with a topaz and a heliodor in a metal framework; torn flesh regrows in an eyeblink. She calls it Regrowth.", "c": "wok:19"},
